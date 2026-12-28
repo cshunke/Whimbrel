@@ -37,8 +37,42 @@ Thumbs.db
 # Temporary files
 tmp/
 
-# Local tooling / AI scratch
+# AI agent / local tooling config
 .claude/
 .codex/
+.codegraph/
+.cortexkit/
+.workbuddy/
+.superpowers/
+.trellis/
+.zcode/
+.serena/
+.mimosa/
 .agents/
 .worktrees/
+.pi/
+.matt/
+matt/
+.cursor/
+.aider*/
+.continue/
+.cline/
+.opencode/
+.gemini/
+.mcp.json
+AGENTS.md
+CLAUDE.md
+.cursorrules
+
+# AI scratch & generated artifacts
+openspec/
+outputs/
+docs/superpowers/
+docs/.source/
+.dlp-quarantine/
+target-ai-write-confirmation/
+review_diff.json
+review_classified.json
+
+# Local GitHub metadata
+.github/
