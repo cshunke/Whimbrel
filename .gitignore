@@ -1,11 +1,44 @@
-node_modules
-target
-dist
-apps/desktop/dist
-.DS_Store
-*.log
-src-tauri/gen/schemas
+# Dependencies
+node_modules/
+
+# Build output
+target/
+dist/
+apps/desktop/dist/
+coverage/
+src-tauri/gen/schemas/
+
+# Rust
 *.profraw
-.vscode/*
-!.vscode/extensions.json
-.idea
+*.pdb
+src-tauri/*.dylib
+
+# OS
+.DS_Store
+._*
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment & local credentials
+.env
+.env.*
+!.env.example
+.npmrc
+
+# Logs
+*.log
+
+# Temporary files
+tmp/
+
+# Local tooling / AI scratch
+.claude/
+.codex/
+.agents/
+.worktrees/
