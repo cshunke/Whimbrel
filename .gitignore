@@ -73,6 +73,18 @@ skills/
 ask-matt/
 setup-matt-pocock-skills/
 
+# Matt workflow generated docs & scratch files
+.scratch/
+.out-of-scope/
+docs/agents/
+docs/adr/
+GLOSSARY.md
+GLOSSARY-MAP.md
+CONTEXT.md
+CONTEXT-MAP.md
+learning-records/
+lessons/
+
 # AI scratch & generated artifacts
 openspec/
 outputs/
