@@ -1,6 +1,5 @@
 {
   "name": "kestrel",
-  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,6 +17,8 @@
     "@tauri-apps/api": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.2.1",
     "@tauri-apps/plugin-opener": "^2.2.6",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "lucide-vue-next": "^0.511.0",
     "pinia": "^3.0.2",
     "reka-ui": "^2.2.1",

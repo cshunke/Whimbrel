@@ -26,7 +26,7 @@ export interface SplitDiffRow {
   rightKind: "context" | "add" | "empty" | "hunk";
 }
 
-const HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 export function parseUnifiedDiff(raw: string): UnifiedDiffLine[] {
   if (!raw.trim()) return [];
@@ -35,23 +35,75 @@ export function parseUnifiedDiff(raw: string): UnifiedDiffLine[] {
   let oldLine = 0;
   let newLine = 0;
   let hunkIndex = 0;
+  let oldRemaining = 0;
+  let newRemaining = 0;
+  let inPropertyChanges = false;
+
+  const pushMeta = (text: string) => {
+    result.push({ kind: "meta", oldNum: null, newNum: null, text });
+  };
 
   for (const line of lines) {
+    // Consume lines belonging to the current hunk first: a deleted line whose content
+    // starts with `--` renders as `--- ...` and must not be mistaken for a file header.
+    if (oldRemaining > 0 || newRemaining > 0) {
+      if (line.startsWith("\\ No newline")) {
+        pushMeta(line);
+      } else if (line.startsWith("+")) {
+        result.push({ kind: "add", oldNum: null, newNum: newLine++, text: line.slice(1) });
+        if (newRemaining > 0) newRemaining--;
+      } else if (line.startsWith("-")) {
+        result.push({ kind: "del", oldNum: oldLine++, newNum: null, text: line.slice(1) });
+        if (oldRemaining > 0) oldRemaining--;
+      } else if (line.startsWith(" ") || line === "") {
+        result.push({
+          kind: "context",
+          oldNum: oldLine++,
+          newNum: newLine++,
+          text: line.startsWith(" ") ? line.slice(1) : "",
+        });
+        if (oldRemaining > 0) oldRemaining--;
+        if (newRemaining > 0) newRemaining--;
+      } else {
+        // Unexpected end of hunk: fall through to header parsing below.
+        oldRemaining = 0;
+        newRemaining = 0;
+      }
+      if (oldRemaining > 0 || newRemaining > 0) continue;
+      if (line.startsWith(" ") || line.startsWith("+") || line.startsWith("-") || line.startsWith("\\")) {
+        continue;
+      }
+    }
+
+    if (line.startsWith("Index:")) {
+      inPropertyChanges = false;
+      pushMeta(line);
+      continue;
+    }
+    if (inPropertyChanges) {
+      pushMeta(line);
+      continue;
+    }
     if (
-      line.startsWith("Index:") ||
       line.startsWith("===") ||
       line.startsWith("--- ") ||
-      line.startsWith("+++ ") ||
-      line.startsWith("Property changes on:")
+      line.startsWith("+++ ")
     ) {
-      result.push({ kind: "meta", oldNum: null, newNum: null, text: line });
+      pushMeta(line);
+      continue;
+    }
+    if (line.startsWith("Property changes on:")) {
+      inPropertyChanges = true;
+      pushMeta(line);
       continue;
     }
 
     const match = HUNK_RE.exec(line);
     if (match) {
       oldLine = Number(match[1]);
-      newLine = Number(match[2]);
+      newLine = Number(match[3]);
+      oldRemaining = match[2] !== undefined ? Number(match[2]) : 1;
+      newRemaining = match[4] !== undefined ? Number(match[4]) : 1;
       result.push({ kind: "hunk", hunkIndex: hunkIndex++, oldNum: null, newNum: null, text: line });
       continue;
     }
@@ -63,7 +115,7 @@ export function parseUnifiedDiff(raw: string): UnifiedDiffLine[] {
     } else if (line.startsWith(" ")) {
       result.push({ kind: "context", oldNum: oldLine++, newNum: newLine++, text: line.slice(1) });
     } else if (line.startsWith("\\ No newline")) {
-      result.push({ kind: "meta", oldNum: null, newNum: null, text: line });
+      pushMeta(line);
     }
   }
 

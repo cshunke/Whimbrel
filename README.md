@@ -1,5 +1,9 @@
 # Kestrel
 
+English | [简体中文](README.zh-CN.md)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A native desktop Git and Subversion (SVN) client inspired by Cornerstone, built with **Tauri 2 + Rust + Vue 3 + Tailwind CSS v4** for macOS, Windows, and Linux.
 
 ## Architecture
@@ -15,6 +19,7 @@ kestrel/
 
 - **Command Palette** (⌘K): switch workspace, repository, or tab, and run common actions such as update, commit, branch/merge, shelves, health check, Show in File Manager, Open in Terminal, or the working-copy graph.
 - **Settings** (⌘,): Light / Dark / System theme, accent color, app icon, language (English, 简体中文, System), font sizes, default view and diff modes, global ignore patterns, external diff / merge / editor / terminal tools, SVN binary path, HTTP proxy, and the AI endpoint, model, and prompt templates.
+- **Application Updates**: **Settings → About** shows the current version and checks GitHub Releases for a newer one. A found update downloads and installs in-app, then asks to restart. Linux in-app updates require the AppImage build.
 - **Live file watching** refreshes the active workspace when files change outside Kestrel.
 - **AI assistant** (optional): talks to an OpenAI-compatible endpoint with the API key held in the OS credential store (macOS Keychain, Windows Credential Manager, Secret Service on Linux). It generates commit messages, reviews selected changes, summarizes revisions, suggests conflict resolutions, and answers questions with tool access to the workspace (status, diffs, log, blame, properties, health, shelves, remote listing).
 
@@ -65,4 +70,14 @@ make build      # Build the native bundle for the host OS
 
 `make build` (or `bun run tauri build`) bundles for the host platform: `.app` / `.dmg` on macOS, MSI / NSIS on Windows, `.deb` / `.rpm` / AppImage on Linux. On Windows use the `bun run` scripts directly, or `make` from Git Bash / WSL.
 
-Contributor conventions and module boundaries are documented in [AGENTS.md](AGENTS.md).
+### Releasing
+
+1. Bump `version` in the root `Cargo.toml` (`[workspace.package]`) — it is the single source of version truth.
+2. Commit, then push the matching tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The `Release` workflow aborts if the tag does not match `Cargo.toml`. Otherwise it builds and signs macOS (arm64 + x86_64), Windows x64, and Linux x64 AppImage bundles, publishes the GitHub Release, and uploads `latest.json` for the Application Update endpoint.
+
+Signing uses the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` Actions secrets. Keep the private key and its password backed up: without them no further updates can be published to installed apps.
+
+## License
+
+Licensed under the [MIT License](LICENSE).

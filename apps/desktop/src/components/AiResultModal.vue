@@ -66,7 +66,7 @@ async function copyContent() {
           v-else-if="store.aiResultModal.error"
           class="space-y-3"
         >
-          <div class="text-xs leading-relaxed text-red-500 whitespace-pre-wrap">
+          <div class="text-xs leading-relaxed text-danger whitespace-pre-wrap">
             {{ store.aiResultModal.error }}
           </div>
           <button

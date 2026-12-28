@@ -1,4 +1,5 @@
 use crate::models::HygieneIssue;
+use crate::path_safety::safe_wc_join;
 use std::path::Path;
 
 const LARGE_FILE_BYTES: u64 = 1_000_000;
@@ -7,7 +8,10 @@ const LARGE_FILE_BYTES: u64 = 1_000_000;
 pub fn analyze_paths(wc_path: &Path, paths: &[String]) -> Vec<HygieneIssue> {
     let mut issues = Vec::new();
     for rel in paths {
-        let full = wc_path.join(rel);
+        let full = match safe_wc_join(wc_path, rel) {
+            Ok(path) => path,
+            Err(_) => continue,
+        };
         let meta = match std::fs::metadata(&full) {
             Ok(m) if m.is_file() => m,
             _ => continue,

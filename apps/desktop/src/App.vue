@@ -16,6 +16,7 @@ import AddWorkspaceModal from "@/components/AddWorkspaceModal.vue";
 import BranchMergeModal from "@/components/BranchMergeModal.vue";
 import AuthModal from "@/components/AuthModal.vue";
 import SettingsModal from "@/components/SettingsModal.vue";
+import AppUpdateModal from "@/components/AppUpdateModal.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import PropertiesModal from "@/components/PropertiesModal.vue";
 import AiResultModal from "@/components/AiResultModal.vue";
@@ -25,11 +26,13 @@ import RevisionGraphModal from "@/components/RevisionGraphModal.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import AiAssistantPanel from "@/components/AiAssistantPanel.vue";
 import { useAssistantStore } from "@/stores/assistant";
+import { useAppUpdateStore } from "@/stores/appUpdate";
 import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
 import type { TaskProgressEvent } from "@/types/svn";
 
 const store = useWorkspaceStore();
 const assistant = useAssistantStore();
+const appUpdateStore = useAppUpdateStore();
 const { t } = useI18n();
 
 function localizedTaskLabel(label: string): string {
@@ -46,26 +49,39 @@ let unlistenTask: UnlistenFn | null = null;
 
 const sidebarWidth = ref<number>(Number(localStorage.getItem("kestrel.sidebarWidth")) || 244);
 const isResizingSidebar = ref(false);
+let stopSidebarResize: (() => void) | null = null;
 function startResizeSidebar(e: PointerEvent) {
+  stopSidebarResize?.();
   isResizingSidebar.value = true;
   const startX = e.clientX;
   const startW = sidebarWidth.value;
   const onMove = (ev: PointerEvent) => {
     sidebarWidth.value = Math.min(380, Math.max(180, startW + (ev.clientX - startX)));
   };
+  const cleanup = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    stopSidebarResize = null;
+  };
   const onUp = () => {
     isResizingSidebar.value = false;
     localStorage.setItem("kestrel.sidebarWidth", String(sidebarWidth.value));
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onUp);
+    cleanup();
   };
+  stopSidebarResize = cleanup;
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
 }
 
 function closeTopModal(): boolean {
   if (store.showCommandPalette) {
     store.showCommandPalette = false;
+    return true;
+  }
+  if (appUpdateStore.modalOpen) {
+    if (appUpdateStore.modalDismissable) appUpdateStore.closeModal();
     return true;
   }
   if (store.aiResultModal) {
@@ -135,7 +151,7 @@ function onGlobalKeyDown(e: KeyboardEvent) {
 }
 
 function onKeyDown(e: KeyboardEvent) {
-  if (!e.metaKey) return;
+  if (!e.metaKey && !e.ctrlKey) return;
   if (store.gitConflictFile) {
     if (["r", "k", ","].includes(e.key.toLowerCase())) e.preventDefault();
     return;
@@ -207,6 +223,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  stopSidebarResize?.();
+  isResizingSidebar.value = false;
   colorScheme.removeEventListener("change", onColorSchemeChange);
   window.removeEventListener("keydown", onKeyDown);
   window.removeEventListener("keydown", onGlobalKeyDown, true);
@@ -268,9 +286,9 @@ onUnmounted(() => {
           </div>
 
           <GitWorkspaceView v-else-if="store.isGit" :key="store.activeWc!.id" />
-          <WorkingCopyView v-else-if="store.activeTab === 'changes'" />
-          <LogView v-else-if="store.activeTab === 'log'" />
-          <BlameView v-else-if="store.activeTab === 'blame'" />
+          <WorkingCopyView v-else-if="store.activeTab === 'changes'" :key="'changes-' + (store.activeWcId ?? '') + '-' + (store.activeRepoId ?? '')" />
+          <LogView v-else-if="store.activeTab === 'log'" :key="'log-' + (store.activeWcId ?? '') + '-' + (store.activeRepoId ?? '')" />
+          <BlameView v-else-if="store.activeTab === 'blame'" :key="'blame-' + (store.activeWcId ?? '')" />
           <RepoBrowserView v-else />
         </div>
           <AiAssistantPanel />
@@ -286,6 +304,7 @@ onUnmounted(() => {
     <BranchMergeModal />
     <AuthModal />
     <SettingsModal />
+    <AppUpdateModal />
     <ConfirmModal />
     <PropertiesModal />
     <AiResultModal />
@@ -305,7 +324,7 @@ onUnmounted(() => {
         class="w-3.5 h-3.5 animate-spin shrink-0"
         style="color: var(--accent)"
       />
-      <span v-else class="w-3.5 h-3.5 shrink-0 text-center" :class="store.taskProgress.ok ? 'text-emerald-500' : 'text-red-500'">●</span>
+      <span v-else class="w-3.5 h-3.5 shrink-0 text-center" :class="store.taskProgress.ok ? 'text-success' : 'text-danger'">●</span>
       <div class="min-w-0 flex-1">
         <div class="font-medium">{{ localizedTaskLabel(store.taskProgress.label) }}</div>
         <div v-if="store.taskProgress.line" class="truncate font-mono-code text-[11px]" style="color: var(--text-muted)">
@@ -314,7 +333,7 @@ onUnmounted(() => {
       </div>
       <button
         v-if="!store.taskProgress.done"
-        class="p-1 rounded hover:bg-red-500/15 text-red-500 shrink-0"
+        class="p-1 rounded hover:bg-danger/15 text-danger shrink-0"
         :title="t('cancel')"
         @click="store.cancelActiveTask()"
       >

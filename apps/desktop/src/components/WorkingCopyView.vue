@@ -29,6 +29,7 @@ import {
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from "reka-ui";
 import { splitFilePath } from "@/lib/gitRefs";
+import { buildStatusTreeRows, statusBadge, type StatusTreeRow } from "@/lib/statusTree";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
@@ -115,103 +116,16 @@ function onSearchChange() {
   }
 }
 
-interface TreeRow {
-  path: string;
-  name: string;
-  depth: number;
-  isDir: boolean;
-  entry: StatusEntry | null;
-  hasChangedDescendant: boolean;
-}
-
-const treeRows = computed<TreeRow[]>(() => {
+const treeRows = computed<StatusTreeRow<StatusEntry>[]>(() => {
   if (store.statusViewMode !== "tree") return [];
-
-  interface Node {
-    path: string;
-    name: string;
-    isDir: boolean;
-    entry: StatusEntry | null;
-    children: Map<string, Node>;
-    hasChangedDescendant: boolean;
-  }
-
-  const root = new Map<string, Node>();
-  const ensureNode = (fullPath: string, isDir: boolean, entry: StatusEntry | null): Node => {
-    const parts = fullPath.split("/").filter(Boolean);
-    let map = root;
-    let acc = "";
-    let current!: Node;
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      acc = acc ? `${acc}/${part}` : part;
-      const isLast = i === parts.length - 1;
-      let node = map.get(part);
-      if (!node) {
-        node = {
-          path: acc,
-          name: part,
-          isDir: isLast ? isDir : true,
-          entry: isLast ? entry : null,
-          children: new Map(),
-          hasChangedDescendant: false,
-        };
-        map.set(part, node);
-      } else if (isLast && entry) {
-        node.entry = entry;
-        node.isDir = isDir;
-      }
-      current = node;
-      map = node.children;
-    }
-    return current;
-  };
-
-  for (const e of store.filteredStatus) {
-    ensureNode(e.path, e.isDir, e);
-  }
-
-  const markChanged = (node: Node): boolean => {
-    let changed =
-      node.entry !== null &&
-      node.entry.itemStatus !== "normal" &&
-      node.entry.itemStatus !== "ignored";
-    for (const child of node.children.values()) {
-      if (markChanged(child)) changed = true;
-    }
-    node.hasChangedDescendant = changed;
-    return changed;
-  };
-  for (const n of root.values()) markChanged(n);
-
-  const isSearching = store.searchQuery.trim().length > 0;
-  const rows: TreeRow[] = [];
-
-  const walk = (map: Map<string, Node>, depth: number) => {
-    const sorted = Array.from(map.values()).sort((a, b) => {
-      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-    for (const node of sorted) {
-      rows.push({
-        path: node.path,
-        name: node.name,
-        depth,
-        isDir: node.isDir,
-        entry: node.entry,
-        hasChangedDescendant: node.hasChangedDescendant,
-      });
-      if (node.isDir && (isSearching || expandedDirs.value.has(node.path))) {
-        walk(node.children, depth + 1);
-      }
-    }
-  };
-
-  walk(root, 0);
-  return rows;
+  return buildStatusTreeRows(
+    store.filteredStatus,
+    expandedDirs.value,
+    store.searchQuery.trim().length > 0
+  );
 });
 
-function handleTreeRowClick(row: TreeRow) {
+function handleTreeRowClick(row: StatusTreeRow<StatusEntry>) {
   if (row.isDir) {
     toggleDir(row.path);
   } else {
@@ -235,28 +149,6 @@ const groupedEntries = computed(() => {
   }
   return out;
 });
-
-function statusBadge(entry: StatusEntry): { label: string; cls: string } {
-  if (entry.treeConflicted || entry.itemStatus === "conflicted") {
-    return { label: "C", cls: "bg-red-500/20 text-red-500" };
-  }
-  switch (entry.itemStatus) {
-    case "modified":
-      return { label: "M", cls: "bg-amber-500/20 text-amber-600 dark:text-amber-400" };
-    case "added":
-      return { label: "A", cls: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400" };
-    case "deleted":
-      return { label: "D", cls: "bg-rose-500/20 text-rose-600 dark:text-rose-400" };
-    case "unversioned":
-      return { label: "?", cls: "bg-zinc-500/20 text-zinc-500" };
-    case "missing":
-      return { label: "!", cls: "bg-orange-500/20 text-orange-500" };
-    case "replaced":
-      return { label: "R", cls: "bg-purple-500/20 text-purple-500" };
-    default:
-      return { label: "·", cls: "bg-transparent text-zinc-400" };
-  }
-}
 
 function depthIndent(path: string): number {
   if (store.statusViewMode !== "tree") return 0;
@@ -354,7 +246,9 @@ function onListKeyDown(e: KeyboardEvent) {
   if (
     document.activeElement?.tagName === "INPUT" ||
     document.activeElement?.tagName === "TEXTAREA" ||
-    document.activeElement?.tagName === "SELECT"
+    document.activeElement?.tagName === "SELECT" ||
+    document.activeElement?.tagName === "BUTTON" ||
+    (document.activeElement as HTMLElement | null)?.isContentEditable
   ) {
     return;
   }
@@ -602,7 +496,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                 <span class="text-[13px] truncate" :title="row.path">{{ row.name }}</span>
                 <span
                   v-if="row.isDir && row.hasChangedDescendant && !expandedDirs.has(row.path)"
-                  class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+                  class="w-1.5 h-1.5 rounded-full bg-warning shrink-0"
                 />
               </div>
 
@@ -617,7 +511,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                   :title="t('addToSvn')"
                   @click="store.addFiles([row.path])"
                 >
-                  <Plus class="w-3.5 h-3.5 text-emerald-500" />
+                  <Plus class="w-3.5 h-3.5 text-success" />
                 </button>
                 <button
                   v-if="row.entry.itemStatus !== 'unversioned' && row.entry.itemStatus !== 'normal'"
@@ -625,7 +519,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                   :title="t('revert')"
                   @click="confirmRevert([row.path])"
                 >
-                  <RotateCcw class="w-3.5 h-3.5 text-amber-500" />
+                  <RotateCcw class="w-3.5 h-3.5 text-warning" />
                 </button>
                 <button
                   v-if="!row.isDir && row.entry.itemStatus !== 'unversioned'"
@@ -713,7 +607,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                 >
                   {{ splitFilePath(entry.path).dir }}
                 </div>
-                <div v-if="entry.lock" class="text-[10px] flex items-center gap-1 text-amber-500 mt-0.5">
+                <div v-if="entry.lock" class="text-[10px] flex items-center gap-1 text-warning mt-0.5">
                   <Lock class="w-2.5 h-2.5" />
                   <span>{{ t("lockedBy", { owner: entry.lock.owner }) }}</span>
                 </div>
@@ -722,34 +616,34 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                   class="mt-1 flex items-center gap-1"
                   @click.stop
                 >
-                  <AlertTriangle class="w-3 h-3 text-red-500 shrink-0" />
+                  <AlertTriangle class="w-3 h-3 text-danger shrink-0" />
                   <button
-                    class="px-1.5 py-0.2 rounded text-[10px] bg-red-500/15 text-red-500 hover:bg-red-500/25"
+                    class="px-1.5 py-0.2 rounded text-[10px] bg-danger/15 text-danger hover:bg-danger/25"
                     @click="store.resolveFiles([entry.path], 'mine-full')"
                   >
                     {{ t("resolveMine") }}
                   </button>
                   <button
-                    class="px-1.5 py-0.2 rounded text-[10px] bg-red-500/15 text-red-500 hover:bg-red-500/25"
+                    class="px-1.5 py-0.2 rounded text-[10px] bg-danger/15 text-danger hover:bg-danger/25"
                     @click="store.resolveFiles([entry.path], 'theirs-full')"
                   >
                     {{ t("resolveTheirs") }}
                   </button>
                   <button
-                    class="px-1.5 py-0.2 rounded text-[10px] bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25"
+                    class="px-1.5 py-0.2 rounded text-[10px] bg-success/15 text-success hover:bg-success/25"
                     @click="store.resolveFiles([entry.path], 'working')"
                   >
                     {{ t("resolveWorking") }}
                   </button>
                   <button
-                    class="px-1.5 py-0.2 rounded text-[10px] bg-blue-500/15 text-blue-600 dark:text-blue-400 hover:bg-blue-500/25"
+                    class="px-1.5 py-0.2 rounded text-[10px] bg-info/15 text-info hover:bg-info/25"
                     @click="store.suggestAiConflict(entry.path)"
                   >
                     {{ t("aiConflictBtn") }}
                   </button>
                   <button
                     v-if="store.config.settings.externalMergeTool"
-                    class="px-1.5 py-0.2 rounded text-[10px] bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25"
+                    class="px-1.5 py-0.2 rounded text-[10px] bg-warning/15 text-warning hover:bg-warning/25"
                     @click="store.openExternalMerge(entry.path)"
                   >
                     {{ t("externalMergeBtn") }}
@@ -765,7 +659,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                   :title="t('addToSvn')"
                   @click="store.addFiles([entry.path])"
                 >
-                  <Plus class="w-3.5 h-3.5 text-emerald-500" />
+                  <Plus class="w-3.5 h-3.5 text-success" />
                 </button>
                 <button
                   v-if="entry.itemStatus !== 'unversioned' && entry.itemStatus !== 'normal'"
@@ -773,7 +667,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                   :title="t('revert')"
                   @click="confirmRevert([entry.path])"
                 >
-                  <RotateCcw class="w-3.5 h-3.5 text-amber-500" />
+                  <RotateCcw class="w-3.5 h-3.5 text-warning" />
                 </button>
                 <button
                   v-if="!entry.isDir && entry.itemStatus !== 'unversioned'"
@@ -789,7 +683,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                   :title="entry.lock ? t('unlock') : t('lock')"
                   @click="entry.lock ? store.unlockFiles([entry.path]) : store.lockFiles([entry.path])"
                 >
-                  <Unlock v-if="entry.lock" class="w-3.5 h-3.5 text-amber-500" />
+                  <Unlock v-if="entry.lock" class="w-3.5 h-3.5 text-warning" />
                   <Lock v-else class="w-3.5 h-3.5" style="color: var(--text-secondary)" />
                 </button>
                 <button
@@ -801,11 +695,11 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                 </button>
                 <button
                   v-if="entry.itemStatus !== 'unversioned'"
-                  class="p-1 rounded hover:bg-red-500/15"
+                  class="p-1 rounded hover:bg-danger/15"
                   :title="t('svnDelete')"
                   @click="confirmDelete([entry.path])"
                 >
-                  <Trash2 class="w-3.5 h-3.5 text-red-500" />
+                  <Trash2 class="w-3.5 h-3.5 text-danger" />
                 </button>
               </div>
             </div>
@@ -845,7 +739,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
         class="ctx-item"
         @click="store.addFiles([ctxMenu.entry.path])"
       >
-        <Plus class="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+        <Plus class="w-3.5 h-3.5 shrink-0 text-success" />
         <span>{{ t("addToSvn") }}</span>
       </button>
       <button
@@ -868,7 +762,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
       <template v-if="ctxMenu.entry.itemStatus !== 'unversioned'">
         <button
           v-if="ctxMenu.entry.itemStatus !== 'normal'"
-          class="ctx-item text-amber-600 dark:text-amber-400"
+          class="ctx-item text-warning"
           @click="confirmRevert([ctxMenu.entry.path])"
         >
           <RotateCcw class="w-3.5 h-3.5 shrink-0" />
@@ -896,7 +790,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
               : store.lockFiles([ctxMenu.entry.path])
           "
         >
-          <Unlock v-if="ctxMenu.entry.lock" class="w-3.5 h-3.5 shrink-0 text-amber-500" />
+          <Unlock v-if="ctxMenu.entry.lock" class="w-3.5 h-3.5 shrink-0 text-warning" />
           <Lock v-else class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
           <span>{{ ctxMenu.entry.lock ? t("unlock") : t("lock") }}</span>
         </button>
@@ -948,7 +842,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
       </button>
       <button
         v-if="ctxMenu.entry.itemStatus !== 'unversioned'"
-        class="ctx-item text-red-500"
+        class="ctx-item text-danger"
         @click="confirmDelete([ctxMenu.entry.path])"
       >
         <Trash2 class="w-3.5 h-3.5 shrink-0" />

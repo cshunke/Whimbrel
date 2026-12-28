@@ -27,6 +27,7 @@ function confirmRestore(id: string) {
     title: t("shelfRestoreTitle"),
     description: t("shelfRestoreDesc"),
     confirmLabel: t("shelfRestore"),
+    danger: true,
     onConfirm: () => store.restoreShelf(id),
   });
 }
@@ -124,11 +125,11 @@ function confirmDelete(id: string) {
               {{ t("shelfRestore") }}
             </button>
             <button
-              class="p-1.5 rounded-md hover:bg-red-500/15"
+              class="p-1.5 rounded-md hover:bg-danger/15"
               :title="t('confirmDelete')"
               @click="confirmDelete(shelf.id)"
             >
-              <Trash2 class="w-3.5 h-3.5 text-red-500" />
+              <Trash2 class="w-3.5 h-3.5 text-danger" />
             </button>
           </div>
         </div>

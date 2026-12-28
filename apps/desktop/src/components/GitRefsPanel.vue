@@ -103,7 +103,7 @@ function switchTo(name: string, run: () => void) {
 
 const editor = ref<{ kind: "heads" | "remotes"; target: string } | null>(null);
 const branchName = ref("");
-const branchInput = ref<HTMLInputElement[]>([]);
+const branchInput = ref<HTMLInputElement | null>(null);
 const duplicate = computed(() => props.refs.local.includes(branchName.value.trim()));
 const branchAction = computed(() =>
   editor.value?.kind === "remotes"
@@ -116,7 +116,7 @@ const branchAction = computed(() =>
 function editBranch(kind: "heads" | "remotes", target = "") {
   editor.value = { kind, target };
   branchName.value = kind === "remotes" ? target.slice(target.indexOf("/") + 1) : target;
-  nextTick(() => branchInput.value[0]?.select());
+  nextTick(() => branchInput.value?.select());
 }
 
 function submitBranch() {
@@ -304,9 +304,11 @@ function closeCtx() {
   ctxMenu.value = null;
 }
 
-function runCtxAction(fn: () => void) {
+function runCtxAction(fn: (ctx: RefCtx) => void) {
+  const ctx = ctxMenu.value;
+  if (!ctx) return;
   closeCtx();
-  fn();
+  fn(ctx);
 }
 
 async function copyText(text: string) {
@@ -403,7 +405,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
               :placeholder="t('gitLocalBranchName')"
               :aria-label="t('gitLocalBranchName')"
             />
-            <p v-if="duplicate && editor.target !== branchName.trim()" class="text-[11px] text-amber-600 dark:text-amber-400">
+            <p v-if="duplicate && editor.target !== branchName.trim()" class="text-[11px] text-warning">
               {{ t("gitBranchExists") }}
             </p>
             <div class="flex gap-1.5">
@@ -525,7 +527,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
               :placeholder="t('gitLocalBranchName')"
               :aria-label="t('gitLocalBranchName')"
             />
-            <p v-if="duplicate && editor.target !== branchName.trim()" class="text-[11px] text-amber-600 dark:text-amber-400">
+            <p v-if="duplicate && editor.target !== branchName.trim()" class="text-[11px] text-warning">
               {{ t("gitBranchExists") }}
             </p>
             <div class="flex gap-1.5">
@@ -1017,7 +1019,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             type="button"
             class="ref-ctx-item"
             :disabled="blocked"
-            @click="runCtxAction(() => switchTo(ctxMenu!.kind === 'head' ? ctxMenu!.name : '', () => emit('switch', ctxMenu!.kind === 'head' ? ctxMenu!.name : '')))"
+            @click="runCtxAction((ctx) => ctx.kind === 'head' && switchTo(ctx.name, () => emit('switch', ctx.name)))"
           >
             <ArrowRightLeft class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitSwitchToBranch") }}</span>
@@ -1026,7 +1028,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             type="button"
             class="ref-ctx-item"
             :disabled="disabled"
-            @click="runCtxAction(() => ctxMenu?.kind === 'head' && emit('selectRef', `refs/heads/${ctxMenu.name}`))"
+            @click="runCtxAction((ctx) => ctx.kind === 'head' && emit('selectRef', `refs/heads/${ctx.name}`))"
           >
             <History class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitShowCommitHistory") }}</span>
@@ -1073,7 +1075,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
           <button
             v-if="ctxMenu.name !== status.branch"
             type="button"
-            class="ref-ctx-item text-red-500"
+            class="ref-ctx-item text-danger"
             :disabled="blocked"
             @click="deleteBranch(ctxMenu.name); closeCtx()"
           >
@@ -1163,7 +1165,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
           <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
           <button
             type="button"
-            class="ref-ctx-item text-red-500"
+            class="ref-ctx-item text-danger"
             :disabled="blocked"
             @click="confirmDeleteTag(ctxMenu.name); closeCtx()"
           >
@@ -1193,7 +1195,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
           <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
           <button
             type="button"
-            class="ref-ctx-item text-red-500"
+            class="ref-ctx-item text-danger"
             :disabled="blocked"
             @click="confirmRemoveRemote(ctxMenu.remote.name); closeCtx()"
           >
@@ -1236,7 +1238,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
             <button
               type="button"
-              class="ref-ctx-item text-red-500"
+              class="ref-ctx-item text-danger"
               :disabled="blocked"
               @click="confirmRemoveWorktree(ctxMenu.worktree); closeCtx()"
             >
@@ -1266,7 +1268,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             :key="op.action"
             type="button"
             class="ref-ctx-item"
-            :class="{ 'text-red-500': op.action === 'stashDrop' }"
+            :class="{ 'text-danger': op.action === 'stashDrop' }"
             :disabled="blocked"
             @click="manageStash(ctxMenu.stash, op); closeCtx()"
           >
@@ -1348,7 +1350,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
 }
 .icon.danger:enabled:hover {
   background: rgba(239, 68, 68, 0.14);
-  color: #ef4444;
+  color: var(--danger);
 }
 .field-input {
   width: 100%;
@@ -1390,8 +1392,8 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
   color: var(--accent);
 }
 .stash-op-danger:enabled:hover {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--danger);
+  color: var(--danger);
 }
 button:disabled { opacity: 0.45; }
 </style>

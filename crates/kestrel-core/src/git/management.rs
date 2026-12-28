@@ -5,6 +5,7 @@ use std::path::Path;
 use tokio::{fs, sync::Mutex};
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Refs {
     pub local: Vec<String>,
     pub remote: Vec<String>,
@@ -14,6 +15,7 @@ pub struct Refs {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Stash {
     pub id: String,
     pub selector: String,

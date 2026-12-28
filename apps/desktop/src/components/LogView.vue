@@ -116,6 +116,7 @@ function confirmUndo(entry: LogEntry) {
     title: t("undoRevisionTitle", { rev: entry.revision }),
     description: t("undoRevisionDesc", { rev: entry.revision }),
     confirmLabel: t("undoRevisionBtn"),
+    danger: true,
     onConfirm: () => store.reverseMergeRevision(entry.revision, store.logFilePath),
   });
 }
@@ -161,13 +162,13 @@ function formatDateTime(iso: string): string {
 function actionClass(action: string): string {
   switch (action) {
     case "A":
-      return "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400";
+      return "bg-success/20 text-success";
     case "D":
-      return "bg-rose-500/20 text-rose-500";
+      return "bg-danger/20 text-danger";
     case "M":
-      return "bg-amber-500/20 text-amber-600 dark:text-amber-400";
+      return "bg-warning/20 text-warning";
     default:
-      return "bg-blue-500/20 text-blue-500";
+      return "bg-info/20 text-info";
   }
 }
 </script>
@@ -511,8 +512,8 @@ function actionClass(action: string): string {
                   </button>
                   <button
                     v-if="!store.logRemoteUrl && store.activeWc"
-                    class="px-2 py-0.5 rounded-md border text-[11px] font-medium flex items-center gap-1 hover:bg-amber-500/10"
-                    style="border-color: var(--border); color: #d97706"
+                    class="px-2 py-0.5 rounded-md border text-[11px] font-medium flex items-center gap-1 hover:bg-warning/10"
+                    style="border-color: var(--border); color: var(--warning)"
                     @click="confirmUndo(selectedEntry)"
                   >
                     <Undo2 class="w-3 h-3" />

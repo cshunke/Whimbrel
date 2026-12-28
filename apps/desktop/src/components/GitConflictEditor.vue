@@ -166,7 +166,7 @@ function resolve(choice: GitResolution["choice"]) {
           <button class="border" :disabled="locked" @click="choose('theirs')">{{ t('gitConflictTakeTheirs') }}</button>
           <button class="border" :disabled="locked" @click="choose('both')">{{ t('gitConflictTakeBoth') }}</button>
         </template>
-        <span v-else role="status" :class="{ 'text-red-500': markers.hasMarkers }">
+        <span v-else role="status" :class="{ 'text-danger': markers.hasMarkers }">
           {{ markers.hasMarkers ? t('gitConflictRemoveMarkers') : t('gitConflictNoMarkers') }}
         </span>
       </div>

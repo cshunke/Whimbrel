@@ -1,9 +1,8 @@
 use notify::event::ModifyKind;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -17,12 +16,14 @@ struct DebounceState {
 
 pub struct WcWatcher {
     inner: Mutex<Option<(PathBuf, RecommendedWatcher)>>,
+    generation: Arc<AtomicU64>,
 }
 
 impl Default for WcWatcher {
     fn default() -> Self {
         Self {
             inner: Mutex::new(None),
+            generation: Arc::new(AtomicU64::new(0)),
         }
     }
 }
@@ -35,7 +36,9 @@ impl WcWatcher {
                 return Ok(());
             }
         }
-        *guard = None;
+        // Invalidate any debounce thread left over from the previous workspace.
+        let my_generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let generation = Arc::clone(&self.generation);
 
         let watched_path = path.clone();
         let state = Arc::new(Mutex::new(DebounceState {
@@ -47,6 +50,9 @@ impl WcWatcher {
 
         let mut watcher = RecommendedWatcher::new(
             move |res: notify::Result<Event>| {
+                if generation.load(Ordering::SeqCst) != my_generation {
+                    return;
+                }
                 if let Ok(event) = res {
                     if event.paths.is_empty()
                         || matches!(
@@ -61,7 +67,7 @@ impl WcWatcher {
                     let relevant: Vec<PathBuf> = event
                         .paths
                         .into_iter()
-                        .filter(|p| !is_ignored_path(p))
+                        .filter(|p| !is_internal_vcs_path(p))
                         .collect();
                     if relevant.is_empty() {
                         return;
@@ -95,6 +101,7 @@ impl WcWatcher {
                     let state = Arc::clone(&state);
                     let app = app.clone();
                     let watched_path = watched_path.clone();
+                    let generation = Arc::clone(&generation);
                     std::thread::spawn(move || {
                         let mut last = match state.lock() {
                             Ok(st) => st.seq,
@@ -102,6 +109,9 @@ impl WcWatcher {
                         };
                         loop {
                             std::thread::sleep(Duration::from_millis(500));
+                            if generation.load(Ordering::SeqCst) != my_generation {
+                                return;
+                            }
                             let batch = match state.lock() {
                                 Ok(mut st) => {
                                     if st.seq != last {
@@ -119,6 +129,9 @@ impl WcWatcher {
                             let Some((overflow, paths)) = batch else {
                                 continue;
                             };
+                            if generation.load(Ordering::SeqCst) != my_generation {
+                                return;
+                            }
                             if overflow || has_unignored_git_change(&watched_path, &paths) {
                                 let _ = app.emit(
                                     "wc-changed",
@@ -148,6 +161,7 @@ impl WcWatcher {
         )
         .map_err(|e| e.to_string())?;
 
+        // If watching the new path fails, keep the previous watcher active instead of losing all watches.
         watcher
             .watch(&path, RecursiveMode::Recursive)
             .map_err(|e| e.to_string())?;
@@ -156,25 +170,25 @@ impl WcWatcher {
         Ok(())
     }
 
-    #[allow(dead_code)]
     pub fn stop(&self) {
         if let Ok(mut guard) = self.inner.lock() {
+            self.generation.fetch_add(1, Ordering::SeqCst);
             *guard = None;
         }
     }
 }
 
-fn is_ignored_path(path: &Path) -> bool {
+fn is_internal_vcs_path(path: &Path) -> bool {
     path.components().any(|c| {
         matches!(
             c.as_os_str().to_str(),
-            Some(".svn" | ".git" | "node_modules" | "target" | ".DS_Store")
+            Some(".svn" | ".git" | ".DS_Store")
         )
     })
 }
 
 /// For Git working trees, skip refresh when every changed path is ignored by `.gitignore`
-/// (e.g. runtime `logs/`, `run/`, build caches).
+/// (e.g. runtime `logs/`, `run/`, build caches). Uses the repository's configured Git binary.
 fn has_unignored_git_change(root: &Path, paths: &[PathBuf]) -> bool {
     if paths.is_empty() || !root.join(".git").exists() {
         return true;
@@ -188,50 +202,24 @@ fn has_unignored_git_change(root: &Path, paths: &[PathBuf]) -> bool {
     if rels.is_empty() {
         return true;
     }
-    let Ok(mut child) = Command::new("git")
-        .current_dir(root)
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .args(["check-ignore", "--stdin", "-z"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return true;
-    };
-    if let Some(mut stdin) = child.stdin.take() {
-        for rel in &rels {
-            let _ = stdin.write_all(rel.as_bytes());
-            let _ = stdin.write_all(&[0]);
-        }
+    match kestrel_core::git::check_ignored_blocking(root, &rels) {
+        Ok(ignored) => ignored.len() < rels.len(),
+        Err(_) => true,
     }
-    let Ok(out) = child.wait_with_output() else {
-        return true;
-    };
-    // Exit 1 means none of the paths are ignored; exit 0 means at least one is ignored.
-    if !out.status.success() {
-        return true;
-    }
-    let ignored_count = out
-        .stdout
-        .split(|&b| b == 0)
-        .filter(|s| !s.is_empty())
-        .count();
-    ignored_count < rels.len()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_ignored_path;
+    use super::is_internal_vcs_path;
     use std::path::Path;
 
     #[test]
     fn ignores_svn_and_git_internal_paths() {
-        assert!(is_ignored_path(Path::new("/repo/.git/index.lock")));
-        assert!(is_ignored_path(Path::new("/repo/.git/HEAD")));
-        assert!(is_ignored_path(Path::new("/repo/.svn/wc.db")));
-        assert!(is_ignored_path(Path::new("/repo/node_modules/pkg/index.js")));
-        assert!(!is_ignored_path(Path::new("/repo/src/main.rs")));
-        assert!(!is_ignored_path(Path::new("/repo/.gitignore")));
+        assert!(is_internal_vcs_path(Path::new("/repo/.git/index.lock")));
+        assert!(is_internal_vcs_path(Path::new("/repo/.git/HEAD")));
+        assert!(is_internal_vcs_path(Path::new("/repo/.svn/wc.db")));
+        assert!(!is_internal_vcs_path(Path::new("/repo/node_modules/pkg/index.js")));
+        assert!(!is_internal_vcs_path(Path::new("/repo/src/main.rs")));
+        assert!(!is_internal_vcs_path(Path::new("/repo/.gitignore")));
     }
 }

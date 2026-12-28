@@ -40,6 +40,38 @@ describe("diff parser", () => {
     expect(split[3]).toMatchObject({ leftNum: 3, rightNum: 3, leftText: "line 3" });
   });
 
+  it("keeps hunk lines starting with -- / ++ and property diffs intact", () => {
+    const lines = parseUnifiedDiff(
+      "Index: a.txt\n" +
+        "@@ -1,2 +1,1 @@\n" +
+        "--- comment\n" +
+        "+++ added\n" +
+        " context\n" +
+        "Property changes on: a.txt\n" +
+        "___\n" +
+        "Added: svn:executable\n" +
+        "## -0,0 +1 ##\n" +
+        "+*\n"
+    );
+    expect(lines.find((l) => l.kind === "del")).toMatchObject({
+      kind: "del",
+      oldNum: 1,
+      text: "-- comment",
+    });
+    expect(lines.find((l) => l.kind === "add")).toMatchObject({
+      kind: "add",
+      newNum: 1,
+      text: "++ added",
+    });
+    expect(lines.filter((l) => l.kind === "context")).toMatchObject([
+      { oldNum: 2, newNum: 2, text: "context" },
+    ]);
+    expect(lines.filter((l) => l.kind === "meta").map((l) => l.text)).toEqual(
+      expect.arrayContaining(["Property changes on: a.txt", "___", "Added: svn:executable", "## -0,0 +1 ##", "+*"])
+    );
+    expect(lines.filter((l) => l.kind === "context")).toHaveLength(1);
+  });
+
   it("keeps hunk indices aligned in both diff modes", () => {
     const lines = parseUnifiedDiff("--- a/x\r\n+++ b/x\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n@@ -12,0 +13 @@ end\r\n+c");
     expect(lines.filter(l => l.kind === "hunk").map(l => l.hunkIndex)).toEqual([0, 1]);

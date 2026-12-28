@@ -32,6 +32,28 @@ watch(
   }
 );
 
+function confirmRun() {
+  const modeLabel =
+    mode.value === "switch"
+      ? t("modeSwitchLabel")
+      : mode.value === "merge"
+        ? t("modeMergeLabel")
+        : t("modeBranchLabel");
+  const desc =
+    mode.value === "switch"
+      ? t("branchConfirmSwitchDesc")
+      : mode.value === "merge"
+        ? t("branchConfirmMergeDesc")
+        : t("branchConfirmBranchDesc");
+  store.askConfirm({
+    title: t("branchConfirmTitle", { mode: modeLabel }),
+    description: desc,
+    confirmLabel: t("confirmRun"),
+    danger: true,
+    onConfirm: () => runAction(false),
+  });
+}
+
 async function runAction(dryRun = false) {
   const wc = store.activeWc;
   if (!wc) return;
@@ -63,7 +85,7 @@ async function runAction(dryRun = false) {
       outputPreview.value = await api.svnCopyBranch(
         wc.url,
         branchDestUrl.value.trim(),
-        branchMessage.value.trim() || "Create branch/tag",
+        branchMessage.value.trim() || t("branchDefaultMsg"),
         wc.repoRoot,
         wc.username
       );
@@ -72,7 +94,7 @@ async function runAction(dryRun = false) {
     }
   } catch (e: unknown) {
     const msg = typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e);
-    outputPreview.value = `Error: ${msg}`;
+    outputPreview.value = t("errorPrefix", { message: msg });
     store.handleError(e, wc.repoRoot, () => runAction(dryRun));
   } finally {
     running.value = false;
@@ -218,7 +240,7 @@ async function runAction(dryRun = false) {
           class="px-3.5 py-1.5 rounded-md text-xs font-medium text-white disabled:opacity-40"
           style="background: var(--accent)"
           :disabled="running"
-          @click="runAction(false)"
+          @click="confirmRun"
         >
           {{ running ? t("running") : mode === "switch" ? t("modeSwitch") : mode === "merge" ? t("modeMerge") : t("create") }}
         </button>

@@ -94,6 +94,7 @@ async function quick(prompt: string) {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (e.isComposing) return;
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
     submit();
@@ -196,9 +197,9 @@ function visibleTextForAssistant(m: {
                 : 'background: rgba(239,68,68,0.06); border-color: rgba(239,68,68,0.25); color: inherit'
             "
           >
-            <Check v-if="m.toolOk" class="w-3 h-3 mt-0.5 shrink-0 text-emerald-500" />
-            <AlertCircle v-else class="w-3 h-3 mt-0.5 shrink-0 text-red-500" />
-            <span class="break-words" :class="m.toolOk ? '' : 'text-red-500'">
+            <Check v-if="m.toolOk" class="w-3 h-3 mt-0.5 shrink-0 text-success" />
+            <AlertCircle v-else class="w-3 h-3 mt-0.5 shrink-0 text-danger" />
+            <span class="break-words" :class="m.toolOk ? '' : 'text-danger'">
               {{ m.toolSummary || m.name }}
             </span>
           </div>
@@ -218,7 +219,7 @@ function visibleTextForAssistant(m: {
       <!-- Error -->
       <div
         v-if="assistant.error"
-        class="px-2.5 py-2 rounded-lg border text-[11px] text-red-500 whitespace-pre-wrap break-words"
+        class="px-2.5 py-2 rounded-lg border text-[11px] text-danger whitespace-pre-wrap break-words"
         style="border-color: rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.06)"
       >
         {{ assistant.error }}

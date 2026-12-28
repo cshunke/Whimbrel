@@ -116,7 +116,7 @@ async function importFile() {
     multiple: false,
   });
   if (typeof file !== "string" || !file) return;
-  const fileName = file.split("/").filter(Boolean).pop() || "file";
+  const fileName = file.split(/[\\/]/).filter(Boolean).pop() || "file";
   const parent = store.repoBrowseUrl.replace(/\/+$/, "");
   await store.importRemoteFile(file, `${parent}/${fileName}`);
 }
@@ -352,7 +352,7 @@ function formatSize(bytes?: number | null): string {
             @contextmenu="openCtx($event, entry)"
           >
             <td class="px-3 py-2 flex items-center gap-2">
-              <Folder v-if="entry.kind === 'dir'" class="w-4 h-4 text-blue-500 shrink-0" />
+              <Folder v-if="entry.kind === 'dir'" class="w-4 h-4 text-info shrink-0" />
               <FileTypeIcon v-else :name="entry.name" :size="16" />
               <span class="font-medium">{{ entry.name }}</span>
             </td>
@@ -394,6 +394,7 @@ function formatSize(bytes?: number | null): string {
       v-if="renamingEntry"
       class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
       @click.self="renamingEntry = null"
+      @keydown.esc.stop="renamingEntry = null"
     >
       <div
         class="w-[380px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden"
@@ -406,6 +407,7 @@ function formatSize(bytes?: number | null): string {
           <input
             v-model="renameValue"
             type="text"
+            autofocus
             class="w-full px-3 py-1.5 rounded-md border text-xs font-mono-code outline-none"
             style="background: var(--bg-window); border-color: var(--border)"
             @keydown.enter="submitRename"
@@ -464,7 +466,7 @@ function formatSize(bytes?: number | null): string {
       <button class="ctx-item" @click="startRename(ctxMenu.entry)">
         <Pencil class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("renameRemote") }}
       </button>
-      <button class="ctx-item text-red-500" @click="confirmDeleteRemote(ctxMenu.entry)">
+      <button class="ctx-item text-danger" @click="confirmDeleteRemote(ctxMenu.entry)">
         <Trash2 class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("svnDelete") }}
       </button>
     </div>

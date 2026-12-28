@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
-import { effectiveLocale, setAppLocale, t } from "@/lib/i18n";
+import { effectiveLocale, setAppLocale, t, type MessageKey } from "@/lib/i18n";
 import kestrelLightIcon from "@/assets/kestrel-light.png";
 import kestrelDarkIcon from "@/assets/kestrel-dark.png";
 import type {
@@ -15,6 +15,7 @@ import type {
   LogEntry,
   RepoBookmark,
   RepoListEntry,
+  SettingsTab,
   Shelf,
   StatusEntry,
   SvnProperty,
@@ -167,6 +168,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const busyAction = ref<string | null>(null);
   let diffRequestSeq = 0;
   let logDiffRequestSeq = 0;
+  let statusRequestSeq = 0;
+  let logRequestSeq = 0;
+  let blameRequestSeq = 0;
+  let repoRequestSeq = 0;
+  let logRangeRequestSeq = 0;
 
   // Log state
   const logEntries = ref<LogEntry[]>([]);
@@ -209,7 +215,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const addModalPreset = ref<{ mode?: "local" | "checkout" | "repo"; group?: string }>({});
   const showBranchModal = ref(false);
   const showSettingsModal = ref(false);
-  const settingsTab = ref<string>("general");
+  const settingsTab = ref<SettingsTab>("general");
   const summaryPerspective = ref<"general" | "review" | "release" | "testing" | "risk" | "report">(
     "general"
   );
@@ -218,6 +224,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const statusChangelistFilter = ref<string | null>(null);
   const taskProgress = ref<TaskProgressEvent | null>(null);
   const activeTaskId = ref<string | null>(null);
+  let batchCancelRequested = false;
   const showShelvesModal = ref(false);
   const shelves = ref<Shelf[]>([]);
   const showHealthModal = ref(false);
@@ -291,7 +298,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     return Boolean(ai && ai.endpoint?.trim() && ai.model?.trim());
   });
 
-  function openSettings(tab = "general") {
+  function openSettings(tab: SettingsTab = "general") {
     settingsTab.value = tab;
     showSettingsModal.value = true;
   }
@@ -341,8 +348,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   function openInEditor(relOrAbsPath: string, line?: number | null) {
     const wc = activeWc.value;
+    const isAbsolute =
+      relOrAbsPath.startsWith("/") ||
+      /^[A-Za-z]:[\\/]/.test(relOrAbsPath) ||
+      relOrAbsPath.startsWith("\\\\");
     const fullPath =
-      wc && !relOrAbsPath.startsWith("/") ? `${wc.path}/${relOrAbsPath}` : relOrAbsPath;
+      wc && !isAbsolute ? `${wc.path}/${relOrAbsPath}` : relOrAbsPath;
     api
       .openInEditor(fullPath, line ?? null, config.value.settings.editorCommand ?? null)
       .catch((e) => handleError(e, wc?.repoRoot));
@@ -383,11 +394,32 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       notify("info", t("operationCancelled"));
       return;
     }
+    const errorKeyByCode: Record<string, MessageKey> = {
+      BINARY_NOT_FOUND: "errBinaryNotFound",
+      KEYCHAIN: "errKeychain",
+      NOT_WORKING_COPY: "errNotWorkingCopy",
+      WC_LOCKED: "errLocked",
+      STORAGE: "errStorage",
+      IO: "errIo",
+      INVALID_PATH: "errInvalidPath",
+      NO_DIFF_TOOL: "errNoDiffTool",
+      NO_MERGE_TOOL: "errNoMergeTool",
+      EDITOR_NOT_FOUND: "editorNotFound",
+      EDITOR_OPEN_FAILED: "errEditorOpenFailed",
+      OPEN_FAILED: "errOpenFailed",
+      OPEN_TERMINAL_FAILED: "errOpenTerminalFailed",
+      DIFF_TOOL_FAILED: "errDiffToolFailed",
+      MERGE_TOOL_FAILED: "errMergeToolFailed",
+      XML_PARSE: "errXmlParse",
+      WATCHER: "errWatcher",
+      ICON: "errIcon",
+    };
+    const mappedKey = typeof parsed === "object" && parsed?.code ? errorKeyByCode[parsed.code] : undefined;
     const msg =
       typeof parsed === "string"
         ? parsed
-        : parsed?.code === "EDITOR_NOT_FOUND"
-          ? t("editorNotFound")
+        : mappedKey
+          ? t(mappedKey)
           : parsed?.message || t("opFailed");
     if (!gitCloning.value && config.value.settings.autoOpenTranscriptOnError) {
       showTranscript.value = true;
@@ -523,9 +555,10 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function saveSettings(next: AppSettings) {
-    const prevViewMode = config.value.settings.defaultViewMode;
-    const prevIgnores = JSON.stringify(config.value.settings.globalIgnores || []);
-    const prevIgnoreWs = config.value.settings.diffIgnoreWhitespace;
+    const prevSettings = config.value.settings;
+    const prevViewMode = prevSettings.defaultViewMode;
+    const prevIgnores = JSON.stringify(prevSettings.globalIgnores || []);
+    const prevIgnoreWs = prevSettings.diffIgnoreWhitespace;
 
     // Apply immediately so Theme, Accent, Icon, Language, Font Size, Line Height render in real time
     config.value = { ...config.value, settings: next };
@@ -551,6 +584,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         await loadDiff(selectedFilePath.value);
       }
     } catch (e) {
+      config.value = { ...config.value, settings: prevSettings };
+      applySettingsSideEffects(prevSettings);
+      statusViewMode.value = prevViewMode || "flat";
       handleError(e);
     }
   }
@@ -581,6 +617,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function setLocale(locale: LocaleSetting) {
+    const prevLocale = config.value.settings.locale;
     setAppLocale(locale);
     try {
       config.value = await api.updateSettings({
@@ -588,6 +625,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         locale,
       });
     } catch (e) {
+      setAppLocale(prevLocale);
       handleError(e);
     }
   }
@@ -603,8 +641,19 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     checkedPaths.value = new Set();
     statusChangelistFilter.value = null;
     statusEntries.value = [];
+    statusRequestSeq++;
+    logRangeRequestSeq++;
+    repoRequestSeq++;
     diffRequestSeq++;
     diffLoading.value = false;
+    logRequestSeq++;
+    blameRequestSeq++;
+    logDiffRequestSeq++;
+    logLoading.value = false;
+    blamePath.value = null;
+    blameLines.value = [];
+    blameRevision.value = null;
+    blameLoading.value = false;
     logRemoteUrl.value = null;
     logFilePath.value = null;
     selectedLogRev.value = null;
@@ -633,6 +682,16 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (isGit.value) activeWcId.value = null;
     activeRepoId.value = id;
     activeTab.value = "repo";
+    statusRequestSeq++;
+    logRangeRequestSeq++;
+    logRequestSeq++;
+    blameRequestSeq++;
+    logDiffRequestSeq++;
+    logLoading.value = false;
+    blamePath.value = null;
+    blameLines.value = [];
+    blameRevision.value = null;
+    blameLoading.value = false;
     logRemoteUrl.value = null;
     logFilePath.value = null;
     selectedLogRev.value = null;
@@ -653,6 +712,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
     const wc = activeWc.value;
     if (!wc) return;
+    const seq = ++statusRequestSeq;
     statusLoading.value = true;
     try {
       const showAll = statusFilter.value === "all" || statusViewMode.value === "tree";
@@ -660,7 +720,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         api.svnStatus(wc.path, showAll, wc.repoRoot, wc.username),
         api.svnInfo(wc.path, wc.repoRoot, wc.username).catch(() => null),
       ]);
-      if (wc.id !== activeWcId.value) return;
+      if (seq !== statusRequestSeq || wc.id !== activeWcId.value) return;
       statusEntries.value = entries;
       updateWorkspaceSummary(wc.id, {
         changed: entries.filter((e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored").length,
@@ -701,9 +761,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         await loadDiff(selectedFilePath.value);
       }
     } catch (e) {
-      handleError(e, wc.repoRoot, () => refreshStatus());
+      if (seq === statusRequestSeq) {
+        handleError(e, wc.repoRoot, () => refreshStatus());
+      }
     } finally {
-      statusLoading.value = false;
+      if (seq === statusRequestSeq) statusLoading.value = false;
       await refreshTranscript();
     }
   }
@@ -802,6 +864,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function cancelActiveTask() {
     const id = activeTaskId.value;
     if (!id) return;
+    if (id.startsWith("batch-")) {
+      batchCancelRequested = true;
+      notify("info", t("operationCancelled"));
+      return;
+    }
     try {
       await api.cancelTask(id);
     } catch {
@@ -831,9 +898,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function updateAllWorkingCopies() {
     const wcs = svnCopies.value;
     if (wcs.length === 0) return;
+    const taskId = "batch-update";
+    batchCancelRequested = false;
+    activeTaskId.value = taskId;
     busyAction.value = t("updateAll");
     taskProgress.value = {
-      taskId: "batch-update",
+      taskId,
       label: t("updateAll"),
       line: "",
       done: false,
@@ -841,9 +911,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     };
     let done = 0;
     let failed = 0;
+    let cancelled = false;
     for (const wc of wcs) {
+      if (batchCancelRequested) {
+        cancelled = true;
+        break;
+      }
       taskProgress.value = {
-        taskId: "batch-update",
+        taskId,
         label: t("updateAll"),
         line: `${wc.name} (${done + 1}/${wcs.length})`,
         done: false,
@@ -858,18 +933,22 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       done += 1;
     }
     taskProgress.value = {
-      taskId: "batch-update",
+      taskId,
       label: t("updateAll"),
       line: "",
       done: true,
-      ok: failed === 0,
+      ok: failed === 0 && !cancelled,
+      message: cancelled ? t("operationCancelled") : null,
     };
+    if (activeTaskId.value === taskId) activeTaskId.value = null;
     busyAction.value = null;
-    notify(failed > 0 ? "error" : "success", t("updateAllDone", { n: done - failed, failed }));
+    if (!cancelled) {
+      notify(failed > 0 ? "error" : "success", t("updateAllDone", { n: done - failed, failed }));
+    }
     if (activeWc.value) await refreshStatus();
     await refreshTranscript();
     setTimeout(() => {
-      if (taskProgress.value?.taskId === "batch-update") taskProgress.value = null;
+      if (taskProgress.value?.taskId === taskId) taskProgress.value = null;
     }, 1600);
   }
 
@@ -922,9 +1001,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function fetchAllGitWorkingCopies() {
     const wcs = gitCopies.value;
     if (wcs.length === 0) return;
+    const taskId = "batch-git-fetch";
+    batchCancelRequested = false;
+    activeTaskId.value = taskId;
     busyAction.value = t("fetchAllGit");
     taskProgress.value = {
-      taskId: "batch-git-fetch",
+      taskId,
       label: t("fetchAllGit"),
       line: "",
       done: false,
@@ -932,9 +1014,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     };
     let done = 0;
     let failed = 0;
+    let cancelled = false;
     for (const wc of wcs) {
+      if (batchCancelRequested) {
+        cancelled = true;
+        break;
+      }
       taskProgress.value = {
-        taskId: "batch-git-fetch",
+        taskId,
         label: t("fetchAllGit"),
         line: `${wc.name} (${done + 1}/${wcs.length})`,
         done: false,
@@ -952,23 +1039,27 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         });
       } catch (e) {
         failed += 1;
-        handleError(e);
+        handleError(e, wc.repoRoot);
       }
       done += 1;
     }
     taskProgress.value = {
-      taskId: "batch-git-fetch",
+      taskId,
       label: t("fetchAllGit"),
       line: "",
       done: true,
-      ok: failed === 0,
+      ok: failed === 0 && !cancelled,
+      message: cancelled ? t("operationCancelled") : null,
     };
+    if (activeTaskId.value === taskId) activeTaskId.value = null;
     busyAction.value = null;
-    notify(failed > 0 ? "error" : "success", t("fetchAllGitDone", { n: done - failed, failed }));
+    if (!cancelled) {
+      notify(failed > 0 ? "error" : "success", t("fetchAllGitDone", { n: done - failed, failed }));
+    }
     if (isGit.value) gitRefreshKey.value++;
     await refreshTranscript();
     setTimeout(() => {
-      if (taskProgress.value?.taskId === "batch-git-fetch") taskProgress.value = null;
+      if (taskProgress.value?.taskId === taskId) taskProgress.value = null;
     }, 1600);
   }
 
@@ -1117,6 +1208,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function loadLog(limit?: number, append = false) {
     const { target, repoKey, username } = currentLogContext();
     if (!target) return;
+    const seq = ++logRequestSeq;
     logLoading.value = true;
     try {
       const effectiveLimit = limit ?? config.value.settings.defaultLogLimit ?? 100;
@@ -1137,6 +1229,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         repoKey,
         username
       );
+      if (seq !== logRequestSeq) return;
       logEntries.value = append ? [...logEntries.value, ...next] : next;
       if (!append) {
         logRangeDiff.value = null;
@@ -1147,13 +1240,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         await selectLogRevision(logEntries.value[0].revision);
       }
     } catch (e) {
+      if (seq !== logRequestSeq) return;
       handleError(
         e,
         activeRepo.value?.url ?? activeWc.value?.repoRoot ?? logRemoteUrl.value ?? undefined,
         () => loadLog()
       );
     } finally {
-      logLoading.value = false;
+      if (seq === logRequestSeq) logLoading.value = false;
       await refreshTranscript();
     }
   }
@@ -1385,8 +1479,10 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function loadLogRangeDiff(fromRev: number, toRev: number) {
     const { target, repoKey, username } = currentLogContext();
     if (!target) return;
+    const seq = ++logRangeRequestSeq;
     try {
       const unifiedDiff = await api.svnDiffRange(target, fromRev, toRev, repoKey, username);
+      if (seq !== logRangeRequestSeq) return;
       logDiff.value = null;
       logRangeDiff.value = {
         path: `r${fromRev}:r${toRev}`,
@@ -1400,7 +1496,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       };
       logCompareLabel.value = `r${fromRev}:r${toRev}`;
     } catch (e) {
-      handleError(e, repoKey ?? undefined);
+      if (seq === logRangeRequestSeq) handleError(e, repoKey ?? undefined);
     } finally {
       await refreshTranscript();
     }
@@ -1464,7 +1560,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? dstUrl;
     const username = activeRepo.value?.username ?? activeWc.value?.username;
     try {
-      const baseName = localPath.split("/").filter(Boolean).pop() || "file";
+      const baseName = localPath.split(/[\\/]/).filter(Boolean).pop() || "file";
       await api.svnImportRemote(localPath, dstUrl, t("remoteImportMsg", { name: baseName }), repoKey, username);
       notify("success", t("remoteImported"));
       await browseRepo(repoBrowseUrl.value);
@@ -1632,10 +1728,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const wc = activeWc.value;
     const relPath = blamePath.value;
     if (!wc || !relPath) return;
+    const seq = ++blameRequestSeq;
     blameInfo.value = null;
     blameLoading.value = true;
     try {
-      blameLines.value = await api.svnBlameOpts(
+      const lines = await api.svnBlameOpts(
         wc.path,
         relPath,
         blameRevision.value,
@@ -1643,10 +1740,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         wc.repoRoot,
         wc.username
       );
+      if (seq !== blameRequestSeq || wc.id !== activeWcId.value) return;
+      blameLines.value = lines;
     } catch (e) {
-      handleError(e, wc.repoRoot, () => reloadBlame());
+      if (seq === blameRequestSeq) handleError(e, wc.repoRoot, () => reloadBlame());
     } finally {
-      blameLoading.value = false;
+      if (seq === blameRequestSeq) blameLoading.value = false;
       await refreshTranscript();
     }
   }
@@ -1664,16 +1763,20 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function browseRepo(url: string) {
+    const seq = ++repoRequestSeq;
     repoBrowseUrl.value = url;
     repoLoading.value = true;
+    // Always resolve the auth key from repository root, never from a subdirectory URL.
+    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? url;
+    const username = activeRepo.value?.username ?? activeWc.value?.username;
     try {
-      const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? url;
-      const username = activeRepo.value?.username ?? activeWc.value?.username;
-      repoEntries.value = await api.svnList(url, repoKey, username);
+      const entries = await api.svnList(url, repoKey, username);
+      if (seq !== repoRequestSeq) return;
+      repoEntries.value = entries;
     } catch (e) {
-      handleError(e, url);
+      if (seq === repoRequestSeq) handleError(e, repoKey, () => browseRepo(url));
     } finally {
-      repoLoading.value = false;
+      if (seq === repoRequestSeq) repoLoading.value = false;
       await refreshTranscript();
     }
   }
@@ -1688,7 +1791,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       notify("success", t("wcAdded"));
       return true;
     } catch (e) {
-      handleError(e, undefined, () => addWorkingCopy(path, username, group));
+      handleError(e, undefined, (u) => addWorkingCopy(path, u ?? username, group, cloneUrl));
       return false;
     } finally {
       gitCloning.value = false;
@@ -1722,7 +1825,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       notify("success", t("repoAdded"));
       return true;
     } catch (e) {
-      handleError(e, undefined, () => addRepository(name, url, username, group));
+      handleError(e, undefined, (u) => addRepository(name, url, u ?? username, group));
       return false;
     }
   }

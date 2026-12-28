@@ -149,7 +149,10 @@ pub async fn manage_tag(
         "delete" => run_logged(path, &["tag", "-d", "--", name]).await?,
         "push" => {
             let refspec = format!("refs/tags/{name}");
-            run_logged(path, &["push", "origin", &refspec]).await?
+            let remote = super::default_remote(path)
+                .await?
+                .ok_or_else(|| SvnError::Git("No remote configured".into()))?;
+            run_logged(path, &["push", &remote, &refspec]).await?
         }
         _ => return Err(SvnError::Git("Unknown tag operation".into())),
     };

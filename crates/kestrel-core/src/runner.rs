@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -116,20 +116,20 @@ impl SvnRunner {
             cmd.current_dir(dir);
         }
 
-        let mut full_args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let is_version_cmd = args.first().copied() == Some("--version");
+        let mut global_args: Vec<String> = Vec::new();
         if !is_version_cmd {
-            full_args.push("--non-interactive".into());
+            global_args.push("--non-interactive".into());
             if trust_cert {
-                full_args.push(
+                global_args.push(
                     "--trust-server-cert-failures=unknown-ca,cn-mismatch,expired,not-yet-valid,other"
                         .into(),
                 );
             }
             if let Ok(ignores) = self.global_ignores.read() {
                 if !ignores.is_empty() && args.first().copied() == Some("status") {
-                    full_args.push("--config-option".into());
-                    full_args.push(format!(
+                    global_args.push("--config-option".into());
+                    global_args.push(format!(
                         "config:miscellany:global-ignores={}",
                         ignores.join(" ")
                     ));
@@ -137,24 +137,28 @@ impl SvnRunner {
             }
         }
 
-        // Redacted version for the Transcript console
-        let mut display_args = full_args.clone();
-
         if let Some(c) = creds {
-            full_args.push("--no-auth-cache".into());
-            full_args.push("--username".into());
-            full_args.push(c.username.clone());
-            full_args.push("--password".into());
-            full_args.push(c.password.clone());
-
-            display_args.push("--no-auth-cache".into());
-            display_args.push("--username".into());
-            display_args.push(c.username.clone());
-            display_args.push("--password".into());
-            display_args.push("********".into());
+            global_args.push("--no-auth-cache".into());
+            global_args.push("--username".into());
+            global_args.push(c.username.clone());
+            // Keep secrets out of argv/ps; SVN 1.10+ reads the password from stdin.
+            global_args.push("--password-from-stdin".into());
         }
 
+        // SVN global options must precede `--`; otherwise everything after `--` is a target path.
+        let split_at = args
+            .iter()
+            .position(|arg| *arg == "--")
+            .unwrap_or(args.len());
+        let mut full_args: Vec<String> = Vec::with_capacity(args.len() + global_args.len());
+        full_args.extend(args[..split_at].iter().map(|s| s.to_string()));
+        full_args.extend(global_args);
+        full_args.extend(args[split_at..].iter().map(|s| s.to_string()));
+
+        let display_args = full_args.clone();
+
         cmd.args(&full_args);
+        cmd.stdin(Stdio::null()).kill_on_drop(true);
         (cmd, display_args)
     }
 
@@ -175,7 +179,19 @@ impl SvnRunner {
     ) -> Result<Vec<u8>> {
         let started = Instant::now();
         let (mut cmd, display_args) = self.prepare_command(args, cwd, creds);
-        let output = cmd.output().await.map_err(Self::spawn_error)?;
+        let output = if let Some(c) = creds {
+            cmd.stdin(Stdio::piped());
+            let mut child = cmd.spawn().map_err(Self::spawn_error)?;
+            if let Some(mut stdin) = child.stdin.take() {
+                let mut secret = c.password.as_bytes().to_vec();
+                secret.push(b'\n');
+                let _ = stdin.write_all(&secret).await;
+                drop(stdin);
+            }
+            child.wait_with_output().await.map_err(Self::spawn_error)?
+        } else {
+            cmd.output().await.map_err(Self::spawn_error)?
+        };
 
         let duration_ms = started.elapsed().as_millis() as u64;
         let exit_code = output.status.code();
@@ -221,6 +237,49 @@ impl SvnRunner {
         Ok(String::from_utf8_lossy(&bytes).to_string())
     }
 
+    /// Runs `svnversion` next to the configured `svn` binary for working copy health,
+    /// recording it in the transcript like any other VCS invocation.
+    pub async fn run_svnversion(&self, wc_path: &Path) -> Option<String> {
+        let started = Instant::now();
+        let exe = format!("svnversion{}", std::env::consts::EXE_SUFFIX);
+        let sibling = Path::new(&self.binary()).with_file_name(&exe);
+        let binary = if sibling.exists() {
+            sibling
+        } else {
+            std::path::PathBuf::from(&exe)
+        };
+        let output = Command::new(&binary)
+            .arg(wc_path)
+            .env("LC_ALL", "C")
+            .env("LANG", "C")
+            .stdin(Stdio::null())
+            .kill_on_drop(true)
+            .output()
+            .await;
+        let duration_ms = started.elapsed().as_millis() as u64;
+        let (exit_code, ok, stdout, stderr) = match &output {
+            Ok(o) => (
+                o.status.code(),
+                o.status.success(),
+                String::from_utf8_lossy(&o.stdout).to_string(),
+                String::from_utf8_lossy(&o.stderr).to_string(),
+            ),
+            Err(e) => (None, false, String::new(), e.to_string()),
+        };
+        self.push_transcript(TranscriptEntry {
+            id: Uuid::new_v4().to_string(),
+            timestamp: Utc::now().to_rfc3339(),
+            command: format!("{} {}", binary.display(), wc_path.display()),
+            cwd: None,
+            exit_code,
+            duration_ms,
+            stdout: stdout.clone(),
+            stderr,
+            ok,
+        });
+        ok.then(|| stdout.trim().to_string())
+    }
+
     /// Runs a command while streaming stdout lines to `on_output` and honoring `cancel`.
     pub async fn run_text_streaming(
         &self,
@@ -237,7 +296,18 @@ impl SvnRunner {
         let started = Instant::now();
         let (mut cmd, display_args) = self.prepare_command(args, cwd, creds);
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        if creds.is_some() {
+            cmd.stdin(Stdio::piped());
+        }
         let mut child = cmd.spawn().map_err(Self::spawn_error)?;
+        if let Some(c) = creds {
+            if let Some(mut stdin) = child.stdin.take() {
+                let mut secret = c.password.as_bytes().to_vec();
+                secret.push(b'\n');
+                let _ = stdin.write_all(&secret).await;
+                drop(stdin);
+            }
+        }
         let stdout = child
             .stdout
             .take()
@@ -287,11 +357,20 @@ impl SvnRunner {
 
         let status = if cancelled {
             let _ = child.kill().await;
-            child.wait().await.ok()
+            let _ = tokio::time::timeout(Duration::from_millis(800), child.wait()).await;
+            None
         } else {
             Some(child.wait().await.map_err(Self::spawn_error)?)
         };
-        let stderr = stderr_task.await.unwrap_or_default();
+        // If a killed child left grandchildren holding stderr, don't hang forever.
+        let mut stderr_task = stderr_task;
+        let stderr = match tokio::time::timeout(Duration::from_millis(1200), &mut stderr_task).await {
+            Ok(Ok(buf)) => buf,
+            _ => {
+                stderr_task.abort();
+                String::new()
+            }
+        };
         let duration_ms = started.elapsed().as_millis() as u64;
         let stdout_text = lines.join("\n");
         let exit_code = status.and_then(|s| s.code());
@@ -367,10 +446,5 @@ fn classify_stderr(
 }
 
 fn detect_svn_binary() -> String {
-    for candidate in ["/opt/homebrew/bin/svn", "/usr/local/bin/svn", "/usr/bin/svn"] {
-        if Path::new(candidate).exists() {
-            return candidate.to_string();
-        }
-    }
-    "svn".to_string()
+    crate::binary::resolve_binary("svn")
 }

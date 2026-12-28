@@ -133,7 +133,7 @@ function submit() {
       </div>
 
       <div class="p-4 flex flex-col gap-3 min-h-0 flex-1 overflow-hidden">
-        <p v-if="dirty" class="px-2.5 py-2 rounded-md bg-amber-500/12 text-amber-700 dark:text-amber-300" role="status">
+        <p v-if="dirty" class="px-2.5 py-2 rounded-md bg-warning/12 text-warning" role="status">
           {{ t("gitCommitOrStashFirst") }}
         </p>
 

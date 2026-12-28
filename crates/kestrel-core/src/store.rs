@@ -3,9 +3,11 @@ use crate::models::{AppSettings, RepoBookmark, Shelf, WorkingCopy, WorkspaceConf
 use chrono::Utc;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub struct ConfigStore {
     path: PathBuf,
+    lock: Mutex<()>,
 }
 
 impl ConfigStore {
@@ -16,18 +18,28 @@ impl ConfigStore {
         fs::create_dir_all(&dir)?;
         Ok(Self {
             path: dir.join("workspace.json"),
+            lock: Mutex::new(()),
         })
     }
 
     pub fn with_path(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            lock: Mutex::new(()),
+        }
     }
 
     pub fn path(&self) -> &PathBuf {
         &self.path
     }
 
-    pub fn load(&self) -> Result<WorkspaceConfig> {
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, ()>> {
+        self.lock
+            .lock()
+            .map_err(|_| SvnError::Storage("Config lock poisoned".into()))
+    }
+
+    fn load_raw(&self) -> Result<WorkspaceConfig> {
         if !self.path.exists() {
             return Ok(WorkspaceConfig::default());
         }
@@ -35,40 +47,59 @@ impl ConfigStore {
         serde_json::from_str(&raw).map_err(|e| SvnError::Storage(e.to_string()))
     }
 
-    pub fn save(&self, config: &WorkspaceConfig) -> Result<()> {
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)?;
-        }
+    fn save_raw(&self, config: &WorkspaceConfig) -> Result<()> {
         let data =
             serde_json::to_string_pretty(config).map_err(|e| SvnError::Storage(e.to_string()))?;
-        fs::write(&self.path, data)?;
-        Ok(())
+        write_atomic(&self.path, data.as_bytes())
     }
 
-    pub fn upsert_working_copy(&self, wc: WorkingCopy) -> Result<WorkspaceConfig> {
-        let mut cfg = self.load()?;
+    pub fn load(&self) -> Result<WorkspaceConfig> {
+        let _guard = self.lock()?;
+        self.load_raw()
+    }
+
+    pub fn save(&self, config: &WorkspaceConfig) -> Result<()> {
+        let _guard = self.lock()?;
+        self.save_raw(config)
+    }
+
+    pub fn upsert_working_copy(&self, mut wc: WorkingCopy) -> Result<WorkspaceConfig> {
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
         if let Some(existing) = cfg
             .working_copies
             .iter_mut()
             .find(|item| item.path == wc.path || item.id == wc.id)
         {
+            // Keep stable identity/metadata when re-adding or re-checking out the same path.
+            if existing.path == wc.path && existing.id != wc.id {
+                wc.id = existing.id.clone();
+            }
+            if wc.group.is_none() {
+                wc.group = existing.group.clone();
+            }
+            if wc.username.is_none() {
+                wc.username = existing.username.clone();
+            }
             *existing = wc;
         } else {
             cfg.working_copies.push(wc);
         }
-        self.save(&cfg)?;
+        self.save_raw(&cfg)?;
         Ok(cfg)
     }
 
     pub fn remove_working_copy(&self, id: &str) -> Result<WorkspaceConfig> {
-        let mut cfg = self.load()?;
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
         cfg.working_copies.retain(|item| item.id != id);
-        self.save(&cfg)?;
+        self.save_raw(&cfg)?;
         Ok(cfg)
     }
 
     pub fn upsert_repository(&self, repo: RepoBookmark) -> Result<WorkspaceConfig> {
-        let mut cfg = self.load()?;
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
         if let Some(existing) = cfg
             .repositories
             .iter_mut()
@@ -78,39 +109,43 @@ impl ConfigStore {
         } else {
             cfg.repositories.push(repo);
         }
-        self.save(&cfg)?;
+        self.save_raw(&cfg)?;
         Ok(cfg)
     }
 
     pub fn remove_repository(&self, id: &str) -> Result<WorkspaceConfig> {
-        let mut cfg = self.load()?;
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
         cfg.repositories.retain(|item| item.id != id);
-        self.save(&cfg)?;
+        self.save_raw(&cfg)?;
         Ok(cfg)
     }
 
     pub fn push_commit_message(&self, msg: &str) -> Result<WorkspaceConfig> {
+        let _guard = self.lock()?;
         let trimmed = msg.trim();
-        let mut cfg = self.load()?;
+        let mut cfg = self.load_raw()?;
         if !trimmed.is_empty() {
             cfg.recent_commit_messages.retain(|m| m != trimmed);
             cfg.recent_commit_messages.insert(0, trimmed.to_string());
             cfg.recent_commit_messages.truncate(30);
-            self.save(&cfg)?;
+            self.save_raw(&cfg)?;
         }
         Ok(cfg)
     }
 
     pub fn update_settings(&self, settings: AppSettings) -> Result<WorkspaceConfig> {
-        let mut cfg = self.load()?;
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
         cfg.settings = settings;
-        self.save(&cfg)?;
+        self.save_raw(&cfg)?;
         Ok(cfg)
     }
 
     pub fn add_group(&self, kind: &str, name: &str) -> Result<WorkspaceConfig> {
+        let _guard = self.lock()?;
         let trimmed = name.trim();
-        let mut cfg = self.load()?;
+        let mut cfg = self.load_raw()?;
         if !trimmed.is_empty() {
             let list = if kind == "repo" {
                 &mut cfg.repo_groups
@@ -119,17 +154,19 @@ impl ConfigStore {
             };
             if !list.iter().any(|g| g == trimmed) {
                 list.push(trimmed.to_string());
-                self.save(&cfg)?;
+                self.save_raw(&cfg)?;
             }
         }
         Ok(cfg)
     }
 
     pub fn rename_group(&self, kind: &str, old_name: &str, new_name: &str) -> Result<WorkspaceConfig> {
+        let _guard = self.lock()?;
         let trimmed = new_name.trim();
-        let mut cfg = self.load()?;
+        let mut cfg = self.load_raw()?;
         if !trimmed.is_empty() && old_name != trimmed {
             if kind == "repo" {
+                cfg.repo_groups.retain(|g| g != trimmed);
                 for g in &mut cfg.repo_groups {
                     if g == old_name {
                         *g = trimmed.to_string();
@@ -141,6 +178,7 @@ impl ConfigStore {
                     }
                 }
             } else {
+                cfg.wc_groups.retain(|g| g != trimmed);
                 for g in &mut cfg.wc_groups {
                     if g == old_name {
                         *g = trimmed.to_string();
@@ -152,13 +190,14 @@ impl ConfigStore {
                     }
                 }
             }
-            self.save(&cfg)?;
+            self.save_raw(&cfg)?;
         }
         Ok(cfg)
     }
 
     pub fn delete_group(&self, kind: &str, name: &str) -> Result<WorkspaceConfig> {
-        let mut cfg = self.load()?;
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
         if kind == "repo" {
             cfg.repo_groups.retain(|g| g != name);
             for repo in &mut cfg.repositories {
@@ -174,7 +213,7 @@ impl ConfigStore {
                 }
             }
         }
-        self.save(&cfg)?;
+        self.save_raw(&cfg)?;
         Ok(cfg)
     }
 
@@ -192,26 +231,23 @@ impl ConfigStore {
             .join("shelves.json")
     }
 
-    fn read_shelves(&self) -> Vec<Shelf> {
+    fn read_shelves(&self) -> Result<Vec<Shelf>> {
         let path = self.shelves_index_path();
-        fs::read_to_string(path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<Vec<Shelf>>(&raw).ok())
-            .unwrap_or_default()
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let raw = fs::read_to_string(path)?;
+        serde_json::from_str::<Vec<Shelf>>(&raw).map_err(|e| SvnError::Storage(e.to_string()))
     }
 
     fn write_shelves(&self, shelves: &[Shelf]) -> Result<()> {
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)?;
-        }
         let data = serde_json::to_string_pretty(shelves)
             .map_err(|e| SvnError::Storage(e.to_string()))?;
-        fs::write(self.shelves_index_path(), data)?;
-        Ok(())
+        write_atomic(&self.shelves_index_path(), data.as_bytes())
     }
 
     pub fn list_shelves(&self, wc_path: Option<&str>) -> Vec<Shelf> {
-        let mut shelves = self.read_shelves();
+        let mut shelves = self.read_shelves().unwrap_or_default();
         if let Some(wc) = wc_path {
             shelves.retain(|s| s.wc_path == wc);
         }
@@ -226,6 +262,7 @@ impl ConfigStore {
         paths: Vec<String>,
         patch: &str,
     ) -> Result<Shelf> {
+        let _guard = self.lock()?;
         let dir = self.shelves_dir();
         fs::create_dir_all(&dir)?;
         let display_name = if name.trim().is_empty() {
@@ -240,20 +277,42 @@ impl ConfigStore {
             created_at: Utc::now().to_rfc3339(),
             paths,
         };
-        fs::write(dir.join(format!("{}.patch", shelf.id)), patch)?;
-        let mut shelves = self.read_shelves();
+        let mut shelves = self.read_shelves()?;
         shelves.push(shelf.clone());
         self.write_shelves(&shelves)?;
+        write_atomic(&dir.join(format!("{}.patch", shelf.id)), patch.as_bytes())?;
         Ok(shelf)
     }
 
+    fn validate_shelf_id(shelf_id: &str) -> Result<()> {
+        if shelf_id.is_empty()
+            || !shelf_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Err(SvnError::Storage("Invalid shelf id".into()));
+        }
+        Ok(())
+    }
+
     pub fn read_shelf_patch(&self, shelf_id: &str) -> Result<String> {
+        Self::validate_shelf_id(shelf_id)?;
+        let _guard = self.lock()?;
+        let shelves = self.read_shelves()?;
+        if !shelves.iter().any(|s| s.id == shelf_id) {
+            return Err(SvnError::Storage("Shelf not found".into()));
+        }
         let path = self.shelves_dir().join(format!("{shelf_id}.patch"));
         fs::read_to_string(path).map_err(|e| SvnError::Storage(e.to_string()))
     }
 
     pub fn delete_shelf(&self, shelf_id: &str) -> Result<()> {
-        let mut shelves = self.read_shelves();
+        Self::validate_shelf_id(shelf_id)?;
+        let _guard = self.lock()?;
+        let mut shelves = self.read_shelves()?;
+        if !shelves.iter().any(|s| s.id == shelf_id) {
+            return Err(SvnError::Storage("Shelf not found".into()));
+        }
         shelves.retain(|s| s.id != shelf_id);
         self.write_shelves(&shelves)?;
         let path = self.shelves_dir().join(format!("{shelf_id}.patch"));
@@ -266,7 +325,8 @@ impl ConfigStore {
         id: &str,
         group: Option<String>,
     ) -> Result<WorkspaceConfig> {
-        let mut cfg = self.load()?;
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
         let normalized = group.filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string());
         if let Some(ref g) = normalized {
             if !cfg.wc_groups.iter().any(|x| x == g) {
@@ -276,7 +336,7 @@ impl ConfigStore {
         if let Some(wc) = cfg.working_copies.iter_mut().find(|w| w.id == id) {
             wc.group = normalized;
         }
-        self.save(&cfg)?;
+        self.save_raw(&cfg)?;
         Ok(cfg)
     }
 
@@ -285,7 +345,8 @@ impl ConfigStore {
         id: &str,
         group: Option<String>,
     ) -> Result<WorkspaceConfig> {
-        let mut cfg = self.load()?;
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
         let normalized = group.filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string());
         if let Some(ref g) = normalized {
             if !cfg.repo_groups.iter().any(|x| x == g) {
@@ -295,7 +356,24 @@ impl ConfigStore {
         if let Some(repo) = cfg.repositories.iter_mut().find(|r| r.id == id) {
             repo.group = normalized;
         }
-        self.save(&cfg)?;
+        self.save_raw(&cfg)?;
         Ok(cfg)
     }
+}
+
+fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
+    let tmp = parent.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    {
+        use std::io::Write;
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+    }
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
+    }
+    Ok(())
 }

@@ -55,17 +55,20 @@ function ruleLabel(rule: string): string {
   }
 }
 
+let hygieneSeq = 0;
 async function refreshHygiene() {
   const wc = store.activeWc;
   const paths = props.staged.map((f) => f.path);
+  const seq = ++hygieneSeq;
   if (!wc || !props.open || paths.length === 0) {
     hygiene.value = [];
     return;
   }
   try {
-    hygiene.value = await api.checkCommitHygiene(wc.path, paths);
+    const result = await api.checkCommitHygiene(wc.path, paths);
+    if (seq === hygieneSeq) hygiene.value = result;
   } catch {
-    hygiene.value = [];
+    if (seq === hygieneSeq) hygiene.value = [];
   }
 }
 
@@ -243,7 +246,7 @@ function close() {
           />
         </div>
 
-        <p v-if="hasConflicts" class="text-xs text-red-500">
+        <p v-if="hasConflicts" class="text-xs text-danger">
           {{ t("gitResolveBeforeCommit") }}
         </p>
 
@@ -292,7 +295,7 @@ function close() {
 
         <!-- Offline pre-commit hygiene checks -->
         <div v-if="hygiene.length > 0" class="flex flex-col gap-1">
-          <div class="text-xs font-medium flex items-center gap-1.5" style="color: #d97706">
+          <div class="text-xs font-medium flex items-center gap-1.5" style="color: var(--warning)">
             <AlertTriangle class="w-3.5 h-3.5" />
             <span>{{ t("hygieneTitle", { n: hygiene.length }) }}</span>
           </div>
@@ -302,7 +305,7 @@ function close() {
           >
             <div v-for="(issue, idx) in hygiene" :key="idx" class="px-2.5 py-1.5 flex items-start gap-2">
               <span class="font-mono-code truncate flex-1" :title="issue.path">{{ issue.path }}</span>
-              <span class="shrink-0 font-medium" style="color: #d97706">
+              <span class="shrink-0 font-medium" style="color: var(--warning)">
                 {{ ruleLabel(issue.rule) }}
                 <span v-if="issue.line" class="opacity-70">:{{ issue.line }}</span>
                 <span v-if="issue.detail" class="opacity-70"> ({{ issue.detail }})</span>

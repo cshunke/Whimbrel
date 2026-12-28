@@ -199,7 +199,7 @@ function pick(entry: LogEntry) {
               v-if="row.copyLane != null && row.copyRow != null"
               :d="`M ${laneX(row.copyLane)} ${rowY(row.copyRow)} C ${laneX(row.copyLane)} ${rowY(row.i)}, ${laneX(row.lane)} ${rowY(row.copyRow)}, ${laneX(row.lane)} ${rowY(row.i)}`"
               fill="none"
-              stroke="#d97706"
+              stroke="var(--warning)"
               stroke-width="1.5"
               opacity="0.8"
             />
@@ -259,7 +259,7 @@ function pick(entry: LogEntry) {
               :cx="laneX(row.copyLane)"
               :cy="rowY(row.i)"
               r="3.5"
-              fill="#d97706"
+              fill="var(--warning)"
               stroke="var(--bg-surface)"
               stroke-width="1.5"
             />
@@ -280,7 +280,7 @@ function pick(entry: LogEntry) {
           {{ t("revision") }}
         </span>
         <span class="flex items-center gap-1.5">
-          <span class="inline-block w-2.5 h-2.5 rounded-full" style="background: #d97706" />
+          <span class="inline-block w-2.5 h-2.5 rounded-full" style="background: var(--warning)" />
           {{ t("graphCopyBranch") }}
         </span>
       </div>

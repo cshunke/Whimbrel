@@ -246,7 +246,10 @@ export const gitMessages = {
     gitIdentityDesc: "Reads and writes your global ~/.gitconfig user.name and user.email.",
     gitUserNameLabel: "User Name",
     gitUserEmailLabel: "User Email",
+    gitUserNamePlaceholder: "Your Name",
+    gitUserEmailPlaceholder: "you@example.com",
     gitIdentitySaved: "Global Git identity saved",
+    importConfirmDesc: "Importing replaces the entire current workspace configuration.",
 
     // Git AI, File History & Pagination
     gitAiReview: "AI Review",
@@ -534,7 +537,10 @@ export const gitMessages = {
     gitIdentityDesc: "读取并写入全局 ~/.gitconfig 中的 user.name 与 user.email。",
     gitUserNameLabel: "用户名",
     gitUserEmailLabel: "邮箱",
+    gitUserNamePlaceholder: "你的名字",
+    gitUserEmailPlaceholder: "you@example.com",
     gitIdentitySaved: "已保存全局 Git 身份信息",
+    importConfirmDesc: "导入配置会覆盖当前全部工作区设置与分组。",
 
     // Git AI, File History & Pagination
     gitAiReview: "AI 审查",

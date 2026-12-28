@@ -587,7 +587,7 @@ async function revealGitFile(relPath: string) {
   <div v-else class="git-view flex flex-col h-full overflow-hidden text-xs">
     <div v-if="!status" class="m-auto muted" role="status">{{ loading ? t("running") : t("opFailed") }}</div>
     <template v-else>
-      <div v-if="operation" class="flex items-center gap-2 px-3 py-1.5 border-b bg-amber-500/10" role="status">
+      <div v-if="operation" class="flex items-center gap-2 px-3 py-1.5 border-b bg-warning/10" role="status">
         <span class="flex-1">
           {{
             hasConflicts
@@ -620,6 +620,7 @@ async function revealGitFile(relPath: string) {
           v-else-if="tab === 'history'"
           :path="path"
           :status="status"
+          :refs="refs"
           :disabled="disabled || !!operation"
           :ref-filter="refFilter"
           :file-filter="fileFilter"
@@ -672,7 +673,7 @@ async function revealGitFile(relPath: string) {
                         :disabled="file.conflicted && disabled"
                         @click="file.conflicted ? (store.gitConflictFile = file.path) : (selection = { source: group.source, file: file.path })"
                       >
-                        <span v-if="file.conflicted" class="text-red-500 font-semibold text-[10.5px] shrink-0">!</span>
+                        <span v-if="file.conflicted" class="text-danger font-semibold text-[10.5px] shrink-0">!</span>
                         <span v-else class="w-3.5 shrink-0 text-center font-mono-code font-semibold text-[11px]" style="color: var(--accent)">
                           {{ group.source === "staged" ? file.index : untracked(file) ? "?" : file.worktree }}
                         </span>
@@ -696,7 +697,7 @@ async function revealGitFile(relPath: string) {
                         </button>
                         <button
                           v-if="group.source === 'working' && canDiscard(file)"
-                          class="icon row-extra hover:text-red-500"
+                          class="icon row-extra hover:text-danger"
                           :disabled="disabled"
                           :aria-label="t('gitDiscardAria', { path: file.path })"
                           :title="t('gitDiscardTip')"
@@ -835,7 +836,7 @@ async function revealGitFile(relPath: string) {
           <button
             v-if="fileCtx.file.conflicted"
             type="button"
-            class="ref-ctx-item text-amber-600 dark:text-amber-400"
+            class="ref-ctx-item text-warning"
             :disabled="disabled"
             @click="store.gitConflictFile = fileCtx.file.path; closeFileCtx()"
           >
@@ -856,7 +857,7 @@ async function revealGitFile(relPath: string) {
           <button
             v-if="fileCtx.source === 'working' && canDiscard(fileCtx.file)"
             type="button"
-            class="ref-ctx-item text-red-500"
+            class="ref-ctx-item text-danger"
             :disabled="disabled"
             @click="discard(fileCtx.file); closeFileCtx()"
           >

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onUnmounted, ref } from "vue";
 import { Trash2, X } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
@@ -20,6 +20,7 @@ function clampHeight(h: number): number {
 
 function startResize(e: PointerEvent) {
   e.preventDefault();
+  stopResize?.();
   const startY = e.clientY;
   const startH = height.value;
   drag.value = true;
@@ -28,17 +29,26 @@ function startResize(e: PointerEvent) {
   const onMove = (ev: PointerEvent) => {
     height.value = clampHeight(startH - (ev.clientY - startY));
   };
-  const onUp = () => {
+  const cleanup = () => {
     drag.value = false;
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
-    localStorage.setItem("kestrel.transcriptHeight", String(height.value));
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    stopResize = null;
   };
+  const onUp = () => {
+    localStorage.setItem("kestrel.transcriptHeight", String(height.value));
+    cleanup();
+  };
+  stopResize = cleanup;
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
 }
+let stopResize: (() => void) | null = null;
+onUnmounted(() => stopResize?.());
 
 function toggleTall() {
   const tall = Math.floor(window.innerHeight * 0.55);
@@ -99,14 +109,14 @@ async function clear() {
         style="background: var(--bg-surface); border-color: var(--border-subtle)"
       >
         <div class="flex items-center justify-between gap-2">
-          <span class="font-medium truncate" :class="item.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
+          <span class="font-medium truncate" :class="item.ok ? 'text-success' : 'text-danger'">
             $ {{ item.command }}
           </span>
           <span class="shrink-0 tabular-nums" style="color: var(--text-muted)">
             {{ item.durationMs }}ms · exit {{ item.exitCode ?? "?" }}
           </span>
         </div>
-        <pre v-if="item.stderr" class="mt-1 text-red-500 whitespace-pre-wrap">{{ item.stderr }}</pre>
+        <pre v-if="item.stderr" class="mt-1 text-danger whitespace-pre-wrap">{{ item.stderr }}</pre>
         <pre
           v-if="item.stdout && (item.stdout.trim() || item.stdout.length > 0)"
           class="mt-1 whitespace-pre-wrap"

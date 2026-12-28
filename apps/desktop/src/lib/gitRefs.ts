@@ -10,7 +10,7 @@ export interface RefPill {
  * Merges matching `origin/<branch>` into the local/HEAD branch pill so long
  * branch names don't eat the commit subject column.
  */
-export function parseCommitRefs(raw: string): RefPill[] {
+export function parseCommitRefs(raw: string, remoteNames: readonly string[] = []): RefPill[] {
   if (!raw.trim()) return [];
   const tokens = raw
     .split(",")
@@ -21,6 +21,11 @@ export function parseCommitRefs(raw: string): RefPill[] {
   const remotes: string[] = [];
 
   for (const token of tokens) {
+    const isRemote =
+      token.includes("/") &&
+      (remoteNames.length > 0
+        ? remoteNames.some((remote) => token.startsWith(`${remote}/`))
+        : /^(origin|upstream)\//.test(token) || token.split("/").length > 2);
     if (token.startsWith("HEAD -> ")) {
       const name = token.slice("HEAD -> ".length).trim();
       if (name) pills.push({ kind: "head", label: name, title: token });
@@ -29,7 +34,7 @@ export function parseCommitRefs(raw: string): RefPill[] {
     } else if (token.startsWith("tag: ")) {
       const name = token.slice("tag: ".length).trim();
       if (name) pills.push({ kind: "tag", label: name, title: token });
-    } else if (token.includes("/")) {
+    } else if (isRemote) {
       remotes.push(token);
     } else {
       pills.push({ kind: "local", label: token, title: token });

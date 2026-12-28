@@ -4,7 +4,6 @@ node_modules/
 # Build output
 target/
 dist/
-apps/desktop/dist/
 coverage/
 src-tauri/gen/schemas/
 
@@ -65,10 +64,9 @@ CLAUDE.md
 .cursorrules
 
 # Matt workflow generated docs & scratch files
+docs/
 .scratch/
 .out-of-scope/
-docs/agents/
-docs/adr/
 GLOSSARY.md
 GLOSSARY-MAP.md
 CONTEXT.md
@@ -79,12 +77,17 @@ lessons/
 # AI scratch & generated artifacts
 openspec/
 outputs/
-docs/superpowers/
-docs/.source/
 .dlp-quarantine/
 target-ai-write-confirmation/
 review_diff.json
 review_classified.json
 
-# Local GitHub metadata
-.github/
+# GitHub: keep shared config, ignore other local metadata
+.github/*
+!.github/CODEOWNERS
+!.github/FUNDING.yml
+!.github/workflows/
+!.github/scripts/
+!.github/ui-preview/
+!.github/ISSUE_TEMPLATE/
+

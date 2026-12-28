@@ -28,14 +28,22 @@ const SHOW: &[&str] = &[
     "--diff-merges=first-parent",
 ];
 
+async fn repo_root(path: &Path) -> Result<std::path::PathBuf> {
+    super::root(path)
+        .await?
+        .ok_or_else(|| SvnError::Git("Select a Git working tree".into()))
+}
+
 pub async fn staged_patch(path: &Path) -> Result<String> {
+    let root = repo_root(path).await?;
     let mut args = vec!["diff", "--cached"];
     args.extend_from_slice(DIFF_OPTIONS);
-    let out = run(path, &args).await?;
+    let out = run(&root, &args).await?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 pub async fn working_patch(path: &Path, paths: &[String]) -> Result<String> {
+    let root = repo_root(path).await?;
     let mut args = vec!["diff", "HEAD"];
     args.extend_from_slice(DIFF_OPTIONS);
     args.push("--");
@@ -43,22 +51,32 @@ pub async fn working_patch(path: &Path, paths: &[String]) -> Result<String> {
         validate_file(file)?;
         args.push(file.as_str());
     }
-    let out = command().current_dir(path).args(&args).output().await?;
+    let out = command().current_dir(&root).args(&args).output().await?;
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }
-    // Fallback for unborn HEAD (no commits yet): diff staged index only.
-    staged_patch(path).await
+    // Only fall back for an unborn HEAD (no first commit yet); propagate real errors.
+    let head = command()
+        .current_dir(&root)
+        .args(["rev-parse", "--verify", "--quiet", "HEAD"])
+        .output()
+        .await?;
+    if !head.status.success() {
+        return staged_patch(&root).await;
+    }
+    checked(out)?;
+    Ok(String::new())
 }
 
 pub async fn commit_patch(path: &Path, commit: &str) -> Result<String> {
     if !(4..=64).contains(&commit.len()) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(SvnError::Git("Expected a Git commit ID".into()));
     }
+    let root = repo_root(path).await?;
     let mut args = SHOW.to_vec();
     args.extend_from_slice(DIFF_OPTIONS);
     args.extend([commit, "--"]);
-    let out = run(path, &args).await?;
+    let out = run(&root, &args).await?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
@@ -114,6 +132,8 @@ pub async fn diff(
     ignore_whitespace: bool,
 ) -> Result<DiffResult> {
     validate_file(file)?;
+    let root = repo_root(path).await?;
+    let path = root.as_path();
     let commit = commit.unwrap_or_default();
     let mut args = vec!["diff"];
     let mut untracked = false;

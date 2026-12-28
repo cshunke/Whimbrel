@@ -1,9 +1,8 @@
-use crate::commands::AppState;
+use crate::commands::{AppState, CmdResult};
 use kestrel_core::{git, DiffResult, SerializableError};
 use std::path::Path;
 use tauri::State;
 
-type CmdResult<T> = Result<T, SerializableError>;
 
 #[tauri::command]
 pub async fn git_version() -> CmdResult<String> {

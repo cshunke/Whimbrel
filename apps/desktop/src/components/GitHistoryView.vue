@@ -11,7 +11,7 @@ import {
   DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger,
   SplitterGroup, SplitterPanel, SplitterResizeHandle,
 } from "reka-ui";
-import { git, type GitCommit, type GitManageRequest, type GitStatus } from "@/lib/git";
+import { git, type GitCommit, type GitManageRequest, type GitRefs, type GitStatus } from "@/lib/git";
 import { layoutHistory } from "@/lib/gitGraph";
 import { useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -24,6 +24,7 @@ const props = defineProps<{
   disabled: boolean;
   refFilter: string;
   fileFilter?: string;
+  refs?: GitRefs;
 }>();
 const emit = defineEmits<{
   clearRef: [];
@@ -104,6 +105,15 @@ function submitTagModal() {
   tagModal.value = null;
 }
 
+const remoteNames = computed(() => {
+  const names = new Set<string>();
+  for (const full of props.refs?.remote ?? []) {
+    const idx = full.indexOf("/");
+    if (idx > 0) names.add(full.slice(0, idx));
+  }
+  return [...names];
+});
+
 const graph = computed(() => {
   const term = query.value.trim().toLowerCase();
   const entries = (history.value ?? []).filter((entry) =>
@@ -114,7 +124,7 @@ const graph = computed(() => {
   return layoutHistory(
     entries.map((commit) => ({
       commit,
-      pills: parseCommitRefs(commit.refs),
+      pills: parseCommitRefs(commit.refs, remoteNames.value),
       id: commit.id,
       parents: term ? commit.parents.filter((id) => visible.has(id)) : commit.parents,
     }))
@@ -123,7 +133,7 @@ const graph = computed(() => {
 
 const graphWidth = computed(() => 10 + 14 * Math.max(1, ...graph.value.map((row) => row.width)));
 const laneX = (column: number) => 12 + column * 14;
-const colors = ["var(--accent)", "var(--tok-number)", "var(--tok-string)", "var(--tok-keyword)", "#e45171"];
+const colors = ["var(--accent)", "var(--tok-number)", "var(--tok-string)", "var(--tok-keyword)", "var(--danger)"];
 const laneColor = (index: number) => colors[index % colors.length];
 const selectedCommit = ref("");
 const selectedFile = ref("");
@@ -597,12 +607,8 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
   border: 1px solid var(--border-subtle);
 }
 .pill-tag {
-  background: rgba(217, 119, 6, 0.14);
-  color: #b45309;
-}
-:global(.dark) .pill-tag {
-  background: rgba(251, 191, 36, 0.16);
-  color: #fbbf24;
+  background: color-mix(in srgb, var(--warning) 15%, transparent);
+  color: var(--warning);
 }
 .handle { flex-shrink: 0; background: var(--border-subtle); }
 .handle:hover, .handle:focus-visible, .handle[data-state=drag] { background: var(--accent); }
@@ -632,14 +638,11 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
   color: var(--accent);
 }
 .git-history-menu-danger {
-  color: #dc2626;
-}
-.dark .git-history-menu-danger {
-  color: #f87171;
+  color: var(--danger);
 }
 .git-history-menu-danger[data-highlighted] {
-  background: rgba(239, 68, 68, 0.14);
-  color: #ef4444;
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
 }
 .git-history-menu-item[data-disabled] {
   opacity: 0.42;

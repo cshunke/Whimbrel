@@ -389,9 +389,8 @@ export const useAssistantStore = defineStore("assistant", () => {
           return { content: `Switched to Git tab: ${ws.gitTab}`, summary: t("aiToolSummarySwitchTab", { tab: ws.gitTab }) };
         }
         case "draft_commit": {
-          if (typeof args.message === "string" && args.message.trim()) {
-            ws.gitCommitDraftMessage = args.message.trim();
-          }
+          ws.gitCommitDraftMessage =
+            typeof args.message === "string" ? args.message.trim() : "";
           ws.showGitCommitModal = true;
           return {
             content: "Opened Git Commit modal with drafted message.",
@@ -495,7 +494,7 @@ export const useAssistantStore = defineStore("assistant", () => {
         if (!target) throw new Error("No working copy or repository selected.");
         const limitRaw =
           typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 10;
-        const limit = Math.max(1, Math.min(25, Math.round(limitRaw)));
+        const limit = Math.max(1, Math.min(50, Math.round(limitRaw)));
         const path = typeof args.path === "string" && args.path.trim() ? args.path.trim() : null;
         const entries = await api.svnLog(
           target,
@@ -586,8 +585,13 @@ export const useAssistantStore = defineStore("assistant", () => {
             ? args.url.trim()
             : ws.repoBrowseUrl || ws.activeRepo?.url || wc?.url || "";
         if (!url) throw new Error("No repository URL available.");
-        const repoKey = ws.activeRepo?.url ?? wc?.repoRoot ?? url;
-        const username = ws.activeRepo?.username ?? wc?.username ?? undefined;
+        // Only reuse stored credentials when the requested URL belongs to the active repository.
+        const currentRoot = ws.activeRepo?.url ?? wc?.repoRoot;
+        const sameRepo = Boolean(currentRoot && (url === currentRoot || url.startsWith(`${currentRoot}/`)));
+        const repoKey = sameRepo ? currentRoot ?? undefined : undefined;
+        const username = sameRepo
+          ? ws.activeRepo?.username ?? wc?.username ?? undefined
+          : undefined;
         const entries = await api.svnList(url, repoKey, username);
         const shown = entries.slice(0, 100);
         return {
@@ -773,24 +777,26 @@ export const useAssistantStore = defineStore("assistant", () => {
             ? (args.paths as unknown[]).map((p) => String(p)).filter(Boolean)
             : [];
         let addPaths: string[] = details?.addPaths ? [...details.addPaths] : [];
-        if (addPaths.length === 0 && paths.length > 0) {
-          // Fallback if called without preparation (should normally be prepared)
-          const entries = await api.svnStatus(cur.path, false, cur.repoRoot, cur.username);
-          const map = new Map(entries.map((e) => [e.path, e]));
-          addPaths = paths.filter((p) => map.get(p)?.itemStatus === "unversioned");
-          paths = paths.filter((p) => !addPaths.includes(p));
-        } else if (paths.length === 0) {
-          const entries = await api.svnStatus(cur.path, false, cur.repoRoot, cur.username);
-          paths = entries
-            .filter(
-              (e) =>
-                e.itemStatus !== "unversioned" &&
-                e.itemStatus !== "normal" &&
-                e.itemStatus !== "ignored" &&
-                e.itemStatus !== "conflicted" &&
-                !e.treeConflicted
-            )
-            .map((e) => e.path);
+        const prepared = Boolean(details && Array.isArray(details.paths));
+        if (!prepared) {
+          if (addPaths.length === 0 && paths.length > 0) {
+            const entries = await api.svnStatus(cur.path, false, cur.repoRoot, cur.username);
+            const map = new Map(entries.map((e) => [e.path, e]));
+            addPaths = paths.filter((p) => map.get(p)?.itemStatus === "unversioned");
+            paths = paths.filter((p) => !addPaths.includes(p));
+          } else if (paths.length === 0) {
+            const entries = await api.svnStatus(cur.path, false, cur.repoRoot, cur.username);
+            paths = entries
+              .filter(
+                (e) =>
+                  e.itemStatus !== "unversioned" &&
+                  e.itemStatus !== "normal" &&
+                  e.itemStatus !== "ignored" &&
+                  e.itemStatus !== "conflicted" &&
+                  !e.treeConflicted
+              )
+              .map((e) => e.path);
+          }
         }
         if (addPaths.length > 0) {
           const okAdd = await ws.addFiles(addPaths);
@@ -1047,7 +1053,19 @@ export const useAssistantStore = defineStore("assistant", () => {
     busy.value = true;
     error.value = null;
     try {
-      const turn = await api.aiChatWithTools(buildApiMessages(), ASSISTANT_TOOLS);
+      const gitTools = new Set([
+        "get_working_copy_status",
+        "get_file_diff",
+        "get_log",
+        "get_blame",
+        "list_shelves",
+        "switch_tab",
+        "draft_commit",
+      ]);
+      const tools = useWorkspaceStore().isGit
+        ? ASSISTANT_TOOLS.filter((tool) => gitTools.has(tool.function.name))
+        : ASSISTANT_TOOLS;
+      const turn = await api.aiChatWithTools(buildApiMessages(), tools);
       if (gen !== activeGeneration) return;
       const calls = turn.toolCalls ?? [];
       messages.value.push({

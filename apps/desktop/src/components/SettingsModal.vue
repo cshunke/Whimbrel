@@ -9,6 +9,8 @@ import {
   Sparkles,
   Keyboard,
   HardDrive,
+  Info,
+  RefreshCw,
   X,
   FolderOpen,
   Trash2,
@@ -20,13 +22,14 @@ import {
 } from "lucide-vue-next";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { useAppUpdateStore } from "@/stores/appUpdate";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import AppSelect from "./AppSelect.vue";
 import kestrelLightIcon from "@/assets/kestrel-light.png";
 import kestrelDarkIcon from "@/assets/kestrel-dark.png";
-import type { AccentColor, AppSettings, IconStyle } from "@/types/svn";
+import type { AccentColor, AppSettings, IconStyle, SettingsTab } from "@/types/svn";
 
 const accentSwatches: { id: AccentColor; color: string }[] = [
   { id: "blue", color: "#2563eb" },
@@ -38,9 +41,8 @@ const accentSwatches: { id: AccentColor; color: string }[] = [
 ];
 
 const store = useWorkspaceStore();
+const appUpdateStore = useAppUpdateStore();
 const { t } = useI18n();
-
-type SettingsTab = "general" | "diff" | "git" | "svn" | "ai" | "accounts" | "shortcuts" | "backup";
 const activeTab = ref<SettingsTab>("general");
 const gitUserName = ref("");
 const gitUserEmail = ref("");
@@ -76,8 +78,9 @@ watch(
   () => store.showSettingsModal,
   (isOpen) => {
     if (isOpen) {
-      activeTab.value = (store.settingsTab as SettingsTab) || "general";
+      activeTab.value = store.settingsTab || "general";
       if (activeTab.value === "git") void loadGitIdentity();
+      void appUpdateStore.loadCurrentVersion();
     }
   }
 );
@@ -188,6 +191,7 @@ const tabs = computed<{ id: SettingsTab; label: string }[]>(() => [
   { id: "accounts", label: t("settingsTabAccounts") },
   { id: "shortcuts", label: t("settingsTabShortcuts") },
   { id: "backup", label: t("settingsTabBackup") },
+  { id: "about", label: t("settingsTabAbout") },
 ]);
 
 const diffPresets = [
@@ -198,7 +202,7 @@ const diffPresets = [
 ];
 
 const terminalPresets = [
-  { label: "自动", cmd: "" },
+  { label: "", cmd: "" },
   { label: "Ghostty", cmd: "open -na Ghostty --args --working-directory={path}" },
   { label: "Terminal", cmd: "open -a Terminal {path}" },
   { label: "iTerm2", cmd: "open -a iTerm {path}" },
@@ -220,17 +224,24 @@ const aiPresets = [
   { label: "Ollama", endpoint: "http://localhost:11434/v1", model: "" },
 ];
 
-const shortcuts = computed(() => [
-  { keys: "⌘ ,", desc: t("shortcutSettings") },
-  { keys: "⌘ ⇧ A", desc: t("shortcutAssistant") },
-  { keys: "⌘ R", desc: t("shortcutRefresh") },
-  { keys: "⌘ K", desc: t("shortcutPalette") },
-  { keys: "⌘ ⇧ K", desc: t("shortcutCommit") },
-  { keys: "⌘ U", desc: t("shortcutUpdate") },
-  { keys: "↑ / ↓", desc: t("shortcutNav") },
-  { keys: "Space", desc: t("shortcutCheck") },
-  { keys: "⌘ Enter", desc: t("shortcutCommitSend") },
-]);
+const shortcuts = computed(() => {
+  const isMac =
+    typeof navigator !== "undefined" &&
+    /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+  const mod = isMac ? "⌘" : "Ctrl";
+  const shift = isMac ? "⇧" : "Shift";
+  return [
+    { keys: `${mod} ,`, desc: t("shortcutSettings") },
+    { keys: `${mod} ${shift} A`, desc: t("shortcutAssistant") },
+    { keys: `${mod} R`, desc: t("shortcutRefresh") },
+    { keys: `${mod} K`, desc: t("shortcutPalette") },
+    { keys: `${mod} ${shift} K`, desc: t("shortcutCommit") },
+    { keys: `${mod} U`, desc: t("shortcutUpdate") },
+    { keys: "↑ / ↓", desc: t("shortcutNav") },
+    { keys: "Space", desc: t("shortcutCheck") },
+    { keys: `${mod} Enter`, desc: t("shortcutCommitSend") },
+  ];
+});
 
 const settings = computed(() => store.config.settings);
 
@@ -299,27 +310,46 @@ async function pickGitBinary() {
 }
 
 async function exportCfg() {
-  const dest = await save({
-    title: t("exportConfig"),
-    defaultPath: "kestrel-config.json",
-    filters: [{ name: "JSON", extensions: ["json"] }],
-  });
-  if (typeof dest === "string" && dest) {
-    await api.exportWorkspaceConfig(dest);
-    store.notify("success", t("configExported"));
+  try {
+    const dest = await save({
+      title: t("exportConfig"),
+      defaultPath: "kestrel-config.json",
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (typeof dest === "string" && dest) {
+      await api.exportWorkspaceConfig(dest);
+      store.notify("success", t("configExported"));
+    }
+  } catch (e) {
+    store.handleError(e);
   }
 }
 
 async function importCfg() {
-  const src = await open({
-    title: t("importConfig"),
-    multiple: false,
-    filters: [{ name: "JSON", extensions: ["json"] }],
-  });
-  if (typeof src === "string" && src) {
-    store.config = await api.importWorkspaceConfig(src);
-    await store.reapplyImportedConfig();
-    store.notify("success", t("configImported"));
+  try {
+    const src = await open({
+      title: t("importConfig"),
+      multiple: false,
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (typeof src === "string" && src) {
+      store.askConfirm({
+        title: t("importConfig"),
+        description: t("importConfirmDesc"),
+        confirmLabel: t("importConfig"),
+        onConfirm: async () => {
+          try {
+            store.config = await api.importWorkspaceConfig(src);
+            await store.reapplyImportedConfig();
+            store.notify("success", t("configImported"));
+          } catch (e) {
+            store.handleError(e);
+          }
+        },
+      });
+    }
+  } catch (e) {
+    store.handleError(e);
   }
 }
 
@@ -398,7 +428,8 @@ function editAccount(params: {
             <Sparkles v-else-if="tab.id === 'ai'" class="w-4 h-4" />
             <KeyRound v-else-if="tab.id === 'accounts'" class="w-4 h-4" />
             <Keyboard v-else-if="tab.id === 'shortcuts'" class="w-4 h-4" />
-            <HardDrive v-else class="w-4 h-4" />
+            <HardDrive v-else-if="tab.id === 'backup'" class="w-4 h-4" />
+            <Info v-else class="w-4 h-4" />
             <span>{{ tab.label }}</span>
           </button>
         </nav>
@@ -538,7 +569,8 @@ function editAccount(params: {
               </div>
               <input
                 type="checkbox"
-                class="w-4 h-4 accent-blue-600 shrink-0"
+                class="w-4 h-4 shrink-0"
+                style="accent-color: var(--accent)"
                 :checked="settings.autoWatch"
                 @change="patch({ autoWatch: ($event.target as HTMLInputElement).checked })"
               />
@@ -551,7 +583,8 @@ function editAccount(params: {
               </div>
               <input
                 type="checkbox"
-                class="w-4 h-4 accent-blue-600 shrink-0"
+                class="w-4 h-4 shrink-0"
+                style="accent-color: var(--accent)"
                 :checked="settings.autoOpenTranscriptOnError"
                 @change="
                   patch({ autoOpenTranscriptOnError: ($event.target as HTMLInputElement).checked })
@@ -613,7 +646,8 @@ function editAccount(params: {
               </div>
               <input
                 type="checkbox"
-                class="w-4 h-4 accent-blue-600 shrink-0"
+                class="w-4 h-4 shrink-0"
+                style="accent-color: var(--accent)"
                 :checked="settings.diffIgnoreWhitespace"
                 @change="patch({ diffIgnoreWhitespace: ($event.target as HTMLInputElement).checked })"
               />
@@ -644,7 +678,7 @@ function editAccount(params: {
                   style="border-color: var(--border); color: var(--text-secondary)"
                   @click="patch({ externalDiffTool: preset.cmd })"
                 >
-                  {{ preset.label }}
+                  {{ preset.cmd ? preset.label : t("presetAutoDetect") }}
                 </button>
               </div>
             </div>
@@ -674,7 +708,7 @@ function editAccount(params: {
                   style="border-color: var(--border); color: var(--text-secondary)"
                   @click="patch({ externalMergeTool: preset.cmd })"
                 >
-                  {{ preset.label }}
+                  {{ preset.cmd ? preset.label : t("presetAutoDetect") }}
                 </button>
               </div>
             </div>
@@ -699,12 +733,12 @@ function editAccount(params: {
               <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="preset in terminalPresets"
-                  :key="preset.label"
+                  :key="preset.cmd || 'auto'"
                   class="px-2.5 py-1 rounded-md border text-xs hover:bg-black/5 dark:hover:bg-white/5"
                   style="border-color: var(--border); color: var(--text-secondary)"
                   @click="patch({ terminalApp: preset.cmd || null })"
                 >
-                  {{ preset.label }}
+                  {{ preset.cmd ? preset.label : t("presetAutoDetect") }}
                 </button>
               </div>
             </div>
@@ -794,7 +828,8 @@ function editAccount(params: {
               </div>
               <input
                 type="checkbox"
-                class="w-4 h-4 accent-blue-600 shrink-0"
+                class="w-4 h-4 shrink-0"
+                style="accent-color: var(--accent)"
                 :checked="Boolean(settings.gitAutoPrune)"
                 @change="patch({ gitAutoPrune: ($event.target as HTMLInputElement).checked })"
               />
@@ -814,7 +849,7 @@ function editAccount(params: {
                   <input
                     v-model="gitUserName"
                     type="text"
-                    placeholder="Your Name"
+                    :placeholder="t('gitUserNamePlaceholder')"
                     class="w-full px-3 py-1.5 rounded-md border text-[13px] outline-none"
                     style="background: var(--bg-window); border-color: var(--border)"
                     @keydown.enter="saveGitIdentity"
@@ -827,7 +862,7 @@ function editAccount(params: {
                   <input
                     v-model="gitUserEmail"
                     type="email"
-                    placeholder="you@example.com"
+                    :placeholder="t('gitUserEmailPlaceholder')"
                     class="w-full px-3 py-1.5 rounded-md border text-[13px] font-mono-code outline-none"
                     style="background: var(--bg-window); border-color: var(--border)"
                     @keydown.enter="saveGitIdentity"
@@ -913,7 +948,8 @@ function editAccount(params: {
               </div>
               <input
                 type="checkbox"
-                class="w-4 h-4 accent-blue-600 shrink-0"
+                class="w-4 h-4 shrink-0"
+                style="accent-color: var(--accent)"
                 :checked="settings.trustServerCert"
                 @change="patch({ trustServerCert: ($event.target as HTMLInputElement).checked })"
               />
@@ -962,7 +998,7 @@ function editAccount(params: {
                 >
                   <span>{{ pat }}</span>
                   <button
-                    class="opacity-60 hover:opacity-100 hover:text-red-500"
+                    class="opacity-60 hover:opacity-100 hover:text-danger"
                     @click="removeGlobalIgnore(pat)"
                   >
                     <X class="w-3 h-3" />
@@ -1015,7 +1051,7 @@ function editAccount(params: {
                 <input
                   v-model="modelInput"
                   type="text"
-                  placeholder="选择或输入筛选模型…"
+                  :placeholder="t('aiModelFilterPlaceholder')"
                   class="w-full pl-3 pr-8 py-1.5 rounded-md border text-[13px] font-mono-code outline-none"
                   style="background: var(--bg-window); border-color: var(--border)"
                   @focus="openModelDropdown"
@@ -1076,7 +1112,7 @@ function editAccount(params: {
                   </button>
                 </div>
               </div>
-              <div v-if="aiModelsError" class="text-xs text-red-500">{{ aiModelsError }}</div>
+              <div v-if="aiModelsError" class="text-xs text-danger">{{ aiModelsError }}</div>
             </div>
 
             <div class="space-y-1.5">
@@ -1089,7 +1125,7 @@ function editAccount(params: {
                   <input
                     v-model="aiKeyInput"
                     :type="showAiKey ? 'text' : 'password'"
-                    placeholder="sk-…"
+                    :placeholder="t('aiKeyPlaceholder')"
                     class="w-full pl-3 pr-9 py-1.5 rounded-md border text-[13px] font-mono-code outline-none"
                     style="background: var(--bg-window); border-color: var(--border)"
                   />
@@ -1161,7 +1197,7 @@ function editAccount(params: {
               <span
                 v-if="aiTestResult"
                 class="text-xs truncate"
-                :class="aiTestResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'"
+                :class="aiTestResult.ok ? 'text-success' : 'text-danger'"
               >
                 {{ aiTestResult.text }}
               </span>
@@ -1208,7 +1244,7 @@ function editAccount(params: {
                   </button>
                   <button
                     v-if="wc.username"
-                    class="p-1.5 rounded-md hover:bg-red-500/15"
+                    class="p-1.5 rounded-md hover:bg-danger/15"
                     :title="t('clearCredentials')"
                     @click="
                       confirmDeleteAuth({
@@ -1218,7 +1254,7 @@ function editAccount(params: {
                       })
                     "
                   >
-                    <Trash2 class="w-4 h-4 text-red-500" />
+                    <Trash2 class="w-4 h-4 text-danger" />
                   </button>
                 </div>
               </div>
@@ -1248,7 +1284,7 @@ function editAccount(params: {
                   </button>
                   <button
                     v-if="repo.username"
-                    class="p-1.5 rounded-md hover:bg-red-500/15"
+                    class="p-1.5 rounded-md hover:bg-danger/15"
                     :title="t('clearCredentials')"
                     @click="
                       confirmDeleteAuth({
@@ -1258,7 +1294,7 @@ function editAccount(params: {
                       })
                     "
                   >
-                    <Trash2 class="w-4 h-4 text-red-500" />
+                    <Trash2 class="w-4 h-4 text-danger" />
                   </button>
                 </div>
               </div>
@@ -1285,8 +1321,8 @@ function editAccount(params: {
             </div>
           </template>
 
-          <!-- Backup & About Tab -->
-          <template v-else>
+          <!-- Backup Tab -->
+          <template v-else-if="activeTab === 'backup'">
             <div class="space-y-3">
               <div>
                 <div class="setting-label">{{ t("configTransferTitle") }}</div>
@@ -1309,29 +1345,78 @@ function editAccount(params: {
                 </button>
               </div>
             </div>
+          </template>
 
-            <div class="pt-4 border-t space-y-2.5" style="border-color: var(--border)">
+          <!-- About Tab -->
+          <template v-else>
+            <div class="space-y-2.5">
               <div class="setting-label">{{ t("aboutTitle") }}</div>
               <div class="text-[13px]" style="color: var(--text-secondary)">
-                Kestrel v0.1.0 · Git {{ store.gitVersion || "—" }} · SVN {{ store.svnVersion || "—" }}
+                {{ t("aboutVersion", { version: appUpdateStore.currentVersion || "—" }) }} · Git {{ store.gitVersion || "—" }} · SVN {{ store.svnVersion || "—" }}
               </div>
-              <div v-if="store.configPath" class="space-y-1.5">
-                <div class="setting-desc">{{ t("configPathLabel") }}</div>
-                <div class="flex items-center gap-2">
-                  <code
-                    class="flex-1 px-2.5 py-1.5 rounded border text-xs font-mono-code truncate"
-                    style="background: var(--bg-window); border-color: var(--border)"
-                  >
-                    {{ store.configPath }}
-                  </code>
-                  <button
-                    class="px-3 py-1.5 rounded-md border text-xs font-medium shrink-0 hover:bg-black/5 dark:hover:bg-white/5"
-                    style="border-color: var(--border)"
-                    @click="api.revealInFinder(store.configPath)"
-                  >
-                    {{ t("openConfigDir") }}
-                  </button>
-                </div>
+            </div>
+
+            <div class="pt-4 border-t space-y-3" style="border-color: var(--border)">
+              <div class="setting-label">{{ t("appUpdateSectionTitle") }}</div>
+              <div class="flex items-center gap-3 flex-wrap">
+                <button
+                  class="px-3.5 py-1.5 rounded-md border text-[13px] font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-50"
+                  style="border-color: var(--border)"
+                  :disabled="appUpdateStore.busy"
+                  @click="appUpdateStore.checkForUpdates()"
+                >
+                  <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': appUpdateStore.status === 'checking' }" />
+                  {{ t("appUpdateCheck") }}
+                </button>
+                <span
+                  v-if="appUpdateStore.statusText"
+                  class="text-[13px]"
+                  :class="
+                    appUpdateStore.statusTone === 'error'
+                      ? 'text-danger'
+                      : appUpdateStore.statusTone === 'success'
+                        ? 'text-success'
+                        : ''
+                  "
+                  :style="appUpdateStore.statusTone === 'neutral' ? 'color: var(--text-secondary)' : undefined"
+                >
+                  {{ appUpdateStore.statusText }}
+                </span>
+                <button
+                  v-if="appUpdateStore.status === 'ready'"
+                  class="px-3.5 py-1.5 rounded-md text-[13px] font-medium text-white"
+                  style="background: var(--accent)"
+                  @click="appUpdateStore.restartNow()"
+                >
+                  {{ t("appUpdateRestartNow") }}
+                </button>
+                <button
+                  v-if="appUpdateStore.status === 'install-failed'"
+                  class="px-3.5 py-1.5 rounded-md text-[13px] font-medium text-white"
+                  style="background: var(--accent)"
+                  @click="appUpdateStore.retryInstall()"
+                >
+                  {{ t("appUpdateRetry") }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="store.configPath" class="pt-4 border-t space-y-1.5" style="border-color: var(--border)">
+              <div class="setting-desc">{{ t("configPathLabel") }}</div>
+              <div class="flex items-center gap-2">
+                <code
+                  class="flex-1 px-2.5 py-1.5 rounded border text-xs font-mono-code truncate"
+                  style="background: var(--bg-window); border-color: var(--border)"
+                >
+                  {{ store.configPath }}
+                </code>
+                <button
+                  class="px-3 py-1.5 rounded-md border text-xs font-medium shrink-0 hover:bg-black/5 dark:hover:bg-white/5"
+                  style="border-color: var(--border)"
+                  @click="api.revealInFinder(store.configPath)"
+                >
+                  {{ t("openConfigDir") }}
+                </button>
               </div>
             </div>
           </template>

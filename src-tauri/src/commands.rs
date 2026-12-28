@@ -9,8 +9,6 @@ use kestrel_core::{
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "macos")]
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
@@ -81,12 +79,67 @@ fn emit_task_done(app: &AppHandle, task_id: &str, label: &str, ok: bool, message
     );
 }
 
-type CmdResult<T> = std::result::Result<T, SerializableError>;
+pub(crate) type CmdResult<T> = std::result::Result<T, SerializableError>;
 
-fn resolve_creds(repo_key: Option<&str>, username: Option<&str>) -> Option<Credentials> {
-    let key = repo_key?;
-    let user = username?;
-    keychain::load_credentials(key, user).ok().flatten()
+fn resolve_creds(
+    repo_key: Option<&str>,
+    username: Option<&str>,
+) -> Result<Option<Credentials>, SvnError> {
+    let (Some(key), Some(user)) = (repo_key, username) else {
+        return Ok(None);
+    };
+    keychain::load_credentials(key, user)
+}
+
+/// Split a user-configured command line into program + args, honoring single/double quotes.
+fn split_command_line(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut has_token = false;
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if let Some(q) = quote {
+            if ch == q {
+                quote = None;
+            } else if ch == '\\' && q == '"' {
+                if let Some(&next) = chars.peek() {
+                    if next == '"' || next == '\\' {
+                        cur.push(chars.next().unwrap());
+                        continue;
+                    }
+                }
+                cur.push(ch);
+            } else {
+                cur.push(ch);
+            }
+        } else if ch == '\'' || ch == '"' {
+            quote = Some(ch);
+            has_token = true;
+        } else if ch == '\\' {
+            if let Some(&next) = chars.peek() {
+                if next.is_whitespace() || next == '\'' || next == '"' {
+                    cur.push(chars.next().unwrap());
+                    has_token = true;
+                    continue;
+                }
+            }
+            cur.push(ch);
+            has_token = true;
+        } else if ch.is_whitespace() {
+            if has_token {
+                out.push(std::mem::take(&mut cur));
+                has_token = false;
+            }
+        } else {
+            cur.push(ch);
+            has_token = true;
+        }
+    }
+    if has_token {
+        out.push(cur);
+    }
+    out
 }
 
 #[tauri::command]
@@ -167,6 +220,7 @@ pub fn update_settings(
     state: State<'_, AppState>,
     settings: AppSettings,
 ) -> CmdResult<WorkspaceConfig> {
+    let updated = state.store.update_settings(settings.clone())?;
     state.runner.configure(
         settings.svn_binary.clone(),
         settings.trust_server_cert,
@@ -180,7 +234,7 @@ pub fn update_settings(
     if !settings.auto_watch {
         state.watcher.stop();
     }
-    state.store.update_settings(settings).map_err(Into::into)
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -372,7 +426,7 @@ pub async fn svn_info(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<SvnInfo> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .info(&target, creds.as_ref())
         .await
@@ -387,7 +441,7 @@ pub async fn svn_status(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<StatusEntry>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .status(Path::new(&wc_path), show_all, creds.as_ref())
         .await
@@ -404,7 +458,7 @@ pub async fn svn_diff_file(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<DiffResult> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let ignore_ws = ignore_whitespace.unwrap_or_else(|| {
         state
             .store
@@ -444,39 +498,99 @@ pub async fn open_external_diff(
             url: None,
         })?;
 
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
-    let base_bytes = SvnOps::new(&state.runner)
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let base_bytes = match SvnOps::new(&state.runner)
         .cat_base(Path::new(&wc_path), &rel_path, creds.as_ref())
         .await
-        .unwrap_or_default();
+    {
+        Ok(bytes) => bytes,
+        // Added/unversioned files have no BASE revision; diff them against an empty file.
+        Err(err)
+            if matches!(
+                &err,
+                SvnError::CommandFailed { stderr, .. }
+                    if stderr.contains("E195012") || stderr.contains("E160013")
+            ) =>
+        {
+            Vec::new()
+        }
+        Err(err) => return Err(err.into()),
+    };
 
+    let working_full = kestrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
+        .map_err(|e| SerializableError {
+            code: "INVALID_PATH".into(),
+            message: e.to_string(),
+            url: None,
+        })?;
     let file_name = Path::new(&rel_path)
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "file".into());
-    let tmp_dir = std::env::temp_dir().join("kestrel-diff");
-    let _ = std::fs::create_dir_all(&tmp_dir);
-    let base_tmp = tmp_dir.join(format!("BASE-{}-{}", Uuid::new_v4(), file_name));
+    let diff_root = std::env::temp_dir().join("kestrel-diff");
+    cleanup_old_diff_dirs(&diff_root);
+    let tmp_dir = diff_root.join(Uuid::new_v4().to_string());
+    std::fs::create_dir_all(&tmp_dir).map_err(|e| SerializableError {
+        code: "IO".into(),
+        message: e.to_string(),
+        url: None,
+    })?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp_dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let base_tmp = tmp_dir.join(format!("BASE-{file_name}"));
     std::fs::write(&base_tmp, base_bytes).map_err(|e| SerializableError {
         code: "IO".into(),
         message: e.to_string(),
         url: None,
     })?;
-
-    let working_full = Path::new(&wc_path).join(&rel_path);
-    let mut parts = tool.split_whitespace();
-    let program = parts.next().unwrap_or("opendiff");
-    let mut cmd = platform::command(program);
-    for arg in parts {
-        cmd.arg(arg);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&base_tmp, std::fs::Permissions::from_mode(0o600));
     }
-    cmd.arg(&base_tmp).arg(&working_full);
-    cmd.spawn().map_err(|e| SerializableError {
-        code: "DIFF_TOOL_FAILED".into(),
-        message: format!("Failed to launch `{tool}`: {e}"),
-        url: None,
-    })?;
+
+    let argv = split_command_line(&tool);
+    let program = argv.first().cloned().unwrap_or_else(|| "opendiff".to_string());
+    let mut args: Vec<String> = argv.into_iter().skip(1).collect();
+    args.push(base_tmp.to_string_lossy().into_owned());
+    args.push(working_full.to_string_lossy().into_owned());
+    let cmd = platform::command_line(&program, &args, None);
+    if let Err(e) = platform::spawn_detached(cmd) {
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        return Err(SerializableError {
+            code: "DIFF_TOOL_FAILED".into(),
+            message: format!("Failed to launch `{tool}`: {e}"),
+            url: None,
+        });
+    }
     Ok(())
+}
+
+/// Removes stale per-invocation external-diff temp directories (older than 24h).
+fn cleanup_old_diff_dirs(root: &Path) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let max_age = std::time::Duration::from_secs(24 * 60 * 60);
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else { continue };
+        if !meta.is_dir() {
+            continue;
+        }
+        let old = meta
+            .modified()
+            .ok()
+            .and_then(|m| m.elapsed().ok())
+            .map(|age| age > max_age)
+            .unwrap_or(false);
+        if old {
+            let _ = std::fs::remove_dir_all(path);
+        }
+    }
 }
 
 #[tauri::command]
@@ -488,7 +602,7 @@ pub async fn svn_diff_revision(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<DiffResult> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .diff_revision(&target, revision, path_filter.as_deref(), creds.as_ref())
         .await
@@ -502,7 +616,7 @@ pub async fn svn_update(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .update(Path::new(&wc_path), creds.as_ref())
         .await
@@ -518,7 +632,7 @@ pub async fn svn_commit(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let out = SvnOps::new(&state.runner)
         .commit(Path::new(&wc_path), &paths, &message, creds.as_ref())
         .await?;
@@ -594,7 +708,7 @@ pub async fn svn_lock(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .lock(
             Path::new(&wc_path),
@@ -616,7 +730,7 @@ pub async fn svn_unlock(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .unlock(Path::new(&wc_path), &paths, force, creds.as_ref())
         .await
@@ -659,7 +773,7 @@ pub async fn svn_log(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<LogEntry>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .log(
             &target,
@@ -734,7 +848,7 @@ pub async fn svn_create_patch(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let patch = SvnOps::new(&state.runner)
         .create_patch(Path::new(&wc_path), &paths, creds.as_ref())
         .await?;
@@ -772,7 +886,7 @@ pub fn has_ai_api_key() -> CmdResult<bool> {
 #[tauri::command]
 pub async fn test_ai_connection(state: State<'_, AppState>) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key().ok().flatten();
+    let api_key = keychain::load_ai_api_key()?;
     ai::test_connection(
         &cfg.settings.ai,
         api_key.as_deref(),
@@ -785,7 +899,7 @@ pub async fn test_ai_connection(state: State<'_, AppState>) -> CmdResult<String>
 #[tauri::command]
 pub async fn list_ai_models(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key().ok().flatten();
+    let api_key = keychain::load_ai_api_key()?;
     ai::list_models(
         &cfg.settings.ai,
         api_key.as_deref(),
@@ -837,6 +951,11 @@ pub fn import_workspace_config(
         cfg.settings.trust_server_cert,
         cfg.settings.global_ignores.clone(),
     );
+    git::configure(
+        cfg.settings.git_binary.clone(),
+        cfg.settings.git_pull_mode.clone(),
+        cfg.settings.git_auto_prune,
+    );
     if !cfg.settings.auto_watch {
         state.watcher.stop();
     }
@@ -853,7 +972,7 @@ pub async fn generate_commit_message(
     username: Option<String>,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key().ok().flatten();
+    let api_key = keychain::load_ai_api_key()?;
     if cfg.working_copies.iter().any(|wc| wc.path == wc_path && wc.kind == VcsKind::Git) {
         let patch = git::staged_patch(Path::new(&wc_path)).await?;
         if patch.trim().is_empty() {
@@ -883,12 +1002,11 @@ pub async fn generate_commit_message(
         .await
         .map_err(Into::into);
     }
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let ops = SvnOps::new(&state.runner);
     let diff = ops
         .create_patch(Path::new(&wc_path), &paths, creds.as_ref())
-        .await
-        .unwrap_or_default();
+        .await?;
     let payload = if diff.trim().is_empty() {
         format!("Changed files:\n{}", paths.join("\n"))
     } else {
@@ -933,16 +1051,16 @@ pub async fn review_ai_diff(
     username: Option<String>,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key().ok().flatten();
+    let api_key = keychain::load_ai_api_key()?;
     if cfg.working_copies.iter().any(|wc| wc.path == wc_path && wc.kind == VcsKind::Git) {
         let repo = Path::new(&wc_path);
         let mut diff = if paths.is_empty() {
-            git::staged_patch(repo).await.unwrap_or_default()
+            git::staged_patch(repo).await?
         } else {
-            git::working_patch(repo, &paths).await.unwrap_or_default()
+            git::working_patch(repo, &paths).await?
         };
         if diff.trim().is_empty() {
-            diff = git::working_patch(repo, &[]).await.unwrap_or_default();
+            diff = git::working_patch(repo, &[]).await?;
         }
         if diff.trim().is_empty() {
             return Err(SvnError::Git("No diff available to review".into()).into());
@@ -957,11 +1075,10 @@ pub async fn review_ai_diff(
         .await
         .map_err(Into::into);
     }
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let diff = SvnOps::new(&state.runner)
         .create_patch(Path::new(&wc_path), &paths, creds.as_ref())
-        .await
-        .unwrap_or_default();
+        .await?;
     let payload = if diff.trim().is_empty() {
         format!("Changed files:\n{}", paths.join("\n"))
     } else {
@@ -987,10 +1104,10 @@ pub async fn summarize_ai_git_commit(
     perspective: Option<String>,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key().ok().flatten();
+    let api_key = keychain::load_ai_api_key()?;
     let repo = Path::new(&wc_path);
     let patch = git::commit_patch(repo, &commit).await?;
-    let files = git::commit_files(repo, &commit).await.unwrap_or_default();
+    let files = git::commit_files(repo, &commit).await?;
     let context = format!("Git commit {}", commit.get(..8).unwrap_or(&commit));
     let payload = if patch.trim().is_empty() {
         format!("Changed files:\n{}", files.join("\n"))
@@ -1022,19 +1139,17 @@ pub async fn summarize_ai_revision(
     username: Option<String>,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key().ok().flatten();
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let api_key = keychain::load_ai_api_key()?;
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let ops = SvnOps::new(&state.runner);
 
     let diff = if from_rev == to_rev {
         ops.diff_revision(&target, to_rev, None, creds.as_ref())
             .await
-            .map(|d| d.unified_diff)
-            .unwrap_or_default()
+            .map(|d| d.unified_diff)?
     } else {
         ops.diff_range(&target, from_rev, to_rev, creds.as_ref())
-            .await
-            .unwrap_or_default()
+            .await?
     };
 
     let (lo, hi) = if from_rev <= to_rev {
@@ -1044,8 +1159,7 @@ pub async fn summarize_ai_revision(
     };
     let logs = ops
         .log_range(&target, lo, hi, creds.as_ref())
-        .await
-        .unwrap_or_default();
+        .await?;
 
     let mut meta_lines: Vec<String> = Vec::new();
     let mut file_lines: Vec<String> = Vec::new();
@@ -1137,8 +1251,13 @@ pub async fn suggest_ai_conflict(
     locale: String,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key().ok().flatten();
-    let full = Path::new(&wc_path).join(&rel_path);
+    let api_key = keychain::load_ai_api_key()?;
+    let full = kestrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
+        .map_err(|e| SerializableError {
+            code: "INVALID_PATH".into(),
+            message: e.to_string(),
+            url: None,
+        })?;
     let content = std::fs::read_to_string(&full).unwrap_or_default();
     let payload = if content.trim().is_empty() {
         format!("File {rel_path} is marked conflicted by SVN (binary or missing markers).")
@@ -1164,7 +1283,7 @@ pub async fn svn_list(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<RepoListEntry>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .list(&url, creds.as_ref())
         .await
@@ -1180,7 +1299,7 @@ pub async fn svn_checkout(
     username: Option<String>,
     group: Option<String>,
 ) -> CmdResult<WorkspaceConfig> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let ops = SvnOps::new(&state.runner);
     ops.checkout(&url, Path::new(&dest), creds.as_ref()).await?;
     let info = ops.info(&dest, creds.as_ref()).await?;
@@ -1214,7 +1333,7 @@ pub async fn svn_blame(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<BlameLine>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .blame(Path::new(&wc_path), &rel_path, creds.as_ref())
         .await
@@ -1229,7 +1348,7 @@ pub async fn svn_switch(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .switch(Path::new(&wc_path), &target_url, creds.as_ref())
         .await
@@ -1246,7 +1365,7 @@ pub async fn svn_merge(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .merge(
             Path::new(&wc_path),
@@ -1268,7 +1387,7 @@ pub async fn svn_copy_branch(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .copy_branch_or_tag(&src_url, &dst_url, &message, creds.as_ref())
         .await
@@ -1283,7 +1402,7 @@ pub async fn svn_mkdir_remote(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .mkdir_remote(&url, &message, creds.as_ref())
         .await
@@ -1313,28 +1432,29 @@ pub fn reveal_in_finder(path: String) -> CmdResult<()> {
 pub fn open_in_terminal(state: State<'_, AppState>, path: String) -> CmdResult<()> {
     let configured = state
         .store
-        .load()
-        .ok()
-        .and_then(|c| c.settings.terminal_app)
+        .load()?
+        .settings
+        .terminal_app
         .filter(|s| !s.trim().is_empty());
 
     if let Some(template) = configured {
-        let mut parts = template.split_whitespace();
-        let program = parts.next().unwrap_or("open");
-        let mut cmd = platform::command(program);
+        let argv = split_command_line(&template);
+        let program = argv.first().cloned().unwrap_or_else(|| "open".to_string());
+        let mut args: Vec<String> = Vec::new();
         let mut used_path = false;
-        for token in parts {
+        for token in argv.into_iter().skip(1) {
             if token.contains("{path}") {
                 used_path = true;
-                cmd.arg(token.replace("{path}", &path));
+                args.push(token.replace("{path}", &path));
             } else {
-                cmd.arg(token);
+                args.push(token);
             }
         }
         if !used_path {
-            cmd.arg(&path);
+            args.push(path.clone());
         }
-        cmd.spawn().map_err(|e| SerializableError {
+        let cmd = platform::command_line(&program, &args, None);
+        platform::spawn_detached(cmd).map_err(|e| SerializableError {
             code: "OPEN_TERMINAL_FAILED".into(),
             message: format!("Failed to launch terminal `{template}`: {e}"),
             url: None,
@@ -1357,44 +1477,46 @@ pub fn open_in_editor(
     editor_cmd: Option<String>,
 ) -> CmdResult<()> {
     let is_dir = Path::new(&file_path).is_dir();
-    let configured = editor_cmd
-        .or_else(|| state.store.load().ok().and_then(|c| c.settings.editor_command));
+    let configured = match editor_cmd {
+        Some(cmd) => Some(cmd),
+        None => state.store.load()?.settings.editor_command,
+    };
 
     if let Some(cmd_line) = configured.filter(|s| !s.trim().is_empty()) {
-        let mut parts = cmd_line.split_whitespace();
-        let program = parts.next().unwrap_or("code");
-        let mut cmd = platform::command(program);
+        let argv = split_command_line(&cmd_line);
+        let program = argv.first().cloned().unwrap_or_else(|| "code".to_string());
+        let mut args: Vec<String> = Vec::new();
         let mut used_file = false;
         if is_dir {
-            for arg in parts {
+            for arg in argv.into_iter().skip(1) {
                 if arg == "-g" || arg == "--goto" {
                     continue;
                 }
                 if arg.contains("{file}") {
                     used_file = true;
                     let prefix = arg.split("{file}").next().unwrap_or("");
-                    cmd.arg(format!("{prefix}{file_path}"));
+                    args.push(format!("{prefix}{file_path}"));
                 } else if arg.contains("{line}") || arg.contains("{col}") {
                     continue;
                 } else {
-                    cmd.arg(arg);
+                    args.push(arg);
                 }
             }
             if !used_file {
-                cmd.arg(&file_path);
+                args.push(file_path.clone());
             }
         } else {
-            for arg in parts {
-                match arg {
+            for arg in argv.into_iter().skip(1) {
+                match arg.as_str() {
                     "{file}" => {
                         used_file = true;
-                        cmd.arg(&file_path);
+                        args.push(file_path.clone());
                     }
                     "{line}" => {
-                        cmd.arg(line.unwrap_or(1).to_string());
+                        args.push(line.unwrap_or(1).to_string());
                     }
                     "{col}" => {
-                        cmd.arg("1");
+                        args.push("1".to_string());
                     }
                     _ => {
                         if arg.contains("{file}") {
@@ -1403,18 +1525,19 @@ pub fn open_in_editor(
                                 .replace("{file}", &file_path)
                                 .replace("{line}", &line.unwrap_or(1).to_string())
                                 .replace("{col}", "1");
-                            cmd.arg(replaced);
+                            args.push(replaced);
                         } else {
-                            cmd.arg(arg);
+                            args.push(arg);
                         }
                     }
                 }
             }
             if !used_file {
-                cmd.arg(&file_path);
+                args.push(file_path.clone());
             }
         }
-        cmd.spawn().map_err(|e| SerializableError {
+        let cmd = platform::command_line(&program, &args, None);
+        platform::spawn_detached(cmd).map_err(|e| SerializableError {
             code: "EDITOR_OPEN_FAILED".into(),
             message: format!("Failed to launch editor `{cmd_line}`: {e}"),
             url: None,
@@ -1428,21 +1551,26 @@ pub fn open_in_editor(
         if Path::new(bin).is_absolute() && !Path::new(bin).exists() {
             continue;
         }
-        let mut cmd = platform::command(bin);
+        if !platform::program_exists(bin) {
+            continue;
+        }
+        let mut args: Vec<String> = Vec::new();
         if is_dir {
-            cmd.arg(&file_path);
+            args.push(file_path.clone());
         } else if kind == "vscode" {
             if let Some(ln) = line {
-                cmd.arg("-g").arg(format!("{file_path}:{ln}:1"));
+                args.push("-g".into());
+                args.push(format!("{file_path}:{ln}:1"));
             } else {
-                cmd.arg(&file_path);
+                args.push(file_path.clone());
             }
         } else if let Some(ln) = line {
-            cmd.arg(format!("{file_path}:{ln}"));
+            args.push(format!("{file_path}:{ln}"));
         } else {
-            cmd.arg(&file_path);
+            args.push(file_path.clone());
         }
-        if cmd.spawn().is_ok() {
+        let cmd = platform::command_line(bin, &args, None);
+        if platform::spawn_detached(cmd).is_ok() {
             return Ok(());
         }
     }
@@ -1456,9 +1584,12 @@ pub fn open_in_editor(
             let system_app = format!("/Applications/{app}.app");
             let home_app = format!("{home}/Applications/{app}.app");
             if Path::new(&system_app).exists() || Path::new(&home_app).exists() {
-                let mut cmd = Command::new("open");
-                cmd.args(["-a", app, file_path.as_str()]);
-                if cmd.spawn().is_ok() {
+                let cmd = platform::command_line(
+                    "open",
+                    &["-a".into(), app.into(), file_path.clone()],
+                    None,
+                );
+                if platform::spawn_detached(cmd).is_ok() {
                     return Ok(());
                 }
             }
@@ -1495,7 +1626,7 @@ pub async fn svn_reverse_merge(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .reverse_merge(
             Path::new(&wc_path),
@@ -1516,7 +1647,7 @@ pub async fn svn_diff_range(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .diff_range(&target, from_rev, to_rev, creds.as_ref())
         .await
@@ -1532,7 +1663,7 @@ pub async fn svn_update_task(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let token = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Update");
     let res = SvnOps::new(&state.runner)
@@ -1563,7 +1694,7 @@ pub async fn svn_checkout_task(
     username: Option<String>,
     group: Option<String>,
 ) -> CmdResult<WorkspaceConfig> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let token = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Checkout");
     let ops = SvnOps::new(&state.runner);
@@ -1638,7 +1769,7 @@ pub async fn svn_commit_task(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let token = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Commit");
     let res = SvnOps::new(&state.runner)
@@ -1678,7 +1809,7 @@ pub async fn svn_merge_task(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let token = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Merge");
     let res = SvnOps::new(&state.runner)
@@ -1725,7 +1856,7 @@ pub async fn svn_delete_remote(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .delete_remote(&url, &message, creds.as_ref())
         .await
@@ -1741,7 +1872,7 @@ pub async fn svn_move_remote(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .move_remote(&src_url, &dst_url, &message, creds.as_ref())
         .await
@@ -1757,7 +1888,7 @@ pub async fn svn_import_remote(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .import_remote(Path::new(&local_path), &dst_url, &message, creds.as_ref())
         .await
@@ -1773,7 +1904,7 @@ pub async fn svn_export(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .export(&target, Path::new(&dest), revision, creds.as_ref())
         .await
@@ -1790,13 +1921,43 @@ pub async fn svn_relocate(
     let out = SvnOps::new(&state.runner)
         .relocate(Path::new(&wc_path), &from_url, &to_url)
         .await?;
-    if let Ok(mut cfg) = state.store.load() {
-        if let Ok(info) = SvnOps::new(&state.runner).info(&wc_path, None).await {
+    let previous_root = state
+        .store
+        .load()
+        .ok()
+        .and_then(|cfg| {
+            cfg.working_copies
+                .iter()
+                .find(|w| w.path == wc_path)
+                .map(|w| (w.repo_root.clone(), w.username.clone()))
+        });
+    if let Ok(info) = SvnOps::new(&state.runner).info(&wc_path, None).await {
+        // Re-load after the async info call so concurrent settings/credential edits aren't lost.
+        if let Ok(mut cfg) = state.store.load() {
             if let Some(wc) = cfg.working_copies.iter_mut().find(|w| w.path == wc_path) {
-                wc.url = info.url;
-                wc.repo_root = info.repo_root;
+                wc.url = info.url.clone();
+                wc.repo_root = info.repo_root.clone();
                 wc.revision = info.revision;
                 let _ = state.store.save(&cfg);
+            }
+        }
+        if let Some((old_root, username)) = previous_root {
+            if old_root != info.repo_root {
+                let usernames: Vec<String> = [
+                    username,
+                    Some(info.last_changed_author.clone()),
+                ]
+                .into_iter()
+                .flatten()
+                .filter(|u| !u.trim().is_empty())
+                .collect();
+                for user in usernames {
+                    if let Ok(Some(creds)) = keychain::load_credentials(&old_root, &user) {
+                        if keychain::save_credentials(&info.repo_root, &creds).is_ok() {
+                            let _ = keychain::delete_credentials(&old_root, &user);
+                        }
+                    }
+                }
             }
         }
     }
@@ -1813,7 +1974,7 @@ pub async fn svn_blame_opts(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<BlameLine>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .blame_opts(
             Path::new(&wc_path),
@@ -1834,7 +1995,7 @@ pub async fn svn_revision_info(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<LogEntry> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .revision_info(&target, revision, creds.as_ref())
         .await
@@ -1848,7 +2009,7 @@ pub async fn svn_health(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<WcHealth> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     SvnOps::new(&state.runner)
         .health(Path::new(&wc_path), creds.as_ref())
         .await
@@ -1879,7 +2040,12 @@ pub fn open_external_merge(
             url: None,
         })?;
 
-    let merged = Path::new(&wc_path).join(&rel_path);
+    let merged = kestrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
+        .map_err(|e| SerializableError {
+            code: "INVALID_PATH".into(),
+            message: e.to_string(),
+            url: None,
+        })?;
     let merged_str = merged.to_string_lossy().to_string();
     let local = format!("{merged_str}.mine");
     let parent = merged.parent().unwrap_or(Path::new(&wc_path));
@@ -1887,47 +2053,53 @@ pub fn open_external_merge(
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "file".into());
-    let mut rev_files: Vec<String> = std::fs::read_dir(parent)
+    let prefix = format!("{file_name}.r");
+    let mut rev_files: Vec<(u32, String)> = std::fs::read_dir(parent)
         .ok()
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with(&format!("{file_name}.r")) {
-                Some(e.path().to_string_lossy().to_string())
-            } else {
-                None
-            }
+            let rev = name.strip_prefix(&prefix)?.parse::<u32>().ok()?;
+            Some((rev, e.path().to_string_lossy().to_string()))
         })
         .collect();
-    rev_files.sort();
-    let base = rev_files.first().cloned().unwrap_or_else(|| merged_str.clone());
-    let remote = rev_files.get(1).cloned().unwrap_or_else(|| base.clone());
+    rev_files.sort_by_key(|(rev, _)| *rev);
+    let base = rev_files
+        .first()
+        .map(|(_, p)| p.clone())
+        .unwrap_or_else(|| merged_str.clone());
+    let remote = rev_files
+        .get(1)
+        .map(|(_, p)| p.clone())
+        .unwrap_or_else(|| base.clone());
 
     let has_placeholder = ["{merged}", "{local}", "{base}", "{remote}"]
         .iter()
         .any(|p| tool.contains(p));
 
-    let mut parts = tool.split_whitespace();
-    let program = parts.next().unwrap_or("opendiff");
-    let mut cmd = platform::command(program);
+    let argv = split_command_line(&tool);
+    let program = argv.first().cloned().unwrap_or_else(|| "opendiff".to_string());
+    let mut args: Vec<String> = Vec::new();
     if has_placeholder {
-        for arg in parts {
-            let replaced = arg
-                .replace("{merged}", &merged_str)
-                .replace("{local}", &local)
-                .replace("{base}", &base)
-                .replace("{remote}", &remote);
-            cmd.arg(replaced);
+        for arg in argv.into_iter().skip(1) {
+            args.push(
+                arg.replace("{merged}", &merged_str)
+                    .replace("{local}", &local)
+                    .replace("{base}", &base)
+                    .replace("{remote}", &remote),
+            );
         }
     } else {
-        for arg in parts {
-            cmd.arg(arg);
-        }
-        cmd.arg(&local).arg(&base).arg(&remote).arg(&merged_str);
+        args.extend(argv.into_iter().skip(1));
+        args.push(local.clone());
+        args.push(base.clone());
+        args.push(remote.clone());
+        args.push(merged_str.clone());
     }
-    cmd.spawn().map_err(|e| SerializableError {
+    let cmd = platform::command_line(&program, &args, None);
+    platform::spawn_detached(cmd).map_err(|e| SerializableError {
         code: "MERGE_TOOL_FAILED".into(),
         message: format!("Failed to launch `{tool}`: {e}"),
         url: None,
@@ -1949,7 +2121,7 @@ pub async fn save_shelf(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<Shelf>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref());
+    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
     let ops = SvnOps::new(&state.runner);
     let patch = ops
         .create_patch(Path::new(&wc_path), &paths, creds.as_ref())
@@ -1973,6 +2145,13 @@ pub async fn restore_shelf(
     let shelves = state.store.list_shelves(Some(&wc_path));
     if !shelves.iter().any(|s| s.id == shelf_id) {
         return Err(SvnError::Storage("Shelf not found".into()).into());
+    }
+    if shelf_id.is_empty()
+        || !shelf_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(SvnError::Storage("Invalid shelf id".into()).into());
     }
     let patch_path = state.store.shelves_dir().join(format!("{shelf_id}.patch"));
     if !patch_path.exists() {
@@ -1999,7 +2178,7 @@ pub async fn ai_chat_with_tools(
     tools: Vec<serde_json::Value>,
 ) -> CmdResult<ai::AssistantTurn> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key().ok().flatten();
+    let api_key = keychain::load_ai_api_key()?;
     ai::chat_with_tools(
         &cfg.settings.ai,
         api_key.as_deref(),

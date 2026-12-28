@@ -25,6 +25,10 @@
   --tok-string: #059669;
   --tok-number: #d97706;
   --tok-comment: #9ca3af;
+  --danger: #dc2626;
+  --success: #059669;
+  --warning: #b45309;
+  --info: #2563eb;
 }
 
 .dark {
@@ -52,6 +56,20 @@
   --tok-string: #34d399;
   --tok-number: #fbbf24;
   --tok-comment: #6b7280;
+  --danger: #f87171;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --info: #60a5fa;
+}
+
+@theme inline {
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-accent: var(--accent);
+  --color-muted: var(--text-muted);
+  --color-secondary: var(--text-secondary);
 }
 
 html {

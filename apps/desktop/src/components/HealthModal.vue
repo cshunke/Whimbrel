@@ -55,8 +55,8 @@ function fmtDate(iso: string): string {
         </div>
         <template v-else-if="store.health">
           <div class="flex items-center gap-2 text-sm font-semibold">
-            <CheckCircle2 v-if="!store.health.mixedRevisions" class="w-4 h-4 text-emerald-500" />
-            <AlertTriangle v-else class="w-4 h-4 text-amber-500" />
+            <CheckCircle2 v-if="!store.health.mixedRevisions" class="w-4 h-4 text-success" />
+            <AlertTriangle v-else class="w-4 h-4 text-warning" />
             <span>{{ store.health.mixedRevisions ? t("healthMixed") : t("healthConsistent") }}</span>
             <span class="ml-auto text-xs font-mono-code" style="color: var(--text-muted)">
               svnversion: {{ store.health.svnversion || "—" }}
@@ -89,17 +89,17 @@ function fmtDate(iso: string): string {
           <div class="grid grid-cols-4 gap-2 text-center text-xs">
             <div
               v-for="item in [
-                { label: t('healthModified'), value: store.health.modified, cls: 'text-amber-500' },
-                { label: t('healthAdded'), value: store.health.added, cls: 'text-emerald-500' },
-                { label: t('healthDeleted'), value: store.health.deleted, cls: 'text-rose-500' },
-                { label: t('healthConflicted'), value: store.health.conflicted, cls: 'text-red-500' },
-                { label: t('healthMissing'), value: store.health.missing, cls: 'text-orange-500' },
-                { label: t('healthUnversioned'), value: store.health.unversioned, cls: 'text-zinc-500' },
-                { label: t('healthLocked'), value: store.health.locked, cls: 'text-amber-600' },
+                { label: t('healthModified'), value: store.health.modified, cls: 'text-warning' },
+                { label: t('healthAdded'), value: store.health.added, cls: 'text-success' },
+                { label: t('healthDeleted'), value: store.health.deleted, cls: 'text-danger' },
+                { label: t('healthConflicted'), value: store.health.conflicted, cls: 'text-danger' },
+                { label: t('healthMissing'), value: store.health.missing, cls: 'text-warning' },
+                { label: t('healthUnversioned'), value: store.health.unversioned, cls: 'text-muted' },
+                { label: t('healthLocked'), value: store.health.locked, cls: 'text-warning' },
                 {
                   label: t('healthMixedCol'),
                   value: store.health.mixedRevisions ? 1 : 0,
-                  cls: store.health.mixedRevisions ? 'text-red-500' : 'text-emerald-500',
+                  cls: store.health.mixedRevisions ? 'text-danger' : 'text-success',
                 },
               ]"
               :key="item.label"

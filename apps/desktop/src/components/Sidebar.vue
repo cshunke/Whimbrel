@@ -43,21 +43,30 @@ const collapsedGroups = ref<Set<string>>(new Set());
 const relocateModal = ref<{ wcPath: string; fromUrl: string; toUrl: string } | null>(null);
 const showBatchMenu = ref(false);
 const wcPaneHeight = ref<number>(Number(localStorage.getItem("kestrel.sidebarWcHeight")) || 250);
+let stopWcPaneResize: (() => void) | null = null;
 function startResizeWcPane(e: PointerEvent) {
   e.preventDefault();
+  stopWcPaneResize?.();
   const startY = e.clientY;
   const startH = wcPaneHeight.value;
   const onMove = (ev: PointerEvent) => {
     const max = Math.max(200, Math.floor(window.innerHeight * 0.6));
     wcPaneHeight.value = Math.min(max, Math.max(120, startH + (ev.clientY - startY)));
   };
-  const onUp = () => {
-    localStorage.setItem("kestrel.sidebarWcHeight", String(wcPaneHeight.value));
+  const cleanup = () => {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    stopWcPaneResize = null;
   };
+  const onUp = () => {
+    localStorage.setItem("kestrel.sidebarWcHeight", String(wcPaneHeight.value));
+    cleanup();
+  };
+  stopWcPaneResize = cleanup;
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
 }
 const dragItem = ref<{ kind: "wc" | "repo"; id: string } | null>(null);
 
@@ -189,7 +198,10 @@ function onWindowPointerCancel() {
   cleanupPointerDrag();
 }
 
-onUnmounted(() => cleanupPointerDrag());
+onUnmounted(() => {
+  stopWcPaneResize?.();
+  cleanupPointerDrag();
+});
 
 async function openItemTerminal(id: string) {
   itemMenu.value = null;
@@ -543,11 +555,11 @@ function shortBranch(url: string): string {
                 <Pencil class="w-3 h-3" style="color: var(--text-muted)" />
               </button>
               <button
-                class="p-0.5 rounded hover:bg-red-500/15"
+                class="p-0.5 rounded hover:bg-danger/15"
                 :title="t('deleteGroup')"
                 @click="confirmDeleteGroup('wc', g)"
               >
-                <Trash2 class="w-3 h-3 text-red-500" />
+                <Trash2 class="w-3 h-3 text-danger" />
               </button>
             </div>
           </div>
@@ -589,13 +601,13 @@ function shortBranch(url: string): string {
                     </span>
                     <span
                       v-if="(store.workspaceSummaries[wc.id]?.conflicted ?? (store.activeWcId === wc.id ? store.conflictCount : 0)) > 0"
-                      class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-red-500/20 text-red-500 tabular-nums"
+                      class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-danger/20 text-danger tabular-nums"
                     >
                       {{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}!
                     </span>
                     <span
                       v-else-if="(store.workspaceSummaries[wc.id]?.changed ?? (store.activeWcId === wc.id ? store.changedCount : 0)) > 0"
-                      class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-600 dark:text-amber-400 tabular-nums"
+                      class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-warning/20 text-warning tabular-nums"
                     >
                       {{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}
                     </span>
@@ -621,11 +633,11 @@ function shortBranch(url: string): string {
                   <FolderOpen class="w-3.5 h-3.5" style="color: var(--text-secondary)" />
                 </button>
                 <button
-                  class="p-1 rounded hover:bg-red-500/15"
+                  class="p-1 rounded hover:bg-danger/15"
                   :title="t('removeFromApp')"
                   @click.stop="confirmRemoveWc(wc.id, wc.name)"
                 >
-                  <Trash2 class="w-3.5 h-3.5 text-red-500" />
+                  <Trash2 class="w-3.5 h-3.5 text-danger" />
                 </button>
               </div>
             </li>
@@ -677,13 +689,13 @@ function shortBranch(url: string): string {
                   </span>
                   <span
                     v-if="(store.workspaceSummaries[wc.id]?.conflicted ?? (store.activeWcId === wc.id ? store.conflictCount : 0)) > 0"
-                    class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-red-500/20 text-red-500 tabular-nums"
+                    class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-danger/20 text-danger tabular-nums"
                   >
                     {{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}!
                   </span>
                   <span
                     v-else-if="(store.workspaceSummaries[wc.id]?.changed ?? (store.activeWcId === wc.id ? store.changedCount : 0)) > 0"
-                    class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-600 dark:text-amber-400 tabular-nums"
+                    class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-warning/20 text-warning tabular-nums"
                   >
                     {{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}
                   </span>
@@ -710,11 +722,11 @@ function shortBranch(url: string): string {
                 <FolderOpen class="w-3.5 h-3.5" style="color: var(--text-secondary)" />
               </button>
               <button
-                class="p-1 rounded hover:bg-red-500/15"
+                class="p-1 rounded hover:bg-danger/15"
                 :title="t('removeFromApp')"
                 @click.stop="confirmRemoveWc(wc.id, wc.name)"
               >
-                <Trash2 class="w-3.5 h-3.5 text-red-500" />
+                <Trash2 class="w-3.5 h-3.5 text-danger" />
               </button>
             </div>
           </li>
@@ -847,11 +859,11 @@ function shortBranch(url: string): string {
                 <Pencil class="w-3 h-3" style="color: var(--text-muted)" />
               </button>
               <button
-                class="p-0.5 rounded hover:bg-red-500/15"
+                class="p-0.5 rounded hover:bg-danger/15"
                 :title="t('deleteGroup')"
                 @click="confirmDeleteGroup('repo', g)"
               >
-                <Trash2 class="w-3 h-3 text-red-500" />
+                <Trash2 class="w-3 h-3 text-danger" />
               </button>
             </div>
           </div>
@@ -884,11 +896,11 @@ function shortBranch(url: string): string {
                 <div class="text-[11px] truncate" style="color: var(--text-muted)">{{ repo.url }}</div>
               </div>
               <button
-                class="hidden group-hover:flex p-1 rounded hover:bg-red-500/15"
+                class="hidden group-hover:flex p-1 rounded hover:bg-danger/15"
                 :title="t('removeBookmark')"
                 @click.stop="confirmRemoveRepo(repo.id, repo.name)"
               >
-                <Trash2 class="w-3.5 h-3.5 text-red-500" />
+                <Trash2 class="w-3.5 h-3.5 text-danger" />
               </button>
             </li>
           </ul>
@@ -930,11 +942,11 @@ function shortBranch(url: string): string {
               <div class="text-[11px] truncate" style="color: var(--text-muted)">{{ repo.url }}</div>
             </div>
             <button
-              class="hidden group-hover:flex p-1 rounded hover:bg-red-500/15"
+              class="hidden group-hover:flex p-1 rounded hover:bg-danger/15"
               :title="t('removeBookmark')"
               @click.stop="confirmRemoveRepo(repo.id, repo.name)"
             >
-              <Trash2 class="w-3.5 h-3.5 text-red-500" />
+              <Trash2 class="w-3.5 h-3.5 text-danger" />
             </button>
           </li>
         </ul>
@@ -1051,6 +1063,7 @@ function shortBranch(url: string): string {
       v-if="relocateModal"
       class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
       @click.self="relocateModal = null"
+      @keydown.esc.stop="relocateModal = null"
     >
       <div
         class="w-[480px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden"
@@ -1065,6 +1078,7 @@ function shortBranch(url: string): string {
             <input
               v-model="relocateModal.fromUrl"
               type="text"
+              autofocus
               class="w-full px-3 py-1.5 rounded-md border font-mono-code outline-none"
               style="background: var(--bg-window); border-color: var(--border)"
             />

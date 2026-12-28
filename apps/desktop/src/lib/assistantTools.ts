@@ -77,7 +77,7 @@ export const ASSISTANT_TOOLS: AssistantToolDef[] = [
     {
       tab: {
         type: "string",
-        enum: ["changes", "log", "blame", "repo"],
+        enum: ["changes", "log", "history", "blame", "repo"],
         description: "Target view.",
       },
     },
@@ -104,7 +104,7 @@ export const ASSISTANT_TOOLS: AssistantToolDef[] = [
   tool(
     "delete_files",
     "Delete versioned files from SVN working copy (requires user confirmation).",
-    { paths: { type: "array", items: { type: "string" } }, "force_keep_local": { type: "boolean", description: "Keep local file, only schedule deletion (default false)." } },
+    { paths: { type: "array", items: { type: "string" } } },
     ["paths"]
   ),
   tool(

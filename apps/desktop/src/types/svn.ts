@@ -34,6 +34,16 @@ export interface AiSettings {
 
 export type AccentColor = "blue" | "amber" | "emerald" | "violet" | "rose" | "slate";
 export type IconStyle = "auto" | "light" | "dark";
+export type SettingsTab =
+  | "general"
+  | "diff"
+  | "git"
+  | "svn"
+  | "ai"
+  | "accounts"
+  | "shortcuts"
+  | "backup"
+  | "about";
 
 export interface AppSettings {
   svnBinary?: string | null;

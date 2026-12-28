@@ -215,11 +215,11 @@ const hasMergeInfo = computed(() => "svn:mergeinfo" in drafts.value);
                 {{ t("save") }}
               </button>
               <button
-                class="p-1 rounded hover:bg-red-500/15"
+                class="p-1 rounded hover:bg-danger/15"
                 :title="t('confirmDelete')"
                 @click="removeProp(p.name)"
               >
-                <Trash2 class="w-3.5 h-3.5 text-red-500" />
+                <Trash2 class="w-3.5 h-3.5 text-danger" />
               </button>
             </div>
           </div>
@@ -254,8 +254,8 @@ const hasMergeInfo = computed(() => "svn:mergeinfo" in drafts.value);
                 style="background: var(--bg-surface); border-color: var(--border)"
                 @input="syncExternals"
               />
-              <button class="p-1 rounded hover:bg-red-500/15" @click="removeExternalRow(idx)">
-                <Trash2 class="w-3.5 h-3.5 text-red-500" />
+              <button class="p-1 rounded hover:bg-danger/15" @click="removeExternalRow(idx)">
+                <Trash2 class="w-3.5 h-3.5 text-danger" />
               </button>
             </div>
             <button

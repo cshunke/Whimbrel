@@ -2,10 +2,12 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { Search, Command } from "lucide-vue-next";
 import { useWorkspaceStore, type MainTab } from "@/stores/workspace";
+import { useAppUpdateStore } from "@/stores/appUpdate";
 import { api } from "@/lib/tauri";
 import { useI18n } from "@/lib/i18n";
 
 const store = useWorkspaceStore();
+const appUpdateStore = useAppUpdateStore();
 const { t } = useI18n();
 const query = ref("");
 const index = ref(0);
@@ -161,6 +163,15 @@ const items = computed<PaletteItem[]>(() => {
       run: () => store.openAddModal({ mode: "repo" }),
     },
     {
+      id: "check-updates",
+      label: t("appUpdateCheck"),
+      hint: t("cpAction"),
+      run: () => {
+        store.openSettings("about");
+        void appUpdateStore.checkForUpdates();
+      },
+    },
+    {
       id: "settings",
       label: t("cpSettings"),
       hint: t("cpAction"),
@@ -230,7 +241,7 @@ function onKeydown(e: KeyboardEvent) {
     if (filtered.value.length > 0) {
       index.value = (index.value - 1 + filtered.value.length) % filtered.value.length;
     }
-  } else if (e.key === "Enter") {
+  } else if (e.key === "Enter" && !e.isComposing) {
     e.preventDefault();
     const item = filtered.value[index.value];
     if (item) runItem(item);

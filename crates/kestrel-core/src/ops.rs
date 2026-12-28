@@ -3,6 +3,7 @@ use crate::models::{
     BlameLine, Credentials, DiffResult, LogEntry, RepoListEntry, StatusEntry, SvnInfo, SvnProperty,
     WcHealth,
 };
+use crate::path_safety::{escape_svn_target, join_svn_url, safe_wc_join, svn_peg_target};
 use crate::runner::{CancelFlag, OutputCallback, SvnRunner};
 use crate::xml::{
     parse_blame_xml, parse_info_xml, parse_list_xml, parse_log_xml, parse_proplist_xml,
@@ -27,16 +28,29 @@ impl<'a> SvnOps<'a> {
 
     pub async fn info(&self, target: &str, creds: Option<&Credentials>) -> Result<SvnInfo> {
         let is_url = target.contains("://");
-        let (cwd, target_arg, url_hint) = if is_url {
-            (None, target, Some(target))
+        let owned_target = if is_url {
+            escape_svn_target(target)
         } else {
-            (Some(Path::new(target)), ".", None)
+            std::fs::canonicalize(target)
+                .map_err(|e| crate::error::SvnError::Storage(e.to_string()))?
+                .to_string_lossy()
+                .into_owned()
         };
+        let url_hint = if is_url { Some(target) } else { None };
         let xml = self
             .runner
-            .run_text(&["info", "--xml", target_arg], cwd, creds, url_hint)
+            .run_text(
+                &["info", "--xml", "--", owned_target.as_str()],
+                None,
+                creds,
+                url_hint,
+            )
             .await?;
-        parse_info_xml(&xml)
+        let mut info = parse_info_xml(&xml)?;
+        if !is_url && info.path == "." {
+            info.path = owned_target;
+        }
+        Ok(info)
     }
 
     pub async fn status(
@@ -61,11 +75,17 @@ impl<'a> SvnOps<'a> {
         ignore_whitespace: bool,
         creds: Option<&Credentials>,
     ) -> Result<DiffResult> {
-        let full_path = wc_path.join(rel_path);
+        let full_path = safe_wc_join(wc_path, rel_path)?;
+        let escaped_rel = escape_svn_target(rel_path);
         if let Some(mime) = image_mime_for_path(rel_path) {
             let base_bytes = self
                 .runner
-                .run_bytes(&["cat", "-r", "BASE", rel_path], Some(wc_path), creds, None)
+                .run_bytes(
+                    &["cat", "-r", "BASE", "--", &escaped_rel],
+                    Some(wc_path),
+                    creds,
+                    None,
+                )
                 .await
                 .ok();
             let working_bytes = std::fs::read(&full_path).ok();
@@ -127,13 +147,24 @@ impl<'a> SvnOps<'a> {
             diff_args.push("-x");
             diff_args.push("-w");
         }
-        diff_args.push(rel_path);
+        diff_args.push("--");
+        diff_args.push(&escaped_rel);
 
-        let diff_out = self
+        let diff_out = match self
             .runner
             .run_text(&diff_args, Some(wc_path), creds, None)
             .await
-            .unwrap_or_default();
+        {
+            Ok(out) => out,
+            Err(err)
+                if matches!(item_status, Some("unversioned") | Some("added"))
+                    && full_path.is_file() =>
+            {
+                let _ = err;
+                String::new()
+            }
+            Err(err) => return Err(err),
+        };
 
         // Only genuinely unversioned files get a synthesized "new file" diff.
         if diff_out.trim().is_empty()
@@ -224,8 +255,15 @@ impl<'a> SvnOps<'a> {
         rel_path: &str,
         creds: Option<&Credentials>,
     ) -> Result<Vec<u8>> {
+        safe_wc_join(wc_path, rel_path)?;
+        let escaped = escape_svn_target(rel_path);
         self.runner
-            .run_bytes(&["cat", "-r", "BASE", rel_path], Some(wc_path), creds, None)
+            .run_bytes(
+                &["cat", "-r", "BASE", "--", &escaped],
+                Some(wc_path),
+                creds,
+                None,
+            )
             .await
     }
 
@@ -238,34 +276,49 @@ impl<'a> SvnOps<'a> {
     ) -> Result<DiffResult> {
         let rev_arg = revision.to_string();
         let is_url = target.contains("://");
+        let local_path = if is_url { None } else { Some(Path::new(target)) };
+        let local_cwd = local_path.and_then(|p| if p.is_file() { p.parent() } else { Some(p) });
+        let target_is_file = local_path.map(|p| p.is_file()).unwrap_or(false);
         let (cwd, target_arg, url_hint) = if is_url {
-            (None, target, Some(target))
+            (None, escape_svn_target(target), Some(target))
+        } else if target_is_file {
+            (
+                local_cwd,
+                escape_svn_target(
+                    local_path
+                        .and_then(|p| p.file_name())
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("."),
+                ),
+                None,
+            )
         } else {
-            (Some(Path::new(target)), ".", None)
+            (Some(Path::new(target)), ".".to_string(), None)
         };
 
-        let mut args = vec!["diff", "-c", &rev_arg];
-        let full_target: String;
+        let mut args: Vec<String> = vec!["diff".into(), "-c".into(), rev_arg];
         if let Some(p) = path_filter {
             if is_url {
-                full_target = format!(
-                    "{}/{}",
-                    target.trim_end_matches('/'),
-                    p.trim_start_matches('/')
-                );
-                args.push(&full_target);
+                let full_target = join_svn_url(target, p);
+                args.push("--".into());
+                args.push(escape_svn_target(&full_target));
             } else {
-                args.push(p.trim_start_matches('/'));
+                let base = local_cwd.unwrap_or_else(|| Path::new("."));
+                let rel = p.trim_start_matches('/');
+                safe_wc_join(base, rel)?;
+                args.push("--".into());
+                args.push(escape_svn_target(rel));
             }
         } else {
+            args.push("--".into());
             args.push(target_arg);
         }
+        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
 
         let unified_diff = self
             .runner
-            .run_text(&args, cwd, creds, url_hint)
-            .await
-            .unwrap_or_default();
+            .run_text(&arg_refs, cwd, creds, url_hint)
+            .await?;
         let is_binary = unified_diff.contains("Cannot display: file marked as a binary type.");
 
         Ok(DiffResult {
@@ -289,13 +342,14 @@ impl<'a> SvnOps<'a> {
     ) -> Result<String> {
         let range = format!("{from_rev}:{to_rev}");
         let is_url = target.contains("://");
+        let escaped_target = escape_svn_target(target);
         let (cwd, target_arg, url_hint) = if is_url {
-            (None, target, Some(target))
+            (None, escaped_target.as_str(), Some(target))
         } else {
             (Some(Path::new(target)), ".", None)
         };
         self.runner
-            .run_text(&["diff", "-r", &range, target_arg], cwd, creds, url_hint)
+            .run_text(&["diff", "-r", &range, "--", target_arg], cwd, creds, url_hint)
             .await
     }
 
@@ -322,11 +376,7 @@ impl<'a> SvnOps<'a> {
         message: &str,
         creds: Option<&Credentials>,
     ) -> Result<String> {
-        let mut args: Vec<&str> = vec!["commit", "-m", message];
-        for p in paths {
-            args.push(p.as_str());
-        }
-        self.runner.run_text(&args, Some(wc_path), creds, None).await
+        self.commit_streaming(wc_path, paths, message, creds, None, None).await
     }
 
     pub async fn commit_streaming(
@@ -338,39 +388,42 @@ impl<'a> SvnOps<'a> {
         cancel: Option<CancelFlag>,
         on_output: Option<OutputCallback>,
     ) -> Result<String> {
-        let mut args: Vec<&str> = vec!["commit", "-m", message];
-        for p in paths {
-            args.push(p.as_str());
-        }
+        let escaped: Vec<String> = paths
+            .iter()
+            .map(|p| {
+                safe_wc_join(wc_path, p)?;
+                Ok(escape_svn_target(p))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut args: Vec<&str> = vec!["commit", "-m", message, "--"];
+        args.extend(escaped.iter().map(String::as_str));
         self.runner
             .run_text_streaming(&args, Some(wc_path), creds, None, cancel, on_output)
             .await
     }
 
     pub async fn revert(&self, wc_path: &Path, paths: &[String]) -> Result<String> {
-        let mut args: Vec<&str> = vec!["revert", "-R"];
-        for p in paths {
-            args.push(p.as_str());
-        }
+        let escaped = escape_rel_paths(wc_path, paths)?;
+        let mut args: Vec<&str> = vec!["revert", "-R", "--"];
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), None, None).await
     }
 
     pub async fn add(&self, wc_path: &Path, paths: &[String]) -> Result<String> {
-        let mut args: Vec<&str> = vec!["add", "--parents"];
-        for p in paths {
-            args.push(p.as_str());
-        }
+        let escaped = escape_rel_paths(wc_path, paths)?;
+        let mut args: Vec<&str> = vec!["add", "--parents", "--"];
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), None, None).await
     }
 
     pub async fn delete(&self, wc_path: &Path, paths: &[String], force: bool) -> Result<String> {
+        let escaped = escape_rel_paths(wc_path, paths)?;
         let mut args: Vec<&str> = vec!["delete"];
         if force {
             args.push("--force");
         }
-        for p in paths {
-            args.push(p.as_str());
-        }
+        args.push("--");
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), None, None).await
     }
 
@@ -386,10 +439,9 @@ impl<'a> SvnOps<'a> {
         paths: &[String],
         accept: &str,
     ) -> Result<String> {
-        let mut args: Vec<&str> = vec!["resolve", "--accept", accept];
-        for p in paths {
-            args.push(p.as_str());
-        }
+        let escaped = escape_rel_paths(wc_path, paths)?;
+        let mut args: Vec<&str> = vec!["resolve", "--accept", accept, "--"];
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), None, None).await
     }
 
@@ -401,6 +453,7 @@ impl<'a> SvnOps<'a> {
         steal: bool,
         creds: Option<&Credentials>,
     ) -> Result<String> {
+        let escaped = escape_rel_paths(wc_path, paths)?;
         let mut args: Vec<&str> = vec!["lock"];
         if steal {
             args.push("--force");
@@ -409,9 +462,8 @@ impl<'a> SvnOps<'a> {
             args.push("-m");
             args.push(m);
         }
-        for p in paths {
-            args.push(p.as_str());
-        }
+        args.push("--");
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), creds, None).await
     }
 
@@ -422,13 +474,13 @@ impl<'a> SvnOps<'a> {
         force: bool,
         creds: Option<&Credentials>,
     ) -> Result<String> {
+        let escaped = escape_rel_paths(wc_path, paths)?;
         let mut args: Vec<&str> = vec!["unlock"];
         if force {
             args.push("--force");
         }
-        for p in paths {
-            args.push(p.as_str());
-        }
+        args.push("--");
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), creds, None).await
     }
 
@@ -438,18 +490,16 @@ impl<'a> SvnOps<'a> {
         name: &str,
         paths: &[String],
     ) -> Result<String> {
-        let mut args: Vec<&str> = vec!["changelist", name];
-        for p in paths {
-            args.push(p.as_str());
-        }
+        let escaped = escape_rel_paths(wc_path, paths)?;
+        let mut args: Vec<&str> = vec!["changelist", "--", name];
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), None, None).await
     }
 
     pub async fn changelist_remove(&self, wc_path: &Path, paths: &[String]) -> Result<String> {
-        let mut args: Vec<&str> = vec!["changelist", "--remove"];
-        for p in paths {
-            args.push(p.as_str());
-        }
+        let escaped = escape_rel_paths(wc_path, paths)?;
+        let mut args: Vec<&str> = vec!["changelist", "--remove", "--"];
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), None, None).await
     }
 
@@ -468,29 +518,46 @@ impl<'a> SvnOps<'a> {
             _ => "HEAD:0".to_string(),
         };
         let is_url = target.contains("://");
-        let combined_url;
-        let (cwd, target_arg, url_hint) = if is_url {
-            let arg = match file_path.filter(|p| !p.trim().is_empty()) {
-                Some(p) => {
-                    combined_url = format!(
-                        "{}/{}",
-                        target.trim_end_matches('/'),
-                        p.trim_start_matches('/')
-                    );
-                    combined_url.as_str()
-                }
-                None => target,
+        let target_owned: String;
+        let cwd: Option<&Path>;
+        let url_hint: Option<&str>;
+        if is_url {
+            target_owned = match file_path.filter(|p| !p.trim().is_empty()) {
+                Some(p) => escape_svn_target(&join_svn_url(target, p)),
+                None => escape_svn_target(target),
             };
-            (None, arg, Some(target))
+            cwd = None;
+            url_hint = Some(target);
         } else {
-            (Some(Path::new(target)), file_path.unwrap_or("."), None)
-        };
-        let mut args = vec!["log", "-v", "--xml", "-r", &rev_range, "-l", &limit_str];
+            let path = Path::new(target);
+            let (base, rel) = if path.is_file() {
+                (
+                    path.parent().unwrap_or_else(|| Path::new(".")),
+                    path.file_name().and_then(|n| n.to_str()).unwrap_or(".").to_string(),
+                )
+            } else {
+                (
+                    path,
+                    file_path
+                        .filter(|p| !p.trim().is_empty())
+                        .map(|p| p.trim_start_matches('/').to_string())
+                        .unwrap_or_else(|| ".".to_string()),
+                )
+            };
+            if rel != "." {
+                safe_wc_join(base, &rel)?;
+            }
+            target_owned = escape_svn_target(&rel);
+            cwd = Some(base);
+            url_hint = None;
+        }
+        let mut args: Vec<&str> = vec!["log", "-v", "--xml", "-r", &rev_range, "-l", &limit_str];
         if let Some(q) = search.filter(|s| !s.trim().is_empty()) {
             args.push("--search");
             args.push(q);
         }
-        args.push(target_arg);
+        args.push("--");
+        args.push(&target_owned);
         let xml = self.runner.run_text(&args, cwd, creds, url_hint).await?;
         parse_log_xml(&xml)
     }
@@ -504,14 +571,20 @@ impl<'a> SvnOps<'a> {
     ) -> Result<Vec<LogEntry>> {
         let range = format!("{to_rev}:{from_rev}");
         let is_url = target.contains("://");
+        let escaped_target = escape_svn_target(target);
         let (cwd, target_arg, url_hint) = if is_url {
-            (None, target, Some(target))
+            (None, escaped_target.as_str(), Some(target))
         } else {
             (Some(Path::new(target)), ".", None)
         };
         let xml = self
             .runner
-            .run_text(&["log", "-v", "--xml", "-r", &range, target_arg], cwd, creds, url_hint)
+            .run_text(
+                &["log", "-v", "--xml", "-r", &range, "--", target_arg],
+                cwd,
+                creds,
+                url_hint,
+            )
             .await?;
         parse_log_xml(&xml)
     }
@@ -542,11 +615,20 @@ impl<'a> SvnOps<'a> {
             file_name
         };
 
-        let existing = self
+        let existing = match self
             .runner
-            .run_text(&["propget", "svn:ignore", &parent], Some(wc_path), None, None)
+            .run_text(
+                &["propget", "svn:ignore", "--", &escape_svn_target(&parent)],
+                Some(wc_path),
+                None,
+                None,
+            )
             .await
-            .unwrap_or_default();
+        {
+            Ok(text) => text,
+            Err(crate::error::SvnError::CommandFailed { code: Some(1), .. }) => String::new(),
+            Err(err) => return Err(err),
+        };
         let mut lines: Vec<String> = existing
             .lines()
             .map(|l| l.trim().to_string())
@@ -558,7 +640,7 @@ impl<'a> SvnOps<'a> {
         let next_val = lines.join("\n");
         self.runner
             .run_text(
-                &["propset", "svn:ignore", &next_val, &parent],
+                &["propset", "svn:ignore", &next_val, "--", &escape_svn_target(&parent)],
                 Some(wc_path),
                 None,
                 None,
@@ -567,10 +649,12 @@ impl<'a> SvnOps<'a> {
     }
 
     pub async fn list_props(&self, wc_path: &Path, rel_path: &str) -> Result<Vec<SvnProperty>> {
+        safe_wc_join(wc_path, rel_path)?;
+        let escaped = escape_svn_target(rel_path);
         let xml = self
             .runner
             .run_text(
-                &["proplist", "-v", "--xml", rel_path],
+                &["proplist", "-v", "--xml", "--", &escaped],
                 Some(wc_path),
                 None,
                 None,
@@ -586,8 +670,15 @@ impl<'a> SvnOps<'a> {
         name: &str,
         value: &str,
     ) -> Result<String> {
+        safe_wc_join(wc_path, rel_path)?;
+        let escaped = escape_svn_target(rel_path);
         self.runner
-            .run_text(&["propset", name, value, rel_path], Some(wc_path), None, None)
+            .run_text(
+                &["propset", name, value, "--", &escaped],
+                Some(wc_path),
+                None,
+                None,
+            )
             .await
     }
 
@@ -597,8 +688,15 @@ impl<'a> SvnOps<'a> {
         rel_path: &str,
         name: &str,
     ) -> Result<String> {
+        safe_wc_join(wc_path, rel_path)?;
+        let escaped = escape_svn_target(rel_path);
         self.runner
-            .run_text(&["propdel", name, rel_path], Some(wc_path), None, None)
+            .run_text(
+                &["propdel", name, "--", &escaped],
+                Some(wc_path),
+                None,
+                None,
+            )
             .await
     }
 
@@ -608,10 +706,9 @@ impl<'a> SvnOps<'a> {
         paths: &[String],
         creds: Option<&Credentials>,
     ) -> Result<String> {
-        let mut args: Vec<&str> = vec!["diff"];
-        for p in paths {
-            args.push(p.as_str());
-        }
+        let escaped = escape_rel_paths(wc_path, paths)?;
+        let mut args: Vec<&str> = vec!["diff", "--"];
+        args.extend(escaped.iter().map(String::as_str));
         self.runner.run_text(&args, Some(wc_path), creds, None).await
     }
 
@@ -660,9 +757,10 @@ impl<'a> SvnOps<'a> {
     }
 
     pub async fn list(&self, url: &str, creds: Option<&Credentials>) -> Result<Vec<RepoListEntry>> {
+        let escaped = escape_svn_target(url);
         let xml = self
             .runner
-            .run_text(&["list", "--xml", url], None, creds, Some(url))
+            .run_text(&["list", "--xml", "--", &escaped], None, creds, Some(url))
             .await?;
         parse_list_xml(&xml)
     }
@@ -685,9 +783,10 @@ impl<'a> SvnOps<'a> {
         on_output: Option<OutputCallback>,
     ) -> Result<String> {
         let dest_str = dest.to_string_lossy().to_string();
+        let escaped_url = escape_svn_target(url);
         self.runner
             .run_text_streaming(
-                &["checkout", url, &dest_str],
+                &["checkout", "--", &escaped_url, &dest_str],
                 None,
                 creds,
                 Some(url),
@@ -714,34 +813,35 @@ impl<'a> SvnOps<'a> {
         ignore_whitespace: bool,
         creds: Option<&Credentials>,
     ) -> Result<Vec<BlameLine>> {
-        let peg_target = match revision {
-            Some(r) => format!("{rel_path}@{r}"),
-            None => rel_path.to_string(),
+        let peg_target = svn_peg_target(rel_path, revision);
+        safe_wc_join(wc_path, rel_path)?;
+        let escaped_peg = match revision {
+            Some(_) => peg_target.clone(),
+            None => escape_svn_target(&peg_target),
         };
         let mut args: Vec<&str> = vec!["blame", "--xml"];
         if ignore_whitespace {
             args.push("-x");
             args.push("-w");
         }
-        args.push(&peg_target);
+        args.push("--");
+        args.push(&escaped_peg);
         let xml = self
             .runner
             .run_text(&args, Some(wc_path), creds, None)
             .await?;
         let content = if let Some(rev) = revision {
-            let out = self
-                .runner
+            let rev_target = format!("{rel_path}@{rev}");
+            self.runner
                 .run_text(
-                    &["cat", "-r", &rev.to_string(), &format!("{rel_path}@{rev}")],
+                    &["cat", "-r", &rev.to_string(), "--", &rev_target],
                     Some(wc_path),
                     creds,
                     None,
                 )
-                .await
-                .unwrap_or_default();
-            out
+                .await?
         } else {
-            std::fs::read_to_string(wc_path.join(rel_path)).unwrap_or_default()
+            std::fs::read_to_string(safe_wc_join(wc_path, rel_path)?)?
         };
         parse_blame_xml(&xml, &content)
     }
@@ -752,8 +852,14 @@ impl<'a> SvnOps<'a> {
         target_url: &str,
         creds: Option<&Credentials>,
     ) -> Result<String> {
+        let escaped = escape_svn_target(target_url);
         self.runner
-            .run_text(&["switch", target_url], Some(wc_path), creds, Some(target_url))
+            .run_text(
+                &["switch", "--", &escaped],
+                Some(wc_path),
+                creds,
+                Some(target_url),
+            )
             .await
     }
 
@@ -787,7 +893,9 @@ impl<'a> SvnOps<'a> {
             args.push("-c");
             args.push(range);
         }
-        args.push(source_url);
+        let escaped_source = escape_svn_target(source_url);
+        args.push("--");
+        args.push(&escaped_source);
         self.runner
             .run_text_streaming(&args, Some(wc_path), creds, Some(source_url), cancel, on_output)
             .await
@@ -800,21 +908,30 @@ impl<'a> SvnOps<'a> {
         rel_path: Option<&str>,
         creds: Option<&Credentials>,
     ) -> Result<String> {
+        if revision < 0 {
+            return Err(crate::error::SvnError::CommandFailed {
+                code: None,
+                stderr: "Revision must be non-negative".into(),
+            });
+        }
         let rev_flag = format!("-{revision}");
         let target = match rel_path.filter(|p| !p.trim().is_empty()) {
             Some(p) => {
+                safe_wc_join(wc_path, p)?;
                 // Resolve relative to this working copy's actual URL (handles subdir checkouts).
                 let info = self.info(&wc_path.to_string_lossy(), creds).await?;
-                format!(
-                    "{}/{}",
-                    info.url.trim_end_matches('/'),
-                    p.trim_start_matches('/')
-                )
+                join_svn_url(&info.url, p)
             }
             None => ".".to_string(),
         };
+        let escaped_target = escape_svn_target(&target);
         self.runner
-            .run_text(&["merge", "-c", &rev_flag, &target], Some(wc_path), creds, None)
+            .run_text(
+                &["merge", "-c", &rev_flag, "--", &escaped_target],
+                Some(wc_path),
+                creds,
+                None,
+            )
             .await
     }
 
@@ -825,9 +942,11 @@ impl<'a> SvnOps<'a> {
         message: &str,
         creds: Option<&Credentials>,
     ) -> Result<String> {
+        let src = escape_svn_target(src_url);
+        let dst = escape_svn_target(dst_url);
         self.runner
             .run_text(
-                &["copy", src_url, dst_url, "-m", message, "--parents"],
+                &["copy", "-m", message, "--parents", "--", &src, &dst],
                 None,
                 creds,
                 Some(src_url),
@@ -841,9 +960,10 @@ impl<'a> SvnOps<'a> {
         message: &str,
         creds: Option<&Credentials>,
     ) -> Result<String> {
+        let url_arg = escape_svn_target(url);
         self.runner
             .run_text(
-                &["mkdir", url, "-m", message, "--parents"],
+                &["mkdir", "-m", message, "--parents", "--", &url_arg],
                 None,
                 creds,
                 Some(url),
@@ -857,8 +977,9 @@ impl<'a> SvnOps<'a> {
         message: &str,
         creds: Option<&Credentials>,
     ) -> Result<String> {
+        let url_arg = escape_svn_target(url);
         self.runner
-            .run_text(&["delete", url, "-m", message], None, creds, Some(url))
+            .run_text(&["delete", "-m", message, "--", &url_arg], None, creds, Some(url))
             .await
     }
 
@@ -869,9 +990,11 @@ impl<'a> SvnOps<'a> {
         message: &str,
         creds: Option<&Credentials>,
     ) -> Result<String> {
+        let src = escape_svn_target(src_url);
+        let dst = escape_svn_target(dst_url);
         self.runner
             .run_text(
-                &["move", src_url, dst_url, "-m", message],
+                &["move", "-m", message, "--", &src, &dst],
                 None,
                 creds,
                 Some(src_url),
@@ -887,9 +1010,11 @@ impl<'a> SvnOps<'a> {
         creds: Option<&Credentials>,
     ) -> Result<String> {
         let local = local_path.to_string_lossy().to_string();
+        let local_arg = escape_svn_target(&local);
+        let dst = escape_svn_target(dst_url);
         self.runner
             .run_text(
-                &["import", &local, dst_url, "-m", message, "--force"],
+                &["import", "-m", message, "--force", "--", &local_arg, &dst],
                 None,
                 creds,
                 Some(dst_url),
@@ -906,12 +1031,14 @@ impl<'a> SvnOps<'a> {
     ) -> Result<String> {
         let dest_str = dest.to_string_lossy().to_string();
         let rev_arg = revision.map(|r| r.to_string());
+        let escaped_target = escape_svn_target(target);
         let mut args: Vec<&str> = vec!["export", "--force"];
         if let Some(ref r) = rev_arg {
             args.push("-r");
             args.push(r.as_str());
         }
-        args.push(target);
+        args.push("--");
+        args.push(&escaped_target);
         args.push(&dest_str);
         let is_url = target.contains("://");
         let url_hint = if is_url { Some(target) } else { None };
@@ -924,8 +1051,15 @@ impl<'a> SvnOps<'a> {
         from_url: &str,
         to_url: &str,
     ) -> Result<String> {
+        let from_arg = escape_svn_target(from_url);
+        let to_arg = escape_svn_target(to_url);
         self.runner
-            .run_text(&["relocate", from_url, to_url], Some(wc_path), None, Some(to_url))
+            .run_text(
+                &["relocate", "--", &from_arg, &to_arg],
+                Some(wc_path),
+                None,
+                Some(to_url),
+            )
             .await
     }
 
@@ -937,14 +1071,37 @@ impl<'a> SvnOps<'a> {
     ) -> Result<LogEntry> {
         let rev_arg = revision.to_string();
         let is_url = target.contains("://");
-        let (cwd, target_arg, url_hint) = if is_url {
-            (None, target, Some(target))
+        let escaped_target = escape_svn_target(target);
+        let cwd: Option<&Path>;
+        let local_file_arg;
+        let target_arg: &str;
+        let url_hint: Option<&str>;
+        if is_url {
+            cwd = None;
+            target_arg = &escaped_target;
+            url_hint = Some(target);
         } else {
-            (Some(Path::new(target)), ".", None)
-        };
+            let path = Path::new(target);
+            if path.is_file() {
+                cwd = path.parent();
+                local_file_arg = escape_svn_target(
+                    path.file_name().and_then(|n| n.to_str()).unwrap_or("."),
+                );
+                target_arg = &local_file_arg;
+            } else {
+                cwd = Some(path);
+                target_arg = ".";
+            }
+            url_hint = None;
+        }
         let xml = self
             .runner
-            .run_text(&["log", "-v", "--xml", "-r", &rev_arg, target_arg], cwd, creds, url_hint)
+            .run_text(
+                &["log", "-v", "--xml", "-r", &rev_arg, "--", target_arg],
+                cwd,
+                creds,
+                url_hint,
+            )
             .await?;
         parse_log_xml(&xml)?
             .into_iter()
@@ -988,22 +1145,12 @@ impl<'a> SvnOps<'a> {
                 _ => {}
             }
         }
-        let binary = self.runner.binary();
-        let svnversion_bin = Path::new(&binary)
-            .parent()
-            .map(|p| p.join("svnversion"))
-            .filter(|p| p.exists())
-            .unwrap_or_else(|| std::path::PathBuf::from("svnversion"));
-        let svnversion = tokio::process::Command::new(svnversion_bin)
-            .arg(wc_path)
-            .output()
-            .await
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        let svnversion = self.runner.run_svnversion(wc_path).await;
+        // svnversion appends flags like 'M' (local modifications) after the revision;
+        // only ':' or 'S'/'P' indicate mixed revisions or switched paths.
         let mixed_revisions = svnversion
             .as_deref()
-            .map(|s| s.contains('M') || s.contains(':') || s.contains('S') || s.contains('P'))
+            .map(|s| s.contains(':') || s.contains('S') || s.contains('P'))
             .unwrap_or(false);
         Ok(WcHealth {
             path: info.path,
@@ -1024,6 +1171,16 @@ impl<'a> SvnOps<'a> {
             svnversion,
         })
     }
+}
+
+fn escape_rel_paths(wc_path: &Path, paths: &[String]) -> Result<Vec<String>> {
+    paths
+        .iter()
+        .map(|p| {
+            safe_wc_join(wc_path, p)?;
+            Ok(escape_svn_target(p))
+        })
+        .collect()
 }
 
 fn patch_output_has_conflict(out: &str) -> bool {
@@ -1145,5 +1302,65 @@ mod tests {
 
         // Transcript recorded commands
         assert!(!runner.transcript().is_empty());
+    }
+
+    #[tokio::test]
+    async fn dash_and_at_paths_are_escaped_and_traversal_rejected() {
+        if StdCommand::new("svnadmin").arg("--version").output().is_err() {
+            return;
+        }
+        let tmp = TempDir::new().unwrap();
+        let repo_dir = tmp.path().join("repo");
+        let wc_dir = tmp.path().join("wc");
+        assert!(StdCommand::new("svnadmin")
+            .args(["create", repo_dir.to_str().unwrap()])
+            .status()
+            .unwrap()
+            .success());
+        let repo_url = format!("file://{}", repo_dir.display());
+        let runner = SvnRunner::default();
+        let ops = SvnOps::new(&runner);
+        ops.checkout(&repo_url, &wc_dir, None).await.unwrap();
+
+        for name in ["-foo.txt", "a@2.txt"] {
+            std::fs::write(wc_dir.join(name), "v1\n").unwrap();
+        }
+        let targets: Vec<String> = ["-foo.txt", "a@2.txt", "a@2.txt@"]
+            .iter()
+            .take(2)
+            .map(|s| s.to_string())
+            .collect();
+        ops.add(&wc_dir, &targets).await.unwrap();
+        ops.commit(&wc_dir, &targets, "special names", None).await.unwrap();
+        ops.update(&wc_dir, None).await.unwrap();
+
+        // Traversal and absolute paths must be rejected before touching SVN.
+        assert!(ops
+            .diff_working_file(&wc_dir, "../repo", Some("modified"), false, None)
+            .await
+            .is_err());
+        assert!(ops
+            .diff_working_file(&wc_dir, "/etc/passwd", Some("normal"), false, None)
+            .await
+            .is_err());
+        // After editing, diff and revert must still work for names with leading '-' and '@'.
+        std::fs::write(wc_dir.join("-foo.txt"), "v2\n").unwrap();
+        let diff = ops
+            .diff_working_file(&wc_dir, "-foo.txt", Some("modified"), false, None)
+            .await
+            .unwrap();
+        assert!(diff.unified_diff.contains("+v2"));
+        ops.revert(&wc_dir, &["-foo.txt".into()]).await.unwrap();
+        assert_eq!(std::fs::read_to_string(wc_dir.join("-foo.txt")).unwrap(), "v1\n");
+
+        // A local modification is not a mixed-revision working copy.
+        std::fs::write(wc_dir.join("-foo.txt"), "v3\n").unwrap();
+        let health = ops.health(&wc_dir, None).await.unwrap();
+        assert!(!health.mixed_revisions, "svnversion={:?}", health.svnversion);
+        assert_eq!(health.modified, 1);
+
+        // Repository listing percent-encodes names in generated URLs.
+        let list = ops.list(&repo_url, None).await.unwrap();
+        assert!(list.iter().any(|e| e.name == "a@2.txt" && e.url.contains("a%402.txt")));
     }
 }

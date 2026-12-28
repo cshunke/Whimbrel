@@ -141,7 +141,10 @@ fn convert_status_entry(
 ) -> Option<StatusEntry> {
     let wc = entry.wc_status?;
     let full_path = wc_root.join(&entry.path);
-    let is_dir = full_path.is_dir();
+    let is_dir = !matches!(wc.item.as_str(), "deleted" | "missing")
+        && std::fs::symlink_metadata(&full_path)
+            .map(|m| m.is_dir())
+            .unwrap_or(false);
     let lock = wc.lock.map(|l| LockInfo {
         owner: l.owner,
         comment: l.comment.filter(|s| !s.trim().is_empty()),
@@ -245,7 +248,7 @@ pub fn parse_log_xml(xml: &str) -> Result<Vec<LogEntry>> {
                         .map(|lp| LogPath {
                             action: lp.action,
                             kind: lp.kind,
-                            path: lp.value.trim().to_string(),
+                            path: lp.value.to_string(),
                             copyfrom_path: lp.copyfrom_path,
                             copyfrom_rev: lp.copyfrom_rev,
                         })
@@ -302,7 +305,7 @@ pub fn parse_list_xml(xml: &str) -> Result<Vec<RepoListEntry>> {
                 author: String::new(),
                 date: String::new(),
             });
-            let url = format!("{}/{}", base, entry.name);
+            let url = crate::path_safety::join_svn_url(base, &entry.name);
             results.push(RepoListEntry {
                 kind: entry.kind,
                 name: entry.name,
@@ -391,18 +394,29 @@ struct XmlPropTarget {
 struct XmlPropItem {
     #[serde(rename = "@name", default)]
     name: String,
+    #[serde(rename = "@encoding", default)]
+    encoding: Option<String>,
     #[serde(rename = "$text", default)]
     value: String,
 }
 
 pub fn parse_proplist_xml(xml: &str) -> Result<Vec<SvnProperty>> {
+    use base64::Engine as _;
     let parsed: XmlProperties = from_str(xml).map_err(|e| SvnError::XmlParse(e.to_string()))?;
     let mut out = Vec::new();
     for target in parsed.target {
         for prop in target.property {
+            let value = if prop.encoding.as_deref() == Some("base64") {
+                base64::engine::general_purpose::STANDARD
+                    .decode(prop.value.trim().as_bytes())
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                    .unwrap_or(prop.value)
+            } else {
+                prop.value
+            };
             out.push(SvnProperty {
                 name: prop.name,
-                value: prop.value,
+                value,
             });
         }
     }

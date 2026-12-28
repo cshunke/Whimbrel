@@ -34,12 +34,7 @@ pub struct GitGlobalConfig {
 }
 
 fn detect_git_binary() -> String {
-    for candidate in ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"] {
-        if Path::new(candidate).exists() {
-            return candidate.into();
-        }
-    }
-    "git".into()
+    crate::binary::resolve_binary("git")
 }
 
 fn runtime_config() -> &'static RwLock<GitRuntimeConfig> {
@@ -184,7 +179,22 @@ fn emit_transcript(args: &[&str], cwd: Option<&Path>, out: &Output, duration_ms:
     });
 }
 
+pub(crate) async fn default_remote(path: &Path) -> Result<Option<String>> {
+    let out = run(path, &["remote"]).await?;
+    let remotes: Vec<String> = utf8(&out.stdout)?
+        .lines()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if remotes.iter().any(|r| r == "origin") {
+        Ok(Some("origin".into()))
+    } else {
+        Ok(remotes.into_iter().next())
+    }
+}
+
 #[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
     pub branch: Option<String>,
     pub head: Option<String>,
@@ -205,6 +215,7 @@ pub struct FileStatus {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Commit {
     pub id: String,
     pub parents: Vec<String>,
@@ -216,6 +227,7 @@ pub struct Commit {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BlameLine {
     pub line: usize,
     pub commit: String,
@@ -297,6 +309,8 @@ fn validate_file(file: &str) -> Result<()> {
     if file
         .split('/')
         .any(|part| matches!(part, "" | "." | "..") || part.eq_ignore_ascii_case(".git"))
+        || file.contains('\0')
+        || cfg!(windows) && (file.contains('\\') || file.contains(':'))
     {
         return Err(SvnError::Git(
             "Expected a repository-relative file path".into(),
@@ -365,6 +379,46 @@ pub async fn clone_repo(url: &str, destination: &Path) -> Result<()> {
 
 fn malformed() -> SvnError {
     SvnError::Git("Unexpected Git output".into())
+}
+
+/// Check which repository-relative paths are ignored by `.gitignore`, using the same
+/// hardened Git environment as `command()` (sync API for the file watcher).
+pub fn check_ignored_blocking(root: &Path, rels: &[String]) -> Result<Vec<String>> {
+    use std::io::Write;
+    if rels.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut child = std::process::Command::new(binary())
+        .arg("--literal-pathspecs")
+        .current_dir(root)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_COMMON_DIR")
+        .env("LC_ALL", "C")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args(["check-ignore", "--stdin", "-z"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        for rel in rels {
+            let _ = stdin.write_all(rel.as_bytes());
+            let _ = stdin.write_all(&[0]);
+        }
+    }
+    let out = child.wait_with_output()?;
+    if !out.status.success() {
+        return Ok(Vec::new());
+    }
+    Ok(out
+        .stdout
+        .split(|&b| b == 0)
+        .filter(|s| !s.is_empty())
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect())
 }
 
 pub async fn status(path: &Path) -> Result<Status> {
@@ -473,7 +527,7 @@ pub async fn history_query(
         "-z",
         "--format=%H%x00%P%x00%D%x00%s%x00%b%x00%an%x00%aI",
     ];
-    let file_clean = file_path.map(str::trim).filter(|s| !s.is_empty());
+    let file_clean = file_path.filter(|s| !s.is_empty());
     if let Some(f) = file_clean {
         validate_file(f)?;
         if !all_branches {
@@ -660,18 +714,20 @@ pub async fn action(
         },
         Action::Push => {
             let current = status(path).await?;
+            let remote = default_remote(path).await?;
             if current.upstream.is_some() {
                 run_logged(path, &["push"]).await?
             } else {
                 let branch = current
                     .branch
                     .ok_or_else(|| SvnError::Git("Switch to a branch before pushing".into()))?;
+                let remote = remote.as_deref().unwrap_or("origin");
                 run_logged(
                     path,
                     &[
                         "push",
                         "--set-upstream",
-                        "origin",
+                        remote,
                         &format!("refs/heads/{branch}"),
                     ],
                 )
@@ -679,7 +735,7 @@ pub async fn action(
             }
         }
         Action::Switch | Action::CreateBranch => {
-            if value.starts_with('-') || value.is_empty() {
+            if value.starts_with('-') || value.is_empty() || value == "HEAD" || value == "@" {
                 return Err(SvnError::Git("Invalid branch name".into()));
             }
             run(path, &["check-ref-format", &format!("refs/heads/{value}")]).await?;

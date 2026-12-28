@@ -35,16 +35,19 @@ function ruleLabel(rule: string): string {
   }
 }
 
+let hygieneSeq = 0;
 async function refreshHygiene() {
   const wc = store.activeWc;
+  const seq = ++hygieneSeq;
   if (!wc || !store.showCommitModal || allCommitPaths.value.length === 0) {
     hygiene.value = [];
     return;
   }
   try {
-    hygiene.value = await api.checkCommitHygiene(wc.path, allCommitPaths.value);
+    const result = await api.checkCommitHygiene(wc.path, allCommitPaths.value);
+    if (seq === hygieneSeq) hygiene.value = result;
   } catch {
-    hygiene.value = [];
+    if (seq === hygieneSeq) hygiene.value = [];
   }
 }
 
@@ -218,7 +221,8 @@ async function submit() {
             :placeholder="t('commitPlaceholder')"
             class="w-full rounded-lg border p-2.5 text-xs outline-none resize-none"
             style="background: var(--bg-window); border-color: var(--border)"
-            @keydown.meta.enter="submit"
+            @keydown.meta.enter.prevent="submit"
+            @keydown.ctrl.enter.prevent="submit"
           />
         </div>
 
@@ -245,7 +249,7 @@ async function submit() {
 
         <!-- Offline commit checks -->
         <div v-if="hygiene.length > 0">
-          <div class="text-xs font-medium mb-1 flex items-center gap-1.5" style="color: #d97706">
+          <div class="text-xs font-medium mb-1 flex items-center gap-1.5" style="color: var(--warning)">
             <AlertTriangle class="w-3.5 h-3.5" />
             {{ t("hygieneTitle", { n: hygiene.length }) }}
           </div>
@@ -255,7 +259,7 @@ async function submit() {
           >
             <div v-for="(issue, idx) in hygiene" :key="idx" class="px-2.5 py-1.5 flex items-start gap-2">
               <span class="font-mono-code truncate flex-1" :title="issue.path">{{ issue.path }}</span>
-              <span class="shrink-0 font-medium" style="color: #d97706">
+              <span class="shrink-0 font-medium" style="color: var(--warning)">
                 {{ ruleLabel(issue.rule) }}
                 <span v-if="issue.line" class="opacity-70">:{{ issue.line }}</span>
                 <span v-if="issue.detail" class="opacity-70"> ({{ issue.detail }})</span>

@@ -27,7 +27,23 @@ struct ChatChoice {
 
 #[derive(Deserialize)]
 struct ChatChoiceMessage {
-    content: String,
+    #[serde(default)]
+    content: Option<String>,
+}
+
+fn build_http_client(http_proxy: Option<&str>, timeout_secs: u64) -> Result<reqwest::Client> {
+    let mut builder =
+        reqwest::Client::builder().timeout(std::time::Duration::from_secs(timeout_secs));
+    if let Some(proxy_url) = http_proxy.filter(|s| !s.trim().is_empty()) {
+        let proxy = reqwest::Proxy::all(proxy_url.trim()).map_err(|e| {
+            SvnError::Storage(format!("Invalid HTTP proxy `{proxy_url}`: {e}"))
+        })?;
+        builder = builder.proxy(proxy);
+    }
+    builder.build().map_err(|e| SvnError::CommandFailed {
+        code: None,
+        stderr: format!("HTTP client error: {e}"),
+    })
 }
 
 fn chat_url(settings: &AiSettings) -> Result<String> {
@@ -118,17 +134,7 @@ async fn chat_completion(
         temperature,
     };
 
-    let mut builder =
-        reqwest::Client::builder().timeout(std::time::Duration::from_secs(timeout_secs));
-    if let Some(proxy_url) = http_proxy.filter(|s| !s.trim().is_empty()) {
-        if let Ok(p) = reqwest::Proxy::all(proxy_url.trim()) {
-            builder = builder.proxy(p);
-        }
-    }
-    let client = builder.build().map_err(|e| SvnError::CommandFailed {
-        code: None,
-        stderr: format!("HTTP client error: {e}"),
-    })?;
+    let client = build_http_client(http_proxy, timeout_secs)?;
 
     let mut req = client.post(&url).json(&req_body);
     if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
@@ -158,7 +164,7 @@ async fn chat_completion(
         .choices
         .into_iter()
         .next()
-        .map(|c| c.message.content.trim().to_string())
+        .map(|c| c.message.content.unwrap_or_default().trim().to_string())
         .unwrap_or_default();
 
     if content.is_empty() {
@@ -183,16 +189,7 @@ pub async fn list_models(
     let base = endpoint.trim_end_matches("/chat/completions");
     let url = format!("{base}/models");
 
-    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20));
-    if let Some(proxy_url) = http_proxy.filter(|s| !s.trim().is_empty()) {
-        if let Ok(p) = reqwest::Proxy::all(proxy_url.trim()) {
-            builder = builder.proxy(p);
-        }
-    }
-    let client = builder.build().map_err(|e| SvnError::CommandFailed {
-        code: None,
-        stderr: format!("HTTP client error: {e}"),
-    })?;
+    let client = build_http_client(http_proxy, 20)?;
 
     let mut req = client.get(&url);
     if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
@@ -464,17 +461,7 @@ pub async fn chat_with_tools(
         body["tool_choice"] = serde_json::Value::String("auto".into());
     }
 
-    let mut builder =
-        reqwest::Client::builder().timeout(std::time::Duration::from_secs(90));
-    if let Some(proxy_url) = http_proxy.filter(|s| !s.trim().is_empty()) {
-        if let Ok(p) = reqwest::Proxy::all(proxy_url.trim()) {
-            builder = builder.proxy(p);
-        }
-    }
-    let client = builder.build().map_err(|e| SvnError::CommandFailed {
-        code: None,
-        stderr: format!("HTTP client error: {e}"),
-    })?;
+    let client = build_http_client(http_proxy, 90)?;
 
     let mut req = client.post(&url).json(&body);
     if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {

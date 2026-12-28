@@ -36,8 +36,8 @@ async function cancel() {
           class="w-9 h-9 rounded-full shrink-0 flex items-center justify-center"
           :class="
             store.confirmDialog.danger
-              ? 'bg-red-500/15 text-red-500'
-              : 'bg-blue-500/15 text-blue-500'
+              ? 'bg-danger/15 text-danger'
+              : 'bg-info/15 text-info'
           "
         >
           <AlertTriangle v-if="store.confirmDialog.danger" class="w-5 h-5" />
@@ -66,7 +66,7 @@ async function cancel() {
         </button>
         <button
           class="px-3.5 py-1.5 rounded-md text-xs font-medium text-white"
-          :style="{ background: store.confirmDialog.danger ? '#dc2626' : 'var(--accent)' }"
+          :style="{ background: store.confirmDialog.danger ? 'var(--danger)' : 'var(--accent)' }"
           @click="confirm"
         >
           {{ store.confirmDialog.confirmLabel }}

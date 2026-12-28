@@ -14,6 +14,14 @@ describe("parseCommitRefs", () => {
     ]);
   });
 
+  it("classifies local branches containing / as local, not remote", () => {
+    const pills = parseCommitRefs("HEAD -> feature/pay, main", ["origin", "upstream"]);
+    expect(pills.map((p) => [p.kind, p.label])).toEqual([
+      ["head", "feature/pay"],
+      ["local", "main"],
+    ]);
+  });
+
   it("keeps distinct tags, local branches, and unmerged remotes separate", () => {
     const pills = parseCommitRefs("HEAD -> main, tag: v1.2.0, origin/feature/pay, dev");
     expect(pills.map((p) => [p.kind, p.label])).toEqual([
