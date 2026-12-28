@@ -1,0 +1,147 @@
+<script setup lang="ts">
+import { ref } from "vue";
+import { Trash2, X } from "lucide-vue-next";
+import { useWorkspaceStore } from "@/stores/workspace";
+import { useI18n } from "@/lib/i18n";
+import { api } from "@/lib/tauri";
+
+const store = useWorkspaceStore();
+const { t } = useI18n();
+
+const DEFAULT_HEIGHT = 260;
+const savedHeight = Number(localStorage.getItem("kestrel.transcriptHeight"));
+const height = ref<number>(savedHeight > 0 ? savedHeight : DEFAULT_HEIGHT);
+const drag = ref(false);
+
+function clampHeight(h: number): number {
+  const max = Math.max(220, Math.floor(window.innerHeight * 0.75));
+  return Math.min(max, Math.max(120, Math.round(h)));
+}
+
+function startResize(e: PointerEvent) {
+  e.preventDefault();
+  const startY = e.clientY;
+  const startH = height.value;
+  drag.value = true;
+  document.body.style.cursor = "row-resize";
+  document.body.style.userSelect = "none";
+  const onMove = (ev: PointerEvent) => {
+    height.value = clampHeight(startH - (ev.clientY - startY));
+  };
+  const onUp = () => {
+    drag.value = false;
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    localStorage.setItem("kestrel.transcriptHeight", String(height.value));
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+}
+
+function toggleTall() {
+  const tall = Math.floor(window.innerHeight * 0.55);
+  height.value = height.value > tall * 0.9 ? DEFAULT_HEIGHT : clampHeight(tall);
+  localStorage.setItem("kestrel.transcriptHeight", String(height.value));
+}
+
+async function clear() {
+  await api.clearTranscript();
+  await store.refreshTranscript();
+}
+</script>
+
+<template>
+  <div
+    v-if="store.showTranscript"
+    class="shrink-0 flex flex-col overflow-hidden border-t"
+    :style="{ height: height + 'px', background: 'var(--bg-window)', borderColor: 'var(--border)' }"
+  >
+    <!-- Draggable height handle -->
+    <div
+      class="transcript-resizer shrink-0"
+      :class="{ active: drag }"
+      :title="t('resizeTip')"
+      @pointerdown="startResize"
+      @dblclick="toggleTall"
+    >
+      <span class="transcript-grip" />
+    </div>
+
+    <div
+      class="h-8 shrink-0 px-3 border-b flex items-center justify-between text-xs"
+      style="background: var(--bg-subtle); border-color: var(--border-subtle)"
+    >
+      <span class="font-semibold">{{ t("transcriptTitle", { n: store.transcript.length }) }}</span>
+      <div class="flex items-center gap-1">
+        <button class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10" :title="t('clear')" @click="clear">
+          <Trash2 class="w-3.5 h-3.5" />
+        </button>
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+          :title="t('close')"
+          @click="store.showTranscript = false"
+        >
+          <X class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-2 space-y-1.5 font-mono-code text-[11px] select-text">
+      <div v-if="store.transcript.length === 0" class="p-3 text-center" style="color: var(--text-muted)">
+        {{ t("noCommandsYet") }}
+      </div>
+      <div
+        v-for="item in [...store.transcript].reverse()"
+        :key="item.id"
+        class="p-2 rounded border"
+        style="background: var(--bg-surface); border-color: var(--border-subtle)"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-medium truncate" :class="item.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
+            $ {{ item.command }}
+          </span>
+          <span class="shrink-0 tabular-nums" style="color: var(--text-muted)">
+            {{ item.durationMs }}ms · exit {{ item.exitCode ?? "?" }}
+          </span>
+        </div>
+        <pre v-if="item.stderr" class="mt-1 text-red-500 whitespace-pre-wrap">{{ item.stderr }}</pre>
+        <pre
+          v-if="item.stdout && (item.stdout.trim() || item.stdout.length > 0)"
+          class="mt-1 whitespace-pre-wrap"
+          style="color: var(--text-muted)"
+        >{{ item.stdout }}</pre>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.transcript-resizer {
+  height: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: row-resize;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease;
+}
+.transcript-resizer:hover,
+.transcript-resizer.active {
+  background: var(--bg-selected);
+}
+.transcript-grip {
+  width: 44px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background-color 0.12s ease, width 0.12s ease;
+}
+.transcript-resizer:hover .transcript-grip,
+.transcript-resizer.active .transcript-grip {
+  background: var(--accent);
+  width: 64px;
+}
+</style>

@@ -1,0 +1,2040 @@
+import { defineStore } from "pinia";
+import { computed, ref } from "vue";
+import { api } from "@/lib/tauri";
+import { git } from "@/lib/git";
+import { effectiveLocale, setAppLocale, t } from "@/lib/i18n";
+import kestrelLightIcon from "@/assets/kestrel-light.png";
+import kestrelDarkIcon from "@/assets/kestrel-dark.png";
+import type {
+  AccentColor,
+  AppError,
+  AppSettings,
+  BlameLine,
+  DiffResult,
+  LocaleSetting,
+  LogEntry,
+  RepoBookmark,
+  RepoListEntry,
+  Shelf,
+  StatusEntry,
+  SvnProperty,
+  TaskProgressEvent,
+  TranscriptEntry,
+  WcHealth,
+  WorkingCopy,
+  WorkspaceConfig,
+} from "@/types/svn";
+
+const ACCENT_PALETTE: Record<
+  AccentColor,
+  { light: string; dark: string; selLight: string; selDark: string }
+> = {
+  blue: {
+    light: "#2563eb",
+    dark: "#3b82f6",
+    selLight: "rgba(37, 99, 235, 0.12)",
+    selDark: "rgba(59, 130, 246, 0.2)",
+  },
+  amber: {
+    light: "#d97706",
+    dark: "#f59e0b",
+    selLight: "rgba(217, 119, 6, 0.13)",
+    selDark: "rgba(245, 158, 11, 0.2)",
+  },
+  emerald: {
+    light: "#059669",
+    dark: "#10b981",
+    selLight: "rgba(5, 150, 105, 0.12)",
+    selDark: "rgba(16, 185, 129, 0.2)",
+  },
+  violet: {
+    light: "#7c3aed",
+    dark: "#8b5cf6",
+    selLight: "rgba(124, 58, 237, 0.12)",
+    selDark: "rgba(139, 92, 246, 0.2)",
+  },
+  rose: {
+    light: "#e11d48",
+    dark: "#f43f5e",
+    selLight: "rgba(225, 29, 72, 0.12)",
+    selDark: "rgba(244, 63, 94, 0.2)",
+  },
+  slate: {
+    light: "#475569",
+    dark: "#94a3b8",
+    selLight: "rgba(71, 85, 105, 0.12)",
+    selDark: "rgba(148, 163, 184, 0.2)",
+  },
+};
+
+export interface ConfirmDialogState {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  danger?: boolean;
+  onConfirm: () => Promise<unknown> | unknown;
+  onCancel?: () => Promise<unknown> | unknown;
+}
+
+export type MainTab = "changes" | "log" | "blame" | "repo";
+export type StatusFilter = "changed" | "conflicted" | "unversioned" | "locked" | "all";
+
+export interface WorkspaceSummary {
+  changed: number;
+  conflicted: number;
+  ahead: number;
+  behind: number;
+  branch?: string | null;
+}
+
+export interface ToastNotice {
+  id: number;
+  kind: "info" | "success" | "error";
+  message: string;
+}
+
+export const useWorkspaceStore = defineStore("workspace", () => {
+  const svnVersion = ref<string>("");
+  const svnBinaryPath = ref<string>("");
+  const gitVersion = ref<string>("");
+  const gitBinaryPath = ref<string>("");
+  const configPath = ref<string>("");
+  const config = ref<WorkspaceConfig>({
+    workingCopies: [],
+    repositories: [],
+    wcGroups: [],
+    repoGroups: [],
+    recentCommitMessages: [],
+    settings: {
+      gitBinary: null,
+      gitPullMode: "ff-only",
+      gitAutoPrune: false,
+      theme: "system",
+      accentColor: "blue",
+      iconStyle: "auto",
+      locale: "system",
+      autoWatch: true,
+      defaultViewMode: "flat",
+      defaultDiffMode: "split",
+      fontSize: 13,
+      uiFontSize: 14,
+      codeLineHeight: 1.55,
+      httpProxy: null,
+      diffIgnoreWhitespace: false,
+      defaultLogLimit: 100,
+      trustServerCert: true,
+      globalIgnores: [
+        ".DS_Store",
+        "*.swp",
+        "*~",
+        "*.pyc",
+        "__pycache__",
+        "node_modules",
+        "target",
+        "dist",
+        "*.xcuserdata",
+      ],
+      autoOpenTranscriptOnError: false,
+      terminalApp: null,
+      externalMergeTool: null,
+      ai: {
+        endpoint: "https://api.openai.com/v1",
+        model: "",
+        language: "auto",
+        promptCommit: "",
+        promptReview: "",
+        promptSummary: "",
+        promptConflict: "",
+      },
+    },
+  });
+  const hasAiKey = ref(false);
+
+  const activeWcId = ref<string | null>(null);
+  const activeRepoId = ref<string | null>(null);
+  const activeTab = ref<MainTab>("changes");
+
+  // Working copy state
+  const statusEntries = ref<StatusEntry[]>([]);
+  const statusFilter = ref<StatusFilter>("changed");
+  const statusViewMode = ref<"flat" | "tree">("flat");
+  const searchQuery = ref("");
+  const selectedFilePath = ref<string | null>(null);
+  const checkedPaths = ref<Set<string>>(new Set());
+  const currentDiff = ref<DiffResult | null>(null);
+  const diffLoading = ref(false);
+  const statusLoading = ref(false);
+  const busyAction = ref<string | null>(null);
+  let diffRequestSeq = 0;
+  let logDiffRequestSeq = 0;
+
+  // Log state
+  const logEntries = ref<LogEntry[]>([]);
+  const logLoading = ref(false);
+  const logSearch = ref("");
+  const logFilePath = ref<string | null>(null);
+  const logRemoteUrl = ref<string | null>(null);
+  const logHasMore = ref(false);
+  const selectedLogRev = ref<number | null>(null);
+  const logDiff = ref<DiffResult | null>(null);
+  const logRangeDiff = ref<DiffResult | null>(null);
+  const logCompareLabel = ref<string | null>(null);
+
+  // Blame state
+  const blamePath = ref<string | null>(null);
+  const blameLines = ref<BlameLine[]>([]);
+  const blameLoading = ref(false);
+  const blameRevision = ref<number | null>(null);
+  const blameIgnoreWhitespace = ref(false);
+  const blameInfo = ref<LogEntry | null>(null);
+
+  // Repo browser state
+  const repoBrowseUrl = ref<string>("");
+  const repoEntries = ref<RepoListEntry[]>([]);
+  const repoLoading = ref(false);
+
+  // Transcript & Modals
+  const transcript = ref<TranscriptEntry[]>([]);
+  const showTranscript = ref(false);
+  const gitConflictFile = ref<string | null>(null);
+  const showGitCommitModal = ref(false);
+  const gitIntegrateMode = ref<"merge" | "rebase" | null>(null);
+  const sidebarCollapsed = ref(localStorage.getItem("kestrel.sidebarCollapsed") === "1");
+  function toggleSidebar() {
+    sidebarCollapsed.value = !sidebarCollapsed.value;
+    localStorage.setItem("kestrel.sidebarCollapsed", sidebarCollapsed.value ? "1" : "0");
+  }
+  const showCommitModal = ref(false);
+  const showAddModal = ref(false);
+  const addModalPreset = ref<{ mode?: "local" | "checkout" | "repo"; group?: string }>({});
+  const showBranchModal = ref(false);
+  const showSettingsModal = ref(false);
+  const settingsTab = ref<string>("general");
+  const summaryPerspective = ref<"general" | "review" | "release" | "testing" | "risk" | "report">(
+    "general"
+  );
+  const confirmDialog = ref<ConfirmDialogState | null>(null);
+  const propsModal = ref<{ path: string; props: SvnProperty[] } | null>(null);
+  const statusChangelistFilter = ref<string | null>(null);
+  const taskProgress = ref<TaskProgressEvent | null>(null);
+  const activeTaskId = ref<string | null>(null);
+  const showShelvesModal = ref(false);
+  const shelves = ref<Shelf[]>([]);
+  const showHealthModal = ref(false);
+  const health = ref<WcHealth | null>(null);
+  const healthLoading = ref(false);
+  const showRevisionGraph = ref(false);
+  const showCommandPalette = ref(false);
+  const commitDraftMessage = ref("");
+  const commitDraftUnversioned = ref<string[]>([]);
+  const branchPreset = ref<{ mode?: "switch" | "merge" | "branch"; targetUrl?: string } | null>(null);
+  const aiResultModal = ref<{
+    title: string;
+    loading: boolean;
+    content: string;
+    error: string | null;
+  } | null>(null);
+  const authPrompt = ref<{
+    repoKey: string;
+    workingCopyId?: string | null;
+    repoId?: string | null;
+    message?: string;
+    retry?: (username?: string) => Promise<unknown> | unknown;
+  } | null>(null);
+
+  const anyModalOpen = computed(() =>
+    Boolean(
+      gitConflictFile.value ||
+        showGitCommitModal.value ||
+        gitIntegrateMode.value ||
+        showCommitModal.value ||
+        showAddModal.value ||
+        showBranchModal.value ||
+        showSettingsModal.value ||
+        confirmDialog.value ||
+        propsModal.value ||
+        aiResultModal.value ||
+        authPrompt.value ||
+        showShelvesModal.value ||
+        showHealthModal.value ||
+        showRevisionGraph.value ||
+        showCommandPalette.value
+    )
+  );
+
+  const toasts = ref<ToastNotice[]>([]);
+  let toastSeq = 0;
+
+  const activeWc = computed<WorkingCopy | null>(
+    () => config.value.workingCopies.find((w) => w.id === activeWcId.value) ?? null
+  );
+
+  const isGit = computed(() => activeWc.value?.kind === "git");
+  const svnCopies = computed(() => config.value.workingCopies.filter(w => w.kind !== "git"));
+  const gitCopies = computed(() => config.value.workingCopies.filter(w => w.kind === "git"));
+  const workspaceSummaries = ref<Record<string, WorkspaceSummary>>({});
+  function updateWorkspaceSummary(id: string, summary: WorkspaceSummary) {
+    workspaceSummaries.value = { ...workspaceSummaries.value, [id]: summary };
+  }
+  const gitRefreshKey = ref(0);
+  const gitTab = ref<"changes" | "history" | "blame">("changes");
+  const gitTabSeq = ref(0);
+  const gitCommitDraftMessage = ref("");
+  const gitCloning = ref(false);
+
+  const activeRepo = computed<RepoBookmark | null>(
+    () => config.value.repositories.find((r) => r.id === activeRepoId.value) ?? null
+  );
+
+  const isAiConfigured = computed(() => {
+    const ai = config.value.settings.ai;
+    return Boolean(ai && ai.endpoint?.trim() && ai.model?.trim());
+  });
+
+  function openSettings(tab = "general") {
+    settingsTab.value = tab;
+    showSettingsModal.value = true;
+  }
+
+  function ensureAiConfigured(): boolean {
+    if (isAiConfigured.value) return true;
+    notify("info", t("aiNotConfigured"));
+    openSettings("ai");
+    return false;
+  }
+
+  const filteredStatus = computed(() => {
+    const q = searchQuery.value.trim().toLowerCase();
+    return statusEntries.value.filter((entry) => {
+      if (q && !entry.path.toLowerCase().includes(q)) return false;
+      if (statusChangelistFilter.value !== null && (entry.changelist || "") !== statusChangelistFilter.value) {
+        return false;
+      }
+      switch (statusFilter.value) {
+        case "changed":
+          return entry.itemStatus !== "normal" && entry.itemStatus !== "ignored";
+        case "conflicted":
+          return entry.itemStatus === "conflicted" || entry.treeConflicted;
+        case "unversioned":
+          return entry.itemStatus === "unversioned";
+        case "locked":
+          return Boolean(entry.lock);
+        case "all":
+          return true;
+      }
+    });
+  });
+
+  const changedCount = computed(
+    () =>
+      statusEntries.value.filter(
+        (e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored"
+      ).length
+  );
+
+  const conflictCount = computed(
+    () =>
+      statusEntries.value.filter(
+        (e) => e.itemStatus === "conflicted" || e.treeConflicted
+      ).length
+  );
+
+  function openInEditor(relOrAbsPath: string, line?: number | null) {
+    const wc = activeWc.value;
+    const fullPath =
+      wc && !relOrAbsPath.startsWith("/") ? `${wc.path}/${relOrAbsPath}` : relOrAbsPath;
+    api
+      .openInEditor(fullPath, line ?? null, config.value.settings.editorCommand ?? null)
+      .catch((e) => handleError(e, wc?.repoRoot));
+  }
+
+  function notify(kind: ToastNotice["kind"], message: string) {
+    const id = ++toastSeq;
+    toasts.value.push({ id, kind, message });
+    setTimeout(() => {
+      toasts.value = toasts.value.filter((t) => t.id !== id);
+    }, 4500);
+  }
+
+  function handleError(
+    err: unknown,
+    contextRepoKey?: string,
+    retry?: (username?: string) => Promise<unknown> | unknown
+  ) {
+    const parsed = err as Partial<AppError> | string;
+    if (typeof parsed === "object" && parsed && parsed.code === "AUTH_REQUIRED") {
+      const repoKey = contextRepoKey || parsed.url || activeWc.value?.repoRoot || activeRepo.value?.url || "";
+      authPrompt.value = {
+        repoKey,
+        workingCopyId:
+          activeWc.value && (activeWc.value.repoRoot === repoKey || activeWc.value.url === repoKey)
+            ? activeWc.value.id
+            : null,
+        repoId:
+          activeRepo.value && (activeRepo.value.url === repoKey || parsed.url === repoKey)
+            ? activeRepo.value.id
+            : null,
+        message: parsed.message,
+        retry,
+      };
+      return;
+    }
+    if (typeof parsed === "object" && parsed && parsed.code === "CANCELLED") {
+      notify("info", t("operationCancelled"));
+      return;
+    }
+    const msg =
+      typeof parsed === "string"
+        ? parsed
+        : parsed?.code === "EDITOR_NOT_FOUND"
+          ? t("editorNotFound")
+          : parsed?.message || t("opFailed");
+    if (!gitCloning.value && config.value.settings.autoOpenTranscriptOnError) {
+      showTranscript.value = true;
+    }
+    notify("error", msg);
+  }
+
+  async function refreshTranscript() {
+    try {
+      transcript.value = await api.getTranscript();
+    } catch {
+      // ignore
+    }
+  }
+
+  async function refreshRecentMessages() {
+    try {
+      const latest = await api.loadWorkspace();
+      config.value = {
+        ...config.value,
+        recentCommitMessages: latest.recentCommitMessages,
+      };
+    } catch {
+      // ignore
+    }
+  }
+
+  async function init() {
+    try {
+      const [ver, bin, gVer, gBin, aiKeyExists, cfgPath] = await Promise.all([
+        api.svnVersion().catch(() => ""),
+        api.getSvnBinaryPath().catch(() => ""),
+        git.version().catch(() => ""),
+        git.binaryPath().catch(() => ""),
+        api.hasAiApiKey().catch(() => false),
+        api.getConfigPath().catch(() => ""),
+      ]);
+      svnVersion.value = ver;
+      svnBinaryPath.value = bin;
+      gitVersion.value = gVer;
+      gitBinaryPath.value = gBin;
+      hasAiKey.value = aiKeyExists;
+      configPath.value = cfgPath;
+    } catch (e) {
+      handleError(e);
+    }
+    try {
+      config.value = await api.loadWorkspace();
+      applySettingsSideEffects(config.value.settings);
+      statusViewMode.value = config.value.settings.defaultViewMode || "flat";
+      if (config.value.workingCopies.length > 0) {
+        await selectWorkingCopy(config.value.workingCopies[0].id);
+      } else if (config.value.repositories.length > 0) {
+        await selectRepository(config.value.repositories[0].id);
+      }
+      void refreshAllSummaries();
+    } catch (e) {
+      handleError(e);
+    }
+    await refreshTranscript();
+  }
+
+  const isDarkTheme = ref(false);
+  let appliedAppIcon: "light" | "dark" | null = null;
+
+  function resolveAppIcon(settings: AppSettings, dark: boolean): "light" | "dark" {
+    const style = settings.iconStyle || "auto";
+    if (style === "light" || style === "dark") return style;
+    return dark ? "dark" : "light";
+  }
+
+  function syncAppIcon(settings: AppSettings, dark: boolean) {
+    const variant = resolveAppIcon(settings, dark);
+    if (appliedAppIcon === variant) return;
+    appliedAppIcon = variant;
+    api.setAppIcon(variant).catch(() => {
+      appliedAppIcon = null;
+    });
+  }
+
+  const activeLogo = computed(() =>
+    resolveAppIcon(config.value.settings, isDarkTheme.value) === "dark"
+      ? kestrelDarkIcon
+      : kestrelLightIcon
+  );
+
+  function applySettingsSideEffects(settings: AppSettings) {
+    applyTheme(settings.theme);
+    const dark = document.documentElement.classList.contains("dark");
+    isDarkTheme.value = dark;
+    syncAppIcon(settings, dark);
+    const accent = ACCENT_PALETTE[settings.accentColor || "blue"] ?? ACCENT_PALETTE.blue;
+    document.documentElement.style.setProperty("--accent", dark ? accent.dark : accent.light);
+    document.documentElement.style.setProperty(
+      "--bg-selected",
+      dark ? accent.selDark : accent.selLight
+    );
+    setAppLocale(settings.locale || "system");
+    // Scale root rem cleanly based on UI font size preference (13 -> 15px, 14 -> 16.5px, 15 -> 18px)
+    const uiSize = settings.uiFontSize || 14;
+    const rootPx = uiSize <= 13 ? 15 : uiSize >= 15 ? 18 : 16.5;
+    document.documentElement.style.setProperty("--ui-root-size", `${rootPx}px`);
+    document.documentElement.style.setProperty(
+      "--code-font-size",
+      `${settings.fontSize || 13}px`
+    );
+    document.documentElement.style.setProperty(
+      "--code-line-height",
+      String(settings.codeLineHeight || 1.55)
+    );
+  }
+
+  async function reapplyImportedConfig() {
+    applySettingsSideEffects(config.value.settings);
+    statusViewMode.value = config.value.settings.defaultViewMode || "flat";
+    await saveSettings(config.value.settings);
+    if (activeWcId.value && !config.value.workingCopies.some((w) => w.id === activeWcId.value)) {
+      activeWcId.value = null;
+    }
+    if (activeWcId.value && activeWc.value) {
+      if (config.value.settings.autoWatch) {
+        await api.watchWorkingCopy(activeWc.value.path).catch(() => {});
+      }
+      await refreshStatus();
+    } else if (config.value.workingCopies.length > 0) {
+      await selectWorkingCopy(config.value.workingCopies[0].id);
+    } else if (config.value.repositories.length > 0) {
+      await selectRepository(config.value.repositories[0].id);
+    } else {
+      statusEntries.value = [];
+      currentDiff.value = null;
+    }
+  }
+
+  async function saveSettings(next: AppSettings) {
+    const prevViewMode = config.value.settings.defaultViewMode;
+    const prevIgnores = JSON.stringify(config.value.settings.globalIgnores || []);
+    const prevIgnoreWs = config.value.settings.diffIgnoreWhitespace;
+
+    // Apply immediately so Theme, Accent, Icon, Language, Font Size, Line Height render in real time
+    config.value = { ...config.value, settings: next };
+    applySettingsSideEffects(next);
+    if (next.defaultViewMode && next.defaultViewMode !== prevViewMode) {
+      statusViewMode.value = next.defaultViewMode;
+    }
+
+    try {
+      config.value = await api.updateSettings(next);
+      applySettingsSideEffects(config.value.settings);
+      svnBinaryPath.value = await api.getSvnBinaryPath().catch(() => svnBinaryPath.value);
+      svnVersion.value = await api.svnVersion().catch(() => svnVersion.value);
+      gitBinaryPath.value = await git.binaryPath().catch(() => gitBinaryPath.value);
+      gitVersion.value = await git.version().catch(() => gitVersion.value);
+      if (activeWc.value && next.autoWatch) {
+        await api.watchWorkingCopy(activeWc.value.path).catch(() => {});
+      }
+      const ignoresChanged = JSON.stringify(next.globalIgnores || []) !== prevIgnores;
+      if (activeWc.value && activeTab.value === "changes" && (ignoresChanged || next.defaultViewMode !== prevViewMode)) {
+        await refreshStatus();
+      } else if (selectedFilePath.value && activeTab.value === "changes" && next.diffIgnoreWhitespace !== prevIgnoreWs) {
+        await loadDiff(selectedFilePath.value);
+      }
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  function refreshAppearance() {
+    applySettingsSideEffects(config.value.settings);
+  }
+
+  function applyTheme(theme: "system" | "light" | "dark") {
+    const root = document.documentElement;
+    if (theme === "dark") {
+      root.classList.add("dark");
+    } else if (theme === "light") {
+      root.classList.remove("dark");
+    } else {
+      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      root.classList.toggle("dark", prefersDark);
+    }
+  }
+
+  async function toggleTheme() {
+    const isDark = document.documentElement.classList.contains("dark");
+    const nextTheme = isDark ? "light" : "dark";
+    await saveSettings({
+      ...config.value.settings,
+      theme: nextTheme,
+    });
+  }
+
+  async function setLocale(locale: LocaleSetting) {
+    setAppLocale(locale);
+    try {
+      config.value = await api.updateSettings({
+        ...config.value.settings,
+        locale,
+      });
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function selectWorkingCopy(id: string) {
+    activeWcId.value = id;
+    activeRepoId.value = null;
+    if (isGit.value || activeTab.value === "repo") {
+      activeTab.value = "changes";
+    }
+    selectedFilePath.value = null;
+    currentDiff.value = null;
+    checkedPaths.value = new Set();
+    statusChangelistFilter.value = null;
+    statusEntries.value = [];
+    diffRequestSeq++;
+    diffLoading.value = false;
+    logRemoteUrl.value = null;
+    logFilePath.value = null;
+    selectedLogRev.value = null;
+    logDiff.value = null;
+    logEntries.value = [];
+    logRangeDiff.value = null;
+    logCompareLabel.value = null;
+    blameInfo.value = null;
+    const wc = config.value.workingCopies.find((w) => w.id === id);
+    if (!wc) return;
+    if (config.value.settings.autoWatch) {
+      try {
+        await api.watchWorkingCopy(wc.path);
+      } catch {
+        // non-fatal
+      }
+    }
+    if (activeWcId.value !== id || isGit.value) return;
+    await refreshStatus();
+    if (activeWcId.value === id && activeTab.value === "log") {
+      await loadLog();
+    }
+  }
+
+  async function selectRepository(id: string) {
+    if (isGit.value) activeWcId.value = null;
+    activeRepoId.value = id;
+    activeTab.value = "repo";
+    logRemoteUrl.value = null;
+    logFilePath.value = null;
+    selectedLogRev.value = null;
+    logDiff.value = null;
+    logEntries.value = [];
+    logRangeDiff.value = null;
+    logCompareLabel.value = null;
+    blameInfo.value = null;
+    const repo = config.value.repositories.find((r) => r.id === id);
+    if (!repo) return;
+    await browseRepo(repo.url);
+  }
+
+  async function refreshStatus() {
+    if (isGit.value) {
+      gitRefreshKey.value++;
+      return;
+    }
+    const wc = activeWc.value;
+    if (!wc) return;
+    statusLoading.value = true;
+    try {
+      const showAll = statusFilter.value === "all" || statusViewMode.value === "tree";
+      const [entries, info] = await Promise.all([
+        api.svnStatus(wc.path, showAll, wc.repoRoot, wc.username),
+        api.svnInfo(wc.path, wc.repoRoot, wc.username).catch(() => null),
+      ]);
+      if (wc.id !== activeWcId.value) return;
+      statusEntries.value = entries;
+      updateWorkspaceSummary(wc.id, {
+        changed: entries.filter((e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored").length,
+        conflicted: entries.filter((e) => e.itemStatus === "conflicted" || e.treeConflicted).length,
+        ahead: 0,
+        behind: 0,
+      });
+      if (info) {
+        wc.revision = info.revision;
+        wc.url = info.url;
+      }
+      // Drop checked paths that disappeared or are no longer committable
+      const byPath = new Map(entries.map((e) => [e.path, e]));
+      const nextChecked = new Set<string>();
+      for (const p of checkedPaths.value) {
+        const e = byPath.get(p);
+        if (e && e.itemStatus !== "normal" && e.itemStatus !== "ignored" && e.itemStatus !== "unversioned") {
+          nextChecked.add(p);
+        }
+      }
+      if (nextChecked.size !== checkedPaths.value.size) {
+        checkedPaths.value = nextChecked;
+      }
+      // Clear selection & right-side preview when the selected file is no longer visible
+      const visiblePaths = new Set(filteredStatus.value.map((e) => e.path));
+      if (selectedFilePath.value && !visiblePaths.has(selectedFilePath.value)) {
+        selectedFilePath.value = null;
+        currentDiff.value = null;
+      }
+      if (!selectedFilePath.value) {
+        const first = filteredStatus.value.find(
+          (e) => e.itemStatus !== "normal" && !e.isDir
+        );
+        if (first) {
+          await selectFile(first.path);
+        }
+      } else {
+        await loadDiff(selectedFilePath.value);
+      }
+    } catch (e) {
+      handleError(e, wc.repoRoot, () => refreshStatus());
+    } finally {
+      statusLoading.value = false;
+      await refreshTranscript();
+    }
+  }
+
+  async function selectFile(relPath: string) {
+    selectedFilePath.value = relPath;
+    await loadDiff(relPath);
+  }
+
+  async function loadDiff(relPath: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    const seq = ++diffRequestSeq;
+    diffLoading.value = true;
+    const entry = statusEntries.value.find((e) => e.path === relPath);
+    try {
+      const result = await api.svnDiffFile(
+        wc.path,
+        relPath,
+        entry?.itemStatus ?? null,
+        config.value.settings.diffIgnoreWhitespace,
+        wc.repoRoot,
+        wc.username
+      );
+      if (seq !== diffRequestSeq) return;
+      currentDiff.value = result;
+    } catch (e) {
+      if (seq !== diffRequestSeq) return;
+      handleError(e, wc.repoRoot, () => loadDiff(relPath));
+    } finally {
+      if (seq === diffRequestSeq) diffLoading.value = false;
+      await refreshTranscript();
+    }
+  }
+
+  function toggleChecked(relPath: string) {
+    const next = new Set(checkedPaths.value);
+    if (next.has(relPath)) next.delete(relPath);
+    else next.add(relPath);
+    checkedPaths.value = next;
+  }
+
+  function checkAllVisible() {
+    const next = new Set<string>();
+    for (const e of filteredStatus.value) {
+      if (e.itemStatus !== "normal" && e.itemStatus !== "unversioned") {
+        next.add(e.path);
+      }
+    }
+    checkedPaths.value = next;
+  }
+
+  function clearChecked() {
+    checkedPaths.value = new Set();
+  }
+
+  async function runWcAction(
+    label: string,
+    fn: () => Promise<string | void>,
+    successMessage?: string
+  ): Promise<boolean> {
+    busyAction.value = label;
+    try {
+      await fn();
+      notify("success", successMessage ?? t("completed", { action: label }));
+      await refreshStatus();
+      return true;
+    } catch (e) {
+      handleError(e, activeWc.value?.repoRoot);
+      return false;
+    } finally {
+      busyAction.value = null;
+      await refreshTranscript();
+    }
+  }
+
+  function newTaskId(): string {
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function applyTaskEvent(ev: TaskProgressEvent) {
+    if (ev.done) {
+      taskProgress.value = ev;
+      if (activeTaskId.value === ev.taskId) activeTaskId.value = null;
+      setTimeout(() => {
+        if (taskProgress.value?.taskId === ev.taskId && taskProgress.value?.done) {
+          taskProgress.value = null;
+        }
+      }, ev.ok ? 1200 : 2200);
+    } else {
+      taskProgress.value = ev;
+      activeTaskId.value = ev.taskId;
+    }
+  }
+
+  async function cancelActiveTask() {
+    const id = activeTaskId.value;
+    if (!id) return;
+    try {
+      await api.cancelTask(id);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function updateWc(): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc) return false;
+    const taskId = newTaskId();
+    busyAction.value = t("taskUpdate");
+    try {
+      await api.svnUpdateTask(taskId, wc.path, wc.repoRoot, wc.username);
+      notify("success", t("completed", { action: t("actionUpdate") }));
+      await refreshStatus();
+      return true;
+    } catch (e) {
+      handleError(e, wc.repoRoot, () => updateWc());
+      return false;
+    } finally {
+      busyAction.value = null;
+      await refreshTranscript();
+    }
+  }
+
+  async function updateAllWorkingCopies() {
+    const wcs = svnCopies.value;
+    if (wcs.length === 0) return;
+    busyAction.value = t("updateAll");
+    taskProgress.value = {
+      taskId: "batch-update",
+      label: t("updateAll"),
+      line: "",
+      done: false,
+      ok: true,
+    };
+    let done = 0;
+    let failed = 0;
+    for (const wc of wcs) {
+      taskProgress.value = {
+        taskId: "batch-update",
+        label: t("updateAll"),
+        line: `${wc.name} (${done + 1}/${wcs.length})`,
+        done: false,
+        ok: true,
+      };
+      try {
+        await api.svnUpdate(wc.path, wc.repoRoot, wc.username);
+      } catch (e) {
+        failed += 1;
+        handleError(e, wc.repoRoot);
+      }
+      done += 1;
+    }
+    taskProgress.value = {
+      taskId: "batch-update",
+      label: t("updateAll"),
+      line: "",
+      done: true,
+      ok: failed === 0,
+    };
+    busyAction.value = null;
+    notify(failed > 0 ? "error" : "success", t("updateAllDone", { n: done - failed, failed }));
+    if (activeWc.value) await refreshStatus();
+    await refreshTranscript();
+    setTimeout(() => {
+      if (taskProgress.value?.taskId === "batch-update") taskProgress.value = null;
+    }, 1600);
+  }
+
+  async function cleanupAllWorkingCopies() {
+    const wcs = svnCopies.value;
+    if (wcs.length === 0) return;
+    busyAction.value = t("cleanupAll");
+    let failed = 0;
+    for (const wc of wcs) {
+      try {
+        await api.svnCleanup(wc.path);
+      } catch (e) {
+        failed += 1;
+        handleError(e, wc.repoRoot);
+      }
+    }
+    busyAction.value = null;
+    notify(failed > 0 ? "error" : "success", t("cleanupAllDone", { n: wcs.length - failed, failed }));
+    await refreshTranscript();
+  }
+
+  async function refreshAllSummaries() {
+    const wcs = [...config.value.workingCopies];
+    for (const wc of wcs) {
+      try {
+        if (wc.kind === "git") {
+          const st = await git.status(wc.path);
+          updateWorkspaceSummary(wc.id, {
+            changed: st.files.length,
+            conflicted: st.files.filter((f) => f.conflicted).length,
+            ahead: st.ahead,
+            behind: st.behind,
+            branch: st.branch,
+          });
+        } else {
+          const entries = await api.svnStatus(wc.path, false, wc.repoRoot, wc.username);
+          updateWorkspaceSummary(wc.id, {
+            changed: entries.filter((e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored").length,
+            conflicted: entries.filter((e) => e.itemStatus === "conflicted" || e.treeConflicted).length,
+            ahead: 0,
+            behind: 0,
+          });
+        }
+      } catch {
+        // Silent background probe; individual workspace errors surface when selected.
+      }
+    }
+  }
+
+  async function fetchAllGitWorkingCopies() {
+    const wcs = gitCopies.value;
+    if (wcs.length === 0) return;
+    busyAction.value = t("fetchAllGit");
+    taskProgress.value = {
+      taskId: "batch-git-fetch",
+      label: t("fetchAllGit"),
+      line: "",
+      done: false,
+      ok: true,
+    };
+    let done = 0;
+    let failed = 0;
+    for (const wc of wcs) {
+      taskProgress.value = {
+        taskId: "batch-git-fetch",
+        label: t("fetchAllGit"),
+        line: `${wc.name} (${done + 1}/${wcs.length})`,
+        done: false,
+        ok: true,
+      };
+      try {
+        await git.action(wc.path, { action: "fetch" });
+        const st = await git.status(wc.path);
+        updateWorkspaceSummary(wc.id, {
+          changed: st.files.length,
+          conflicted: st.files.filter((f) => f.conflicted).length,
+          ahead: st.ahead,
+          behind: st.behind,
+          branch: st.branch,
+        });
+      } catch (e) {
+        failed += 1;
+        handleError(e);
+      }
+      done += 1;
+    }
+    taskProgress.value = {
+      taskId: "batch-git-fetch",
+      label: t("fetchAllGit"),
+      line: "",
+      done: true,
+      ok: failed === 0,
+    };
+    busyAction.value = null;
+    notify(failed > 0 ? "error" : "success", t("fetchAllGitDone", { n: done - failed, failed }));
+    if (isGit.value) gitRefreshKey.value++;
+    await refreshTranscript();
+    setTimeout(() => {
+      if (taskProgress.value?.taskId === "batch-git-fetch") taskProgress.value = null;
+    }, 1600);
+  }
+
+  async function checkAllWorkingCopies() {
+    const wcs = config.value.workingCopies;
+    if (wcs.length === 0) return;
+    busyAction.value = t("checkAllWorkspaces");
+    let total = 0;
+    let failed = 0;
+    for (const wc of wcs) {
+      try {
+        if (wc.kind === "git") {
+          const st = await git.status(wc.path);
+          total += st.files.length;
+          updateWorkspaceSummary(wc.id, {
+            changed: st.files.length,
+            conflicted: st.files.filter((f) => f.conflicted).length,
+            ahead: st.ahead,
+            behind: st.behind,
+            branch: st.branch,
+          });
+        } else {
+          const entries = await api.svnStatus(wc.path, false, wc.repoRoot, wc.username);
+          const changed = entries.filter(
+            (e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored"
+          ).length;
+          const conflicted = entries.filter(
+            (e) => e.itemStatus === "conflicted" || e.treeConflicted
+          ).length;
+          total += changed;
+          updateWorkspaceSummary(wc.id, { changed, conflicted, ahead: 0, behind: 0 });
+        }
+      } catch (e) {
+        failed += 1;
+        handleError(e, wc.repoRoot);
+      }
+    }
+    busyAction.value = null;
+    notify(failed > 0 ? "error" : "info", t("checkAllWorkspacesDone", { total, failed }));
+    await refreshTranscript();
+  }
+
+  async function cleanupWc(): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc) return false;
+    return await runWcAction(t("actionCleanup"), () => api.svnCleanup(wc.path));
+  }
+
+  async function commitFiles(paths: string[], message: string): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc) return false;
+    const taskId = newTaskId();
+    busyAction.value = t("taskCommit");
+    try {
+      await api.svnCommitTask(taskId, wc.path, paths, message, wc.repoRoot, wc.username);
+      config.value = await api.loadWorkspace();
+      checkedPaths.value = new Set();
+      showCommitModal.value = false;
+      notify("success", t("completed", { action: t("actionCommit") }));
+      await refreshStatus();
+      return true;
+    } catch (e) {
+      handleError(e, wc.repoRoot, () => commitFiles(paths, message));
+      return false;
+    } finally {
+      busyAction.value = null;
+      await refreshTranscript();
+    }
+  }
+
+  async function revertFiles(paths: string[]): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return false;
+    return await runWcAction(t("actionRevert"), () => api.svnRevert(wc.path, paths));
+  }
+
+  async function addFiles(paths: string[]): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return false;
+    return await runWcAction(t("actionAdd"), () => api.svnAdd(wc.path, paths));
+  }
+
+  async function deleteFiles(paths: string[], force = false): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return false;
+    return await runWcAction(t("actionDelete"), () => api.svnDelete(wc.path, paths, force));
+  }
+
+  async function resolveFiles(paths: string[], accept: string): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return false;
+    return await runWcAction(`${t("actionResolve")} (${accept})`, () =>
+      api.svnResolve(wc.path, paths, accept)
+    );
+  }
+
+  async function lockFiles(paths: string[], steal = false): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return false;
+    return await runWcAction(t("actionLock"), () =>
+      api.svnLock(wc.path, paths, null, steal, wc.repoRoot, wc.username)
+    );
+  }
+
+  async function unlockFiles(paths: string[], force = false): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return false;
+    return await runWcAction(t("actionUnlock"), () =>
+      api.svnUnlock(wc.path, paths, force, wc.repoRoot, wc.username)
+    );
+  }
+
+  async function assignChangelist(name: string, paths: string[]) {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return;
+    await runWcAction(`${t("actionChangelist")}: ${name}`, () =>
+      api.svnChangelistAdd(wc.path, name, paths)
+    );
+  }
+
+  async function removeChangelist(paths: string[]) {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return;
+    await runWcAction(t("actionRemoveChangelist"), () => api.svnChangelistRemove(wc.path, paths));
+  }
+
+  async function openExternalDiff(relPath: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.openExternalDiff(wc.path, relPath, wc.repoRoot, wc.username);
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    }
+  }
+
+  function currentLogContext(): { target?: string; repoKey?: string; username?: string } {
+    const target =
+      logRemoteUrl.value ?? activeRepo.value?.url ?? activeWc.value?.path ?? undefined;
+    const repoKey =
+      activeRepo.value?.url ?? activeWc.value?.repoRoot ?? logRemoteUrl.value ?? undefined;
+    const username = activeRepo.value?.username ?? activeWc.value?.username ?? undefined;
+    return { target, repoKey, username };
+  }
+
+  async function loadLog(limit?: number, append = false) {
+    const { target, repoKey, username } = currentLogContext();
+    if (!target) return;
+    logLoading.value = true;
+    try {
+      const effectiveLimit = limit ?? config.value.settings.defaultLogLimit ?? 100;
+      const startRev =
+        append && logEntries.value.length > 0
+          ? logEntries.value[logEntries.value.length - 1].revision - 1
+          : null;
+      if (append && startRev !== null && startRev <= 0) {
+        logHasMore.value = false;
+        return;
+      }
+      const next = await api.svnLog(
+        target,
+        effectiveLimit,
+        logSearch.value || null,
+        startRev,
+        logRemoteUrl.value ? null : logFilePath.value,
+        repoKey,
+        username
+      );
+      logEntries.value = append ? [...logEntries.value, ...next] : next;
+      if (!append) {
+        logRangeDiff.value = null;
+        logCompareLabel.value = null;
+      }
+      logHasMore.value = next.length >= effectiveLimit;
+      if (!append && logEntries.value.length > 0) {
+        await selectLogRevision(logEntries.value[0].revision);
+      }
+    } catch (e) {
+      handleError(
+        e,
+        activeRepo.value?.url ?? activeWc.value?.repoRoot ?? logRemoteUrl.value ?? undefined,
+        () => loadLog()
+      );
+    } finally {
+      logLoading.value = false;
+      await refreshTranscript();
+    }
+  }
+
+  async function openRemoteLog(url: string) {
+    logRemoteUrl.value = url;
+    logFilePath.value = null;
+    activeTab.value = "log";
+    await loadLog();
+  }
+
+  async function openFileHistory(relPath: string) {
+    activeRepoId.value = null;
+    logRemoteUrl.value = null;
+    logFilePath.value = relPath;
+    activeTab.value = "log";
+    await loadLog();
+  }
+
+  async function clearFileHistoryFilter() {
+    logFilePath.value = null;
+    logRemoteUrl.value = null;
+    await loadLog();
+  }
+
+  async function mkdirRemote(parentUrl: string, folderName: string) {
+    const clean = folderName.trim().replace(/^\/+|\/+$/g, "");
+    if (!clean) return;
+    const targetUrl = `${parentUrl.replace(/\/+$/, "")}/${clean}`;
+    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? parentUrl;
+    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    try {
+      await api.svnMkdirRemote(targetUrl, t("remoteMkdirMsg", { name: clean }), repoKey, username);
+      notify("success", t("remoteFolderCreated"));
+      await browseRepo(parentUrl);
+    } catch (e) {
+      handleError(e, repoKey);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function addIgnore(relPath: string, byExtension: boolean): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc) return false;
+    return await runWcAction(
+      t("actionAdd"),
+      () => api.svnAddIgnore(wc.path, relPath, byExtension),
+      t("ignoredAdded")
+    );
+  }
+
+  async function openProps(relPath: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      const props = await api.svnListProps(wc.path, relPath);
+      propsModal.value = { path: relPath, props };
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function setProp(relPath: string, name: string, value: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.svnSetProp(wc.path, relPath, name, value);
+      notify("success", t("propSaved"));
+      await openProps(relPath);
+      await refreshStatus();
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    }
+  }
+
+  async function delProp(relPath: string, name: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.svnDelProp(wc.path, relPath, name);
+      notify("success", t("propDeleted"));
+      await openProps(relPath);
+      await refreshStatus();
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    }
+  }
+
+  async function createPatch(paths: string[], destFile: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.svnCreatePatch(wc.path, paths, destFile, wc.repoRoot, wc.username);
+      notify("success", t("patchSaved"));
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function applyPatch(patchFile: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    return await runWcAction(
+      t("actionApplyPatch"),
+      () => api.svnApplyPatch(wc.path, patchFile, false),
+      t("patchApplied")
+    );
+  }
+
+  async function saveAiKey(apiKey: string) {
+    try {
+      await api.saveAiApiKey(apiKey);
+      hasAiKey.value = await api.hasAiApiKey().catch(() => Boolean(apiKey.trim()));
+      notify("success", t("aiKeySavedToast"));
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function runAiResult(title: string, task: () => Promise<string>) {
+    aiResultModal.value = { title, loading: true, content: "", error: null };
+    try {
+      const content = await task();
+      aiResultModal.value = { title, loading: false, content, error: null };
+    } catch (e: unknown) {
+      const msg =
+        typeof e === "object" && e && "message" in e
+          ? String((e as { message: string }).message)
+          : String(e);
+      aiResultModal.value = { title, loading: false, content: "", error: msg };
+    }
+  }
+
+  async function reviewAiChanges(paths: string[]) {
+    if (!ensureAiConfigured()) return;
+    const wc = activeWc.value;
+    if (!wc) return;
+    if (wc.kind !== "git" && paths.length === 0) return;
+    await runAiResult(t("aiReviewTitle"), () =>
+      api.reviewAiDiff(wc.path, paths, effectiveLocale.value, wc.repoRoot, wc.username)
+    );
+  }
+
+  async function summarizeAiGitCommit(
+    commit: string,
+    perspective?: "general" | "review" | "release" | "testing" | "risk" | "report"
+  ) {
+    if (!ensureAiConfigured()) return;
+    const wc = activeWc.value;
+    if (!wc || wc.kind !== "git") return;
+    const mode = perspective ?? summaryPerspective.value;
+    const modeLabels: Record<string, string> = {
+      general: t("perspectiveGeneral"),
+      review: t("perspectiveReview"),
+      release: t("perspectiveRelease"),
+      testing: t("perspectiveTesting"),
+      risk: t("perspectiveRisk"),
+      report: t("perspectiveReport"),
+    };
+    const title = `${t("aiSummarizeTitle")} · ${commit.slice(0, 8)} · ${modeLabels[mode] ?? mode}`;
+    await runAiResult(title, () =>
+      api.summarizeAiGitCommit(wc.path, commit, effectiveLocale.value, mode)
+    );
+  }
+
+  async function summarizeAiRevisions(
+    fromRev: number,
+    toRev: number,
+    perspective?: "general" | "review" | "release" | "testing" | "risk" | "report"
+  ) {
+    if (!ensureAiConfigured()) return;
+    const { target, repoKey, username } = currentLogContext();
+    if (!target) return;
+    const mode = perspective ?? summaryPerspective.value;
+    const modeLabels: Record<string, string> = {
+      general: t("perspectiveGeneral"),
+      review: t("perspectiveReview"),
+      release: t("perspectiveRelease"),
+      testing: t("perspectiveTesting"),
+      risk: t("perspectiveRisk"),
+      report: t("perspectiveReport"),
+    };
+    await runAiResult(`${t("aiSummarizeTitle")} · ${modeLabels[mode]}`, () =>
+      api.summarizeAiRevision(
+        target,
+        fromRev,
+        toRev,
+        effectiveLocale.value,
+        mode,
+        repoKey,
+        username
+      )
+    );
+  }
+
+  async function suggestAiConflict(relPath: string) {
+    if (!ensureAiConfigured()) return;
+    const wc = activeWc.value;
+    if (!wc) return;
+    await runAiResult(t("aiConflictTitle"), () =>
+      api.suggestAiConflict(wc.path, relPath, effectiveLocale.value)
+    );
+  }
+
+  async function generateAiCommitMessage(paths: string[]): Promise<string | null> {
+    if (!ensureAiConfigured()) return null;
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return null;
+    try {
+      return await api.generateCommitMessage(
+        wc.path,
+        paths,
+        effectiveLocale.value,
+        wc.repoRoot,
+        wc.username
+      );
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+      return null;
+    }
+  }
+
+
+  async function loadLogRangeDiff(fromRev: number, toRev: number) {
+    const { target, repoKey, username } = currentLogContext();
+    if (!target) return;
+    try {
+      const unifiedDiff = await api.svnDiffRange(target, fromRev, toRev, repoKey, username);
+      logDiff.value = null;
+      logRangeDiff.value = {
+        path: `r${fromRev}:r${toRev}`,
+        isBinary: false,
+        isImage: false,
+        isUnchanged: false,
+        plainContent: null,
+        unifiedDiff,
+        baseImageDataUrl: null,
+        workingImageDataUrl: null,
+      };
+      logCompareLabel.value = `r${fromRev}:r${toRev}`;
+    } catch (e) {
+      handleError(e, repoKey ?? undefined);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  function clearLogRangeDiff() {
+    logRangeDiff.value = null;
+    logCompareLabel.value = null;
+  }
+
+  async function reverseMergeRevision(revision: number, pathFilter?: string | null) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.svnReverseMerge(wc.path, revision, pathFilter ?? null, wc.repoRoot, wc.username);
+      notify("success", t("reverseMergeDone", { rev: revision }));
+      await refreshStatus();
+      activeTab.value = "changes";
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function deleteRemoteEntry(url: string) {
+    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? url;
+    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    const name = url.split("/").filter(Boolean).pop() || "item";
+    try {
+      await api.svnDeleteRemote(url, t("remoteDeleteMsg", { name }), repoKey, username);
+      notify("success", t("remoteDeleted"));
+      await browseRepo(repoBrowseUrl.value);
+    } catch (e) {
+      handleError(e, repoKey);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function moveRemoteEntry(srcUrl: string, newName: string) {
+    const clean = newName.trim().replace(/^\/+|\/+$/g, "");
+    if (!clean) return;
+    const parent = srcUrl.replace(/\/+$/, "").split("/").slice(0, -1).join("/");
+    const dstUrl = `${parent}/${clean}`;
+    if (dstUrl === srcUrl) return;
+    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? parent;
+    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    try {
+      await api.svnMoveRemote(srcUrl, dstUrl, t("remoteRenameMsg", { name: clean }), repoKey, username);
+      notify("success", t("remoteRenamed"));
+      await browseRepo(repoBrowseUrl.value);
+    } catch (e) {
+      handleError(e, repoKey);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function importRemoteFile(localPath: string, dstUrl: string) {
+    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? dstUrl;
+    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    try {
+      const baseName = localPath.split("/").filter(Boolean).pop() || "file";
+      await api.svnImportRemote(localPath, dstUrl, t("remoteImportMsg", { name: baseName }), repoKey, username);
+      notify("success", t("remoteImported"));
+      await browseRepo(repoBrowseUrl.value);
+    } catch (e) {
+      handleError(e, repoKey);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function exportRemote(target: string, dest: string) {
+    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? target;
+    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    try {
+      await api.svnExport(target, dest, null, repoKey, username);
+      notify("success", t("exportDone"));
+    } catch (e) {
+      handleError(e, repoKey);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function relocateWorkingCopy(path: string, fromUrl: string, toUrl: string) {
+    const wc = svnCopies.value.find(w => w.path === path);
+    if (!wc) return;
+    try {
+      await api.svnRelocate(wc.path, fromUrl, toUrl);
+      config.value = await api.loadWorkspace();
+      notify("success", t("relocateDone"));
+      await refreshStatus();
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function openWcInTerminal() {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.openInTerminal(wc.path);
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    }
+  }
+
+  async function openExternalMerge(relPath: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.openExternalMerge(wc.path, relPath);
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    }
+  }
+
+  async function checkHealth() {
+    const wc = activeWc.value;
+    if (!wc) return;
+    healthLoading.value = true;
+    health.value = null;
+    showHealthModal.value = true;
+    try {
+      health.value = await api.svnHealth(wc.path, wc.repoRoot, wc.username);
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+      showHealthModal.value = false;
+    } finally {
+      healthLoading.value = false;
+      await refreshTranscript();
+    }
+  }
+
+  async function loadShelves() {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      shelves.value = await api.listShelves(wc.path);
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    }
+  }
+
+  async function openShelves() {
+    showShelvesModal.value = true;
+    await loadShelves();
+  }
+
+  async function saveShelf(paths: string[], name: string) {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return;
+    try {
+      shelves.value = await api.saveShelf(wc.path, paths, name, wc.repoRoot, wc.username);
+      notify("success", t("shelfSaved"));
+      checkedPaths.value = new Set();
+      await refreshStatus();
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function restoreShelf(shelfId: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.restoreShelf(wc.path, shelfId);
+      shelves.value = await api.listShelves(wc.path);
+      notify("success", t("shelfRestored"));
+      await refreshStatus();
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function deleteShelf(shelfId: string) {
+    const wc = activeWc.value;
+    if (!wc) return;
+    try {
+      await api.deleteShelf(shelfId);
+      shelves.value = await api.listShelves(wc.path);
+    } catch (e) {
+      handleError(e, wc.repoRoot);
+    }
+  }
+
+  function askConfirm(opts: ConfirmDialogState) {
+    confirmDialog.value = opts;
+  }
+
+  async function selectLogRevision(rev: number, pathFilter?: string | null) {
+    logRangeDiff.value = null;
+    logCompareLabel.value = null;
+    selectedLogRev.value = rev;
+    const { target, repoKey, username } = currentLogContext();
+    if (!target) return;
+    const seq = ++logDiffRequestSeq;
+    try {
+      const result = await api.svnDiffRevision(target, rev, pathFilter ?? null, repoKey, username);
+      if (seq !== logDiffRequestSeq) return;
+      logDiff.value = result;
+    } catch (e) {
+      if (seq !== logDiffRequestSeq) return;
+      handleError(e, repoKey ?? undefined, () => selectLogRevision(rev, pathFilter));
+    } finally {
+      await refreshTranscript();
+    }
+  }
+
+  async function openBlame(relPath: string) {
+    blamePath.value = relPath;
+    blameRevision.value = null;
+    blameIgnoreWhitespace.value = false;
+    blameInfo.value = null;
+    activeTab.value = "blame";
+    await reloadBlame();
+  }
+
+  async function reloadBlame() {
+    const wc = activeWc.value;
+    const relPath = blamePath.value;
+    if (!wc || !relPath) return;
+    blameInfo.value = null;
+    blameLoading.value = true;
+    try {
+      blameLines.value = await api.svnBlameOpts(
+        wc.path,
+        relPath,
+        blameRevision.value,
+        blameIgnoreWhitespace.value,
+        wc.repoRoot,
+        wc.username
+      );
+    } catch (e) {
+      handleError(e, wc.repoRoot, () => reloadBlame());
+    } finally {
+      blameLoading.value = false;
+      await refreshTranscript();
+    }
+  }
+
+  async function loadRevisionInfo(rev: number) {
+    const target = activeWc.value?.path ?? logRemoteUrl.value ?? activeRepo.value?.url;
+    if (!target) return;
+    const repoKey = activeWc.value?.repoRoot ?? activeRepo.value?.url ?? logRemoteUrl.value;
+    const username = activeWc.value?.username ?? activeRepo.value?.username;
+    try {
+      blameInfo.value = await api.svnRevisionInfo(target, rev, repoKey, username);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function browseRepo(url: string) {
+    repoBrowseUrl.value = url;
+    repoLoading.value = true;
+    try {
+      const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? url;
+      const username = activeRepo.value?.username ?? activeWc.value?.username;
+      repoEntries.value = await api.svnList(url, repoKey, username);
+    } catch (e) {
+      handleError(e, url);
+    } finally {
+      repoLoading.value = false;
+      await refreshTranscript();
+    }
+  }
+
+  async function addWorkingCopy(path: string, username?: string, group?: string, cloneUrl?: string): Promise<boolean> {
+    gitCloning.value = !!cloneUrl;
+    try {
+      const [cfg, id] = await api.addWorkingCopy(path, username, group, cloneUrl);
+      config.value = cfg;
+      await selectWorkingCopy(id);
+      showAddModal.value = false;
+      notify("success", t("wcAdded"));
+      return true;
+    } catch (e) {
+      handleError(e, undefined, () => addWorkingCopy(path, username, group));
+      return false;
+    } finally {
+      gitCloning.value = false;
+    }
+  }
+
+  async function removeWorkingCopy(id: string) {
+    try {
+      config.value = await api.removeWorkingCopy(id);
+      if (activeWcId.value === id) {
+        activeWcId.value = config.value.workingCopies[0]?.id ?? null;
+        if (activeWcId.value) await selectWorkingCopy(activeWcId.value);
+        else {
+          statusEntries.value = [];
+          currentDiff.value = null;
+        }
+      }
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function addRepository(name: string, url: string, username?: string, group?: string): Promise<boolean> {
+    try {
+      config.value = await api.addRepository(name, url, username || null, group || null);
+      const added = config.value.repositories.find((r) => r.url === url);
+      if (added) {
+        await selectRepository(added.id);
+      }
+      showAddModal.value = false;
+      notify("success", t("repoAdded"));
+      return true;
+    } catch (e) {
+      handleError(e, undefined, () => addRepository(name, url, username, group));
+      return false;
+    }
+  }
+
+  async function removeRepository(id: string) {
+    try {
+      config.value = await api.removeRepository(id);
+      if (activeRepoId.value === id) {
+        activeRepoId.value = null;
+        repoEntries.value = [];
+      }
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function checkoutRepo(url: string, dest: string, username?: string, group?: string): Promise<boolean> {
+    busyAction.value = t("taskCheckout");
+    const taskId = newTaskId();
+    const repoKey = activeRepo.value?.url ?? url;
+    try {
+      config.value = await api.svnCheckoutTask(
+        taskId,
+        url,
+        dest,
+        repoKey,
+        username || null,
+        group || null
+      );
+      const added = config.value.workingCopies.find((w) => w.path === dest);
+      if (added) await selectWorkingCopy(added.id);
+      showAddModal.value = false;
+      notify("success", t("checkoutCompleted"));
+      return true;
+    } catch (e) {
+      handleError(e, repoKey, (u) => checkoutRepo(url, dest, u ?? username, group));
+      return false;
+    } finally {
+      busyAction.value = null;
+      await refreshTranscript();
+    }
+  }
+
+  function openAddModal(preset?: { mode?: "local" | "checkout" | "repo"; group?: string }) {
+    addModalPreset.value = preset ?? {};
+    showAddModal.value = true;
+  }
+
+  async function addGroup(kind: "wc" | "repo", name: string) {
+    if (!name.trim()) return;
+    try {
+      config.value = await api.addGroup(kind, name.trim());
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function renameGroup(kind: "wc" | "repo", oldName: string, newName: string) {
+    if (!newName.trim() || oldName === newName.trim()) return;
+    try {
+      config.value = await api.renameGroup(kind, oldName, newName.trim());
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function deleteGroup(kind: "wc" | "repo", name: string) {
+    try {
+      config.value = await api.deleteGroup(kind, name);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function setWorkingCopyGroup(id: string, group: string | null) {
+    try {
+      config.value = await api.setWorkingCopyGroup(id, group);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function setRepositoryGroup(id: string, group: string | null) {
+    try {
+      config.value = await api.setRepositoryGroup(id, group);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function saveAuth(username: string, password: string) {
+    if (!authPrompt.value) return;
+    const retry = authPrompt.value.retry;
+    try {
+      config.value = await api.saveCredentials({
+        repoKey: authPrompt.value.repoKey,
+        username,
+        password,
+        workingCopyId: authPrompt.value.workingCopyId ?? null,
+        repoId: authPrompt.value.repoId ?? null,
+      });
+      authPrompt.value = null;
+      notify("success", t("credsSaved"));
+      if (retry) {
+        await retry(username);
+        return;
+      }
+      if (activeTab.value === "repo" && repoBrowseUrl.value) {
+        await browseRepo(repoBrowseUrl.value);
+      } else if (activeWc.value) {
+        await refreshStatus();
+      }
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function deleteAuth(params: {
+    repoKey: string;
+    username: string;
+    workingCopyId?: string | null;
+    repoId?: string | null;
+  }) {
+    try {
+      config.value = await api.deleteCredentials(params);
+      notify("success", t("credsDeleted"));
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  return {
+    svnVersion,
+    svnBinaryPath,
+    gitVersion,
+    gitBinaryPath,
+    configPath,
+    config,
+    hasAiKey,
+    activeLogo,
+    activeWcId,
+    activeRepoId,
+    activeTab,
+    activeWc,
+    isGit,
+    svnCopies,
+    gitCopies,
+    workspaceSummaries,
+    updateWorkspaceSummary,
+    refreshAllSummaries,
+    gitRefreshKey,
+    gitTab,
+    gitTabSeq,
+    gitCommitDraftMessage,
+    gitCloning,
+    gitConflictFile,
+    showGitCommitModal,
+    gitIntegrateMode,
+    sidebarCollapsed,
+    toggleSidebar,
+    activeRepo,
+    statusEntries,
+    filteredStatus,
+    changedCount,
+    conflictCount,
+    statusFilter,
+    statusViewMode,
+    searchQuery,
+    selectedFilePath,
+    checkedPaths,
+    currentDiff,
+    diffLoading,
+    statusLoading,
+    busyAction,
+    logEntries,
+    logLoading,
+    logSearch,
+    logFilePath,
+    logRemoteUrl,
+    logHasMore,
+    selectedLogRev,
+    logDiff,
+    logRangeDiff,
+    logCompareLabel,
+    blamePath,
+    blameLines,
+    blameLoading,
+    blameRevision,
+    blameIgnoreWhitespace,
+    blameInfo,
+    repoBrowseUrl,
+    repoEntries,
+    repoLoading,
+    transcript,
+    showTranscript,
+    showCommitModal,
+    showAddModal,
+    addModalPreset,
+    showBranchModal,
+    showSettingsModal,
+    settingsTab,
+    summaryPerspective,
+    isAiConfigured,
+    openSettings,
+    ensureAiConfigured,
+    confirmDialog,
+    propsModal,
+    statusChangelistFilter,
+    taskProgress,
+    activeTaskId,
+    showShelvesModal,
+    shelves,
+    showHealthModal,
+    health,
+    healthLoading,
+    showRevisionGraph,
+    showCommandPalette,
+    commitDraftMessage,
+    commitDraftUnversioned,
+    branchPreset,
+    aiResultModal,
+    authPrompt,
+    toasts,
+    notify,
+    handleError,
+    anyModalOpen,
+    init,
+    refreshAppearance,
+    toggleTheme,
+    setLocale,
+    saveSettings,
+    reapplyImportedConfig,
+    openExternalDiff,
+    openInEditor,
+    deleteAuth,
+    selectWorkingCopy,
+    selectRepository,
+    refreshStatus,
+    selectFile,
+    loadDiff,
+    toggleChecked,
+    checkAllVisible,
+    clearChecked,
+    updateWc,
+    updateAllWorkingCopies,
+    fetchAllGitWorkingCopies,
+    cleanupAllWorkingCopies,
+    checkAllWorkingCopies,
+    refreshRecentMessages,
+    summarizeAiGitCommit,
+    applyTaskEvent,
+    cancelActiveTask,
+    cleanupWc,
+    commitFiles,
+    revertFiles,
+    addFiles,
+    deleteFiles,
+    resolveFiles,
+    lockFiles,
+    unlockFiles,
+    assignChangelist,
+    removeChangelist,
+    loadLog,
+    loadLogRangeDiff,
+    clearLogRangeDiff,
+    reverseMergeRevision,
+    deleteRemoteEntry,
+    moveRemoteEntry,
+    importRemoteFile,
+    exportRemote,
+    relocateWorkingCopy,
+    openExternalMerge,
+    openWcInTerminal,
+    checkHealth,
+    loadShelves,
+    openShelves,
+    saveShelf,
+    restoreShelf,
+    deleteShelf,
+    openRemoteLog,
+    openFileHistory,
+    clearFileHistoryFilter,
+    mkdirRemote,
+    addIgnore,
+    openProps,
+    setProp,
+    delProp,
+    createPatch,
+    applyPatch,
+    saveAiKey,
+    generateAiCommitMessage,
+    reviewAiChanges,
+    summarizeAiRevisions,
+    suggestAiConflict,
+    askConfirm,
+    selectLogRevision,
+    openBlame,
+    reloadBlame,
+    loadRevisionInfo,
+    browseRepo,
+    addWorkingCopy,
+    removeWorkingCopy,
+    addRepository,
+    removeRepository,
+    checkoutRepo,
+    addGroup,
+    renameGroup,
+    deleteGroup,
+    openAddModal,
+    setWorkingCopyGroup,
+    setRepositoryGroup,
+    saveAuth,
+    refreshTranscript,
+  };
+});

@@ -1,0 +1,305 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from "vue";
+import {
+  Sparkles,
+  X,
+  Trash2,
+  Send,
+  Loader2,
+  Check,
+  AlertCircle,
+} from "lucide-vue-next";
+import { useAssistantStore } from "@/stores/assistant";
+import { useWorkspaceStore } from "@/stores/workspace";
+import { useI18n } from "@/lib/i18n";
+
+const assistant = useAssistantStore();
+const ws = useWorkspaceStore();
+const { t } = useI18n();
+
+const input = ref("");
+const scrollRef = ref<HTMLElement | null>(null);
+
+const quickPrompts = computed(() => [
+  { label: t("aiQuickSummarize"), prompt: t("aiQuickSummarize") },
+  { label: t("aiQuickReview"), prompt: t("aiQuickReview") },
+  { label: t("aiQuickExplain"), prompt: t("aiQuickExplain") },
+  { label: t("aiQuickConflict"), prompt: t("aiQuickConflict") },
+  { label: t("aiQuickCommit"), prompt: t("aiQuickCommit") },
+  { label: t("aiQuickHealth"), prompt: t("aiQuickHealth") },
+]);
+
+const contextChips = computed(() => {
+  const chips: string[] = [];
+  if (ws.activeWc) {
+    chips.push(`${ws.activeWc.name} · r${ws.activeWc.revision}`);
+    if (ws.changedCount > 0) {
+      chips.push(t("aiContextChanged", { n: ws.changedCount }));
+    }
+    if (ws.selectedFilePath) chips.push(ws.selectedFilePath);
+    if (ws.checkedPaths.size > 0) chips.push(t("aiContextChecked", { n: ws.checkedPaths.size }));
+  } else {
+    chips.push(t("aiAssistantNoWc"));
+  }
+  return chips;
+});
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function renderRich(text: string): string {
+  let html = escapeHtml(text);
+  const blocks: string[] = [];
+  html = html.replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, (_m, code: string) => {
+    blocks.push(`<pre class="ai-code">${code}</pre>`);
+    return `@@BLOCK${blocks.length - 1}@@`;
+  });
+  html = html.replace(/`([^`\n]+)`/g, '<code class="ai-inline">$1</code>');
+  html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/\n/g, "<br/>");
+  blocks.forEach((b, i) => {
+    html = html.replace(`@@BLOCK${i}@@`, b);
+  });
+  return html;
+}
+
+function scrollToBottom() {
+  nextTick(() => {
+    const el = scrollRef.value;
+    if (el) el.scrollTop = el.scrollHeight;
+  });
+}
+
+watch(
+  () => [assistant.messages.length, assistant.busy, assistant.pendingAction, assistant.error],
+  () => scrollToBottom()
+);
+
+async function submit() {
+  const text = input.value;
+  if (!text.trim() || assistant.busy || assistant.pendingAction) return;
+  input.value = "";
+  await assistant.send(text);
+}
+
+async function quick(prompt: string) {
+  if (assistant.busy || assistant.pendingAction) return;
+  await assistant.send(prompt);
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    submit();
+  }
+}
+
+
+function visibleTextForAssistant(m: {
+  role: string;
+  content: string;
+  toolCalls?: unknown[];
+}): boolean {
+  if (m.role === "assistant") return Boolean(m.content);
+  return m.role === "user";
+}
+</script>
+
+<template>
+  <aside
+    v-if="assistant.showPanel"
+    class="shrink-0 h-full border-l flex flex-col overflow-hidden"
+    style="width: 360px; background: var(--bg-window); border-color: var(--border)"
+  >
+    <!-- Header -->
+    <div
+      class="h-10 shrink-0 px-3 border-b flex items-center justify-between gap-2"
+      style="border-color: var(--border); background: var(--bg-window)"
+    >
+      <span class="text-xs font-semibold flex items-center gap-1.5">
+        <Sparkles class="w-3.5 h-3.5" style="color: var(--accent)" />
+        {{ t("aiAssistantTitle") }}
+      </span>
+      <div class="flex items-center gap-0.5">
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+          :title="t('aiAssistantClear')"
+          @click="assistant.clearChat()"
+        >
+          <Trash2 class="w-3.5 h-3.5" style="color: var(--text-muted)" />
+        </button>
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+          @click="assistant.showPanel = false"
+        >
+          <X class="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Context chips -->
+    <div
+      class="px-3 py-1.5 border-b flex items-center gap-1.5 overflow-x-auto shrink-0"
+      style="border-color: var(--border-subtle); background: var(--bg-subtle)"
+    >
+      <span
+        v-for="(chip, i) in contextChips"
+        :key="i"
+        class="px-1.5 py-0.5 rounded text-[10px] font-mono-code whitespace-nowrap"
+        style="background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border-subtle)"
+      >
+        {{ chip }}
+      </span>
+    </div>
+
+    <!-- Messages -->
+    <div ref="scrollRef" class="flex-1 overflow-y-auto px-3 py-3 space-y-3">
+      <div
+        v-if="assistant.messages.length === 0"
+        class="h-full flex flex-col items-center justify-center gap-2 text-center px-4"
+        style="color: var(--text-muted)"
+      >
+        <Sparkles class="w-7 h-7 opacity-40" style="color: var(--accent)" />
+        <div class="text-xs leading-relaxed">{{ t("aiAssistantEmpty") }}</div>
+      </div>
+
+      <template v-for="m in assistant.messages" :key="m.id">
+        <!-- Hidden tool request assistant bubble with no text omitted -->
+        <template v-if="visibleTextForAssistant(m)">
+          <div
+            v-if="m.role === 'user'"
+            class="ml-8 px-3 py-2 rounded-xl text-xs leading-relaxed whitespace-pre-wrap break-words"
+            style="background: var(--bg-selected); color: var(--text-primary)"
+          >
+            {{ m.content }}
+          </div>
+          <div
+            v-else
+            class="ai-markdown text-xs leading-relaxed break-words"
+            style="color: var(--text-primary)"
+            v-html="renderRich(m.content)"
+          />
+        </template>
+
+        <template v-if="m.role === 'tool'">
+          <div
+            class="flex items-start gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] leading-snug"
+            :style="
+              m.toolOk
+                ? 'background: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-secondary)'
+                : 'background: rgba(239,68,68,0.06); border-color: rgba(239,68,68,0.25); color: inherit'
+            "
+          >
+            <Check v-if="m.toolOk" class="w-3 h-3 mt-0.5 shrink-0 text-emerald-500" />
+            <AlertCircle v-else class="w-3 h-3 mt-0.5 shrink-0 text-red-500" />
+            <span class="break-words" :class="m.toolOk ? '' : 'text-red-500'">
+              {{ m.toolSummary || m.name }}
+            </span>
+          </div>
+        </template>
+      </template>
+
+      <!-- Thinking indicator -->
+      <div
+        v-if="assistant.busy"
+        class="flex items-center gap-2 text-xs px-2 py-1"
+        style="color: var(--text-muted)"
+      >
+        <Loader2 class="w-3.5 h-3.5 animate-spin" style="color: var(--accent)" />
+        <span>{{ t("aiAssistantThinking") }}</span>
+      </div>
+
+      <!-- Error -->
+      <div
+        v-if="assistant.error"
+        class="px-2.5 py-2 rounded-lg border text-[11px] text-red-500 whitespace-pre-wrap break-words"
+        style="border-color: rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.06)"
+      >
+        {{ assistant.error }}
+      </div>
+    </div>
+
+    <!-- Quick prompts -->
+    <div
+      v-if="!assistant.pendingAction"
+      class="px-3 pb-2 flex flex-wrap gap-1.5 shrink-0"
+    >
+      <button
+        v-for="q in quickPrompts"
+        :key="q.label"
+        class="px-2 py-1 rounded-full border text-[10.5px] transition-colors hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-40"
+        style="border-color: var(--border); color: var(--text-secondary)"
+        :disabled="assistant.busy"
+        @click="quick(q.prompt)"
+      >
+        {{ q.label }}
+      </button>
+    </div>
+
+    <!-- Waiting for confirmation (confirm dialog is global) -->
+    <div
+      v-if="assistant.pendingAction"
+      class="mx-3 mb-2 px-3 py-2 rounded-xl border text-[11px] flex items-center gap-2 shrink-0"
+      style="border-color: var(--border); background: var(--bg-surface); color: var(--text-secondary)"
+    >
+      <Loader2 class="w-3.5 h-3.5 animate-spin" style="color: var(--accent)" />
+      <span>{{ t("aiConfirmWaiting") }} · {{ assistant.toolLabel(assistant.pendingAction.name) }}</span>
+    </div>
+
+    <!-- Input -->
+    <div class="p-3 border-t shrink-0" style="border-color: var(--border)">
+      <div
+        class="rounded-xl border flex flex-col overflow-hidden focus-within:ring-1"
+        style="border-color: var(--border); background: var(--bg-surface)"
+      >
+        <textarea
+          v-model="input"
+          rows="2"
+          :placeholder="t('aiAssistantPlaceholder')"
+          :disabled="assistant.busy || Boolean(assistant.pendingAction)"
+          class="w-full px-3 pt-2 pb-1 text-xs outline-none resize-none bg-transparent disabled:opacity-60"
+          @keydown="onKeydown"
+        />
+        <div class="px-2 pb-1.5 flex justify-end">
+          <button
+            class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white flex items-center gap-1 disabled:opacity-40"
+            style="background: var(--accent)"
+            :disabled="!input.trim() || assistant.busy || Boolean(assistant.pendingAction)"
+            @click="submit"
+          >
+            <Send class="w-3 h-3" />
+            {{ t("aiAssistantSend") }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+.ai-markdown :deep(.ai-inline) {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+}
+.ai-markdown :deep(.ai-code) {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre;
+}
+</style>

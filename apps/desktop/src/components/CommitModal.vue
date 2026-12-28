@@ -1,0 +1,324 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { X, History, Sparkles, EyeOff, AlertTriangle } from "lucide-vue-next";
+import { useWorkspaceStore } from "@/stores/workspace";
+import { useI18n } from "@/lib/i18n";
+import { api } from "@/lib/tauri";
+import type { HygieneIssue } from "@/types/svn";
+
+const store = useWorkspaceStore();
+const { t } = useI18n();
+const message = ref("");
+const showHistory = ref(false);
+const generatingAi = ref(false);
+const selectedUnversioned = ref<Set<string>>(new Set());
+const hygiene = ref<HygieneIssue[]>([]);
+
+function ruleLabel(rule: string): string {
+  switch (rule) {
+    case "conflict-marker":
+      return t("hygieneConflictMarker");
+    case "trailing-whitespace":
+      return t("hygieneTrailingWs");
+    case "mixed-line-endings":
+      return t("hygieneMixedEol");
+    case "no-final-newline":
+      return t("hygieneNoNewline");
+    case "secret":
+      return t("hygieneSecret");
+    case "debug-print":
+      return t("hygieneDebug");
+    case "large-file":
+      return t("hygieneLargeFile");
+    default:
+      return rule;
+  }
+}
+
+async function refreshHygiene() {
+  const wc = store.activeWc;
+  if (!wc || !store.showCommitModal || allCommitPaths.value.length === 0) {
+    hygiene.value = [];
+    return;
+  }
+  try {
+    hygiene.value = await api.checkCommitHygiene(wc.path, allCommitPaths.value);
+  } catch {
+    hygiene.value = [];
+  }
+}
+
+watch(
+  () => store.showCommitModal,
+  (isOpen) => {
+    if (isOpen) {
+      selectedUnversioned.value = new Set();
+      if (store.commitDraftMessage) {
+        message.value = store.commitDraftMessage;
+        store.commitDraftMessage = "";
+      }
+      if (store.commitDraftUnversioned.length > 0) {
+        selectedUnversioned.value = new Set(store.commitDraftUnversioned);
+        store.commitDraftUnversioned = [];
+      }
+    }
+  }
+);
+
+const unversionedFiles = computed(() =>
+  store.statusEntries.filter((e) => e.itemStatus === "unversioned")
+);
+
+const trackedSelectedPaths = computed(() => Array.from(store.checkedPaths));
+
+const allCommitPaths = computed(() => [
+  ...trackedSelectedPaths.value,
+  ...Array.from(selectedUnversioned.value),
+]);
+
+watch(
+  [() => store.showCommitModal, () => allCommitPaths.value.join("|")],
+  () => {
+    if (store.showCommitModal) {
+      refreshHygiene();
+    } else {
+      hygiene.value = [];
+    }
+  }
+);
+
+
+function toggleUnversioned(path: string) {
+  const next = new Set(selectedUnversioned.value);
+  if (next.has(path)) next.delete(path);
+  else next.add(path);
+  selectedUnversioned.value = next;
+}
+
+async function ignoreUnversioned(path: string) {
+  const next = new Set(selectedUnversioned.value);
+  next.delete(path);
+  selectedUnversioned.value = next;
+  await store.addIgnore(path, false);
+}
+
+async function generateWithAi() {
+  if (allCommitPaths.value.length === 0 || generatingAi.value) return;
+  generatingAi.value = true;
+  try {
+    const generated = await store.generateAiCommitMessage(allCommitPaths.value);
+    if (generated) {
+      message.value = generated;
+    }
+  } finally {
+    generatingAi.value = false;
+  }
+}
+
+async function reviewWithAi() {
+  if (allCommitPaths.value.length === 0) return;
+  await store.reviewAiChanges(allCommitPaths.value);
+}
+
+async function submit() {
+  if (!message.value.trim() || allCommitPaths.value.length === 0) return;
+  const toAdd = Array.from(selectedUnversioned.value);
+  if (toAdd.length > 0) {
+    const added = await store.addFiles(toAdd);
+    if (!added) return;
+  }
+  const ok = await store.commitFiles(allCommitPaths.value, message.value.trim());
+  if (!ok) return;
+  message.value = "";
+  selectedUnversioned.value = new Set();
+}
+</script>
+
+<template>
+  <div
+    v-if="store.showCommitModal"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
+    @click.self="store.showCommitModal = false"
+  >
+    <div
+      class="w-[560px] max-w-[92vw] max-h-[86vh] rounded-xl border shadow-2xl overflow-hidden flex flex-col"
+      style="background: var(--bg-surface); border-color: var(--border)"
+    >
+      <div
+        class="px-4 py-3 border-b flex items-center justify-between"
+        style="background: var(--bg-window); border-color: var(--border)"
+      >
+        <span class="text-sm font-semibold">
+          {{ t("commitTitle", { n: allCommitPaths.length }) }}
+        </span>
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+          @click="store.showCommitModal = false"
+        >
+          <X class="w-4 h-4" />
+        </button>
+      </div>
+
+      <div class="p-4 space-y-3 overflow-y-auto flex-1">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-medium" style="color: var(--text-secondary)">
+              {{ t("commitMessage") }}
+            </label>
+            <div class="flex items-center gap-3">
+              <button
+                class="text-[11px] flex items-center gap-1 font-medium hover:underline disabled:opacity-40"
+                style="color: var(--accent)"
+                :disabled="allCommitPaths.length === 0 || generatingAi"
+                @click="generateWithAi"
+              >
+                <Sparkles class="w-3 h-3" :class="{ 'animate-pulse': generatingAi }" />
+                <span>{{ generatingAi ? t("aiGenerating") : t("aiGenerate") }}</span>
+              </button>
+              <button
+                class="text-[11px] flex items-center gap-1 font-medium hover:underline disabled:opacity-40"
+                style="color: var(--text-secondary)"
+                :disabled="allCommitPaths.length === 0"
+                @click="reviewWithAi"
+              >
+                <span>{{ t("aiReviewBtn") }}</span>
+              </button>
+              <button
+                v-if="store.config.recentCommitMessages.length > 0"
+                class="text-[11px] flex items-center gap-1 hover:underline"
+                style="color: var(--text-secondary)"
+                @click="showHistory = !showHistory"
+              >
+                <History class="w-3 h-3" /> {{ t("recentMessages") }}
+              </button>
+            </div>
+          </div>
+
+          <div
+            v-if="showHistory"
+            class="mb-2 max-h-32 overflow-y-auto rounded-md border divide-y text-xs"
+            style="border-color: var(--border); background: var(--bg-subtle)"
+          >
+            <button
+              v-for="(msg, i) in store.config.recentCommitMessages"
+              :key="i"
+              class="w-full text-left px-2.5 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 truncate"
+              @click="
+                message = msg;
+                showHistory = false;
+              "
+            >
+              {{ msg }}
+            </button>
+          </div>
+
+          <textarea
+            v-model="message"
+            rows="4"
+            :placeholder="t('commitPlaceholder')"
+            class="w-full rounded-lg border p-2.5 text-xs outline-none resize-none"
+            style="background: var(--bg-window); border-color: var(--border)"
+            @keydown.meta.enter="submit"
+          />
+        </div>
+
+        <div>
+          <div class="text-xs font-medium mb-1" style="color: var(--text-secondary)">
+            {{ t("filesToCommit") }}
+          </div>
+          <div
+            class="max-h-36 overflow-y-auto rounded-lg border divide-y font-mono-code text-[11px]"
+            style="border-color: var(--border); background: var(--bg-window)"
+          >
+            <div
+              v-if="trackedSelectedPaths.length === 0 && selectedUnversioned.size === 0"
+              class="p-3 text-center font-sans"
+              style="color: var(--text-muted)"
+            >
+              {{ t("noFilesChecked") }}
+            </div>
+            <div v-for="p in trackedSelectedPaths" :key="p" class="px-2.5 py-1.5 truncate">
+              {{ p }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Offline commit checks -->
+        <div v-if="hygiene.length > 0">
+          <div class="text-xs font-medium mb-1 flex items-center gap-1.5" style="color: #d97706">
+            <AlertTriangle class="w-3.5 h-3.5" />
+            {{ t("hygieneTitle", { n: hygiene.length }) }}
+          </div>
+          <div
+            class="max-h-32 overflow-y-auto rounded-lg border divide-y text-[11px]"
+            style="border-color: var(--border); background: var(--bg-window)"
+          >
+            <div v-for="(issue, idx) in hygiene" :key="idx" class="px-2.5 py-1.5 flex items-start gap-2">
+              <span class="font-mono-code truncate flex-1" :title="issue.path">{{ issue.path }}</span>
+              <span class="shrink-0 font-medium" style="color: #d97706">
+                {{ ruleLabel(issue.rule) }}
+                <span v-if="issue.line" class="opacity-70">:{{ issue.line }}</span>
+                <span v-if="issue.detail" class="opacity-70"> ({{ issue.detail }})</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unversioned files section: auto-add on check, or ignore in one click -->
+        <div v-if="unversionedFiles.length > 0">
+          <div class="text-xs font-medium mb-1" style="color: var(--text-secondary)">
+            {{ t("unversionedInCommit") }}
+          </div>
+          <div
+            class="max-h-36 overflow-y-auto rounded-lg border divide-y font-mono-code text-[11px]"
+            style="border-color: var(--border); background: var(--bg-window)"
+          >
+            <div
+              v-for="u in unversionedFiles"
+              :key="u.path"
+              class="px-2.5 py-1.5 flex items-center justify-between gap-2"
+            >
+              <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  class="rounded accent-blue-600"
+                  :checked="selectedUnversioned.has(u.path)"
+                  @change="toggleUnversioned(u.path)"
+                />
+                <span class="truncate">{{ u.path }}</span>
+              </label>
+              <button
+                class="px-2 py-0.5 rounded border text-[11px] font-sans flex items-center gap-1 shrink-0 hover:bg-black/5 dark:hover:bg-white/5"
+                style="border-color: var(--border); color: var(--text-secondary)"
+                @click="ignoreUnversioned(u.path)"
+              >
+                <EyeOff class="w-3 h-3" /> {{ t("ignoreBtn") }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="px-4 py-3 border-t flex items-center justify-end gap-2"
+        style="background: var(--bg-window); border-color: var(--border)"
+      >
+        <button
+          class="px-3 py-1.5 rounded-md text-xs font-medium border"
+          style="border-color: var(--border)"
+          @click="store.showCommitModal = false"
+        >
+          {{ t("cancel") }}
+        </button>
+        <button
+          class="px-3.5 py-1.5 rounded-md text-xs font-medium text-white disabled:opacity-40"
+          style="background: var(--accent)"
+          :disabled="!message.trim() || allCommitPaths.length === 0 || Boolean(store.busyAction)"
+          @click="submit"
+        >
+          {{ t("commit") }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

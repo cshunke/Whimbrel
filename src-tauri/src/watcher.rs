@@ -1,0 +1,237 @@
+use notify::event::ModifyKind;
+use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use std::collections::HashSet;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+
+struct DebounceState {
+    seq: u64,
+    active: bool,
+    paths: HashSet<PathBuf>,
+    overflow: bool,
+}
+
+pub struct WcWatcher {
+    inner: Mutex<Option<(PathBuf, RecommendedWatcher)>>,
+}
+
+impl Default for WcWatcher {
+    fn default() -> Self {
+        Self {
+            inner: Mutex::new(None),
+        }
+    }
+}
+
+impl WcWatcher {
+    pub fn watch(&self, app: AppHandle, path: PathBuf) -> Result<(), String> {
+        let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
+        if let Some((current, _)) = guard.as_ref() {
+            if current == &path {
+                return Ok(());
+            }
+        }
+        *guard = None;
+
+        let watched_path = path.clone();
+        let state = Arc::new(Mutex::new(DebounceState {
+            seq: 0,
+            active: false,
+            paths: HashSet::new(),
+            overflow: false,
+        }));
+
+        let mut watcher = RecommendedWatcher::new(
+            move |res: notify::Result<Event>| {
+                if let Ok(event) = res {
+                    if event.paths.is_empty()
+                        || matches!(
+                            event.kind,
+                            EventKind::Access(_)
+                                | EventKind::Other
+                                | EventKind::Modify(ModifyKind::Metadata(_))
+                        )
+                    {
+                        return;
+                    }
+                    let relevant: Vec<PathBuf> = event
+                        .paths
+                        .into_iter()
+                        .filter(|p| !is_ignored_path(p))
+                        .collect();
+                    if relevant.is_empty() {
+                        return;
+                    }
+                    let should_spawn = {
+                        let mut st = match state.lock() {
+                            Ok(st) => st,
+                            Err(_) => return,
+                        };
+                        st.seq = st.seq.wrapping_add(1);
+                        if !st.overflow {
+                            for p in relevant {
+                                if st.paths.len() >= 32 {
+                                    st.overflow = true;
+                                    st.paths.clear();
+                                    break;
+                                }
+                                st.paths.insert(p);
+                            }
+                        }
+                        if st.active {
+                            false
+                        } else {
+                            st.active = true;
+                            true
+                        }
+                    };
+                    if !should_spawn {
+                        return;
+                    }
+                    let state = Arc::clone(&state);
+                    let app = app.clone();
+                    let watched_path = watched_path.clone();
+                    std::thread::spawn(move || {
+                        let mut last = match state.lock() {
+                            Ok(st) => st.seq,
+                            Err(_) => return,
+                        };
+                        loop {
+                            std::thread::sleep(Duration::from_millis(500));
+                            let batch = match state.lock() {
+                                Ok(mut st) => {
+                                    if st.seq != last {
+                                        last = st.seq;
+                                        None
+                                    } else {
+                                        let overflow = st.overflow;
+                                        let paths: Vec<PathBuf> = st.paths.drain().collect();
+                                        st.overflow = false;
+                                        Some((overflow, paths))
+                                    }
+                                }
+                                Err(_) => return,
+                            };
+                            let Some((overflow, paths)) = batch else {
+                                continue;
+                            };
+                            if overflow || has_unignored_git_change(&watched_path, &paths) {
+                                let _ = app.emit(
+                                    "wc-changed",
+                                    watched_path.to_string_lossy().to_string(),
+                                );
+                            }
+                            // Mark idle only after emitting; re-check for events that arrived during emit.
+                            let idle = match state.lock() {
+                                Ok(mut st) => {
+                                    if st.seq == last {
+                                        st.active = false;
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                Err(_) => return,
+                            };
+                            if idle {
+                                break;
+                            }
+                        }
+                    });
+                }
+            },
+            Config::default(),
+        )
+        .map_err(|e| e.to_string())?;
+
+        watcher
+            .watch(&path, RecursiveMode::Recursive)
+            .map_err(|e| e.to_string())?;
+
+        *guard = Some((path, watcher));
+        Ok(())
+    }
+
+    #[allow(dead_code)]
+    pub fn stop(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            *guard = None;
+        }
+    }
+}
+
+fn is_ignored_path(path: &Path) -> bool {
+    path.components().any(|c| {
+        matches!(
+            c.as_os_str().to_str(),
+            Some(".svn" | ".git" | "node_modules" | "target" | ".DS_Store")
+        )
+    })
+}
+
+/// For Git working trees, skip refresh when every changed path is ignored by `.gitignore`
+/// (e.g. runtime `logs/`, `run/`, build caches).
+fn has_unignored_git_change(root: &Path, paths: &[PathBuf]) -> bool {
+    if paths.is_empty() || !root.join(".git").exists() {
+        return true;
+    }
+    let rels: Vec<String> = paths
+        .iter()
+        .filter_map(|p| p.strip_prefix(root).ok())
+        .filter(|rel| !rel.as_os_str().is_empty())
+        .filter_map(|rel| rel.to_str().map(str::to_owned))
+        .collect();
+    if rels.is_empty() {
+        return true;
+    }
+    let Ok(mut child) = Command::new("git")
+        .current_dir(root)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .args(["check-ignore", "--stdin", "-z"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return true;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        for rel in &rels {
+            let _ = stdin.write_all(rel.as_bytes());
+            let _ = stdin.write_all(&[0]);
+        }
+    }
+    let Ok(out) = child.wait_with_output() else {
+        return true;
+    };
+    // Exit 1 means none of the paths are ignored; exit 0 means at least one is ignored.
+    if !out.status.success() {
+        return true;
+    }
+    let ignored_count = out
+        .stdout
+        .split(|&b| b == 0)
+        .filter(|s| !s.is_empty())
+        .count();
+    ignored_count < rels.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_ignored_path;
+    use std::path::Path;
+
+    #[test]
+    fn ignores_svn_and_git_internal_paths() {
+        assert!(is_ignored_path(Path::new("/repo/.git/index.lock")));
+        assert!(is_ignored_path(Path::new("/repo/.git/HEAD")));
+        assert!(is_ignored_path(Path::new("/repo/.svn/wc.db")));
+        assert!(is_ignored_path(Path::new("/repo/node_modules/pkg/index.js")));
+        assert!(!is_ignored_path(Path::new("/repo/src/main.rs")));
+        assert!(!is_ignored_path(Path::new("/repo/.gitignore")));
+    }
+}

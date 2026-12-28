@@ -1,0 +1,415 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { Columns2, Rows2, Image as ImageIcon, FileWarning, ExternalLink, FileCode2, WrapText } from "lucide-vue-next";
+import { buildSplitRows, highlightCodeLine, parseUnifiedDiff } from "@/lib/diff";
+import { useWorkspaceStore } from "@/stores/workspace";
+import { useI18n } from "@/lib/i18n";
+import type { DiffResult } from "@/types/svn";
+
+const store = useWorkspaceStore();
+const { t } = useI18n();
+
+const props = defineProps<{
+  diff: DiffResult | null;
+  loading?: boolean;
+  emptyMessage?: string;
+  allowExternalDiff?: boolean;
+}>();
+
+const mode = ref<"split" | "unified">(store.config.settings.defaultDiffMode || "split");
+const wrapLines = ref(true);
+watch(
+  () => store.config.settings.defaultDiffMode,
+  (val) => {
+    if (val) mode.value = val;
+  }
+);
+const imageCompareMode = ref<"side-by-side" | "slider">("side-by-side");
+const sliderPos = ref(50);
+
+const unifiedLines = computed(() =>
+  props.diff ? parseUnifiedDiff(props.diff.unifiedDiff) : []
+);
+const splitRows = computed(() => buildSplitRows(unifiedLines.value));
+const plainLines = computed(() =>
+  props.diff?.plainContent != null
+    ? props.diff.plainContent.replace(/\r\n/g, "\n").split("\n")
+    : []
+);
+</script>
+
+<template>
+  <div class="flex flex-col h-full overflow-hidden" style="background: var(--bg-surface)">
+    <!-- Diff Header -->
+    <div
+      class="h-9 shrink-0 px-3 border-b flex items-center justify-between gap-2"
+      style="background: var(--bg-subtle); border-color: var(--border-subtle)"
+    >
+      <div class="text-xs font-mono-code truncate" style="color: var(--text-secondary)">
+        {{ diff?.path || t("diffPreview") }}
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button
+          v-if="diff && !diff.isImage && (allowExternalDiff || diff.isUnchanged)"
+          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border hover:bg-black/5 dark:hover:bg-white/5"
+          style="border-color: var(--border); color: var(--text-secondary)"
+          :title="t('openInEditor')"
+          @click="store.openInEditor(diff.path)"
+        >
+          <FileCode2 class="w-3 h-3" />
+          <span>{{ t("openInEditor") }}</span>
+        </button>
+
+        <div v-if="diff && !diff.isBinary && !diff.isUnchanged" class="flex items-center gap-1.5">
+        <button
+          v-if="allowExternalDiff && store.config.settings.externalDiffTool"
+          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border mr-1 hover:bg-black/5 dark:hover:bg-white/5"
+          style="border-color: var(--border); color: var(--text-secondary)"
+          @click="store.openExternalDiff(diff.path)"
+        >
+          <ExternalLink class="w-3 h-3" />
+          <span>{{ t("openExternalDiff") }}</span>
+        </button>
+        <button
+          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border border-transparent"
+          :style="
+            wrapLines
+              ? 'background: var(--bg-selected); color: var(--accent)'
+              : 'color: var(--text-muted)'
+          "
+          :aria-pressed="wrapLines"
+          :title="wrapLines ? t('wrapLinesOn') : t('wrapLinesOff')"
+          @click="wrapLines = !wrapLines"
+        >
+          <WrapText class="w-3 h-3" />
+        </button>
+        <button
+          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border border-transparent"
+          :style="
+            mode === 'split'
+              ? 'background: var(--bg-selected); color: var(--accent)'
+              : 'color: var(--text-muted)'
+          "
+          :aria-pressed="mode === 'split'"
+          @click="mode = 'split'"
+        >
+          <Columns2 class="w-3 h-3" />
+          <span>{{ t("split") }}</span>
+        </button>
+        <button
+          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border border-transparent"
+          :style="
+            mode === 'unified'
+              ? 'background: var(--bg-selected); color: var(--accent)'
+              : 'color: var(--text-muted)'
+          "
+          :aria-pressed="mode === 'unified'"
+          @click="mode = 'unified'"
+        >
+          <Rows2 class="w-3 h-3" />
+          <span>{{ t("unified") }}</span>
+        </button>
+      </div>
+
+      <div v-else-if="diff?.isImage" class="flex items-center gap-1">
+        <button
+          class="px-2 py-0.5 rounded text-[11px] font-medium"
+          :style="
+            imageCompareMode === 'side-by-side'
+              ? 'background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border)'
+              : 'color: var(--text-muted)'
+          "
+          @click="imageCompareMode = 'side-by-side'"
+        >
+          {{ t("sideBySide") }}
+        </button>
+        <button
+          class="px-2 py-0.5 rounded text-[11px] font-medium"
+          :style="
+            imageCompareMode === 'slider'
+              ? 'background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border)'
+              : 'color: var(--text-muted)'
+          "
+          @click="imageCompareMode = 'slider'"
+        >
+          {{ t("slider") }}
+        </button>
+      </div>
+      </div>
+    </div>
+
+    <!-- Body -->
+    <div v-if="loading && !diff" class="flex-1 flex items-center justify-center text-xs" style="color: var(--text-muted)">
+      {{ t("loadingDiff") }}
+    </div>
+
+    <div
+      v-else-if="!diff"
+      class="flex-1 flex items-center justify-center text-xs"
+      style="color: var(--text-muted)"
+    >
+      {{ emptyMessage || t("selectFileToDiff") }}
+    </div>
+
+    <!-- Image Diff -->
+    <div v-else-if="diff.isImage" class="flex-1 overflow-auto p-4">
+      <div v-if="imageCompareMode === 'side-by-side'" class="grid grid-cols-2 gap-4 h-full">
+        <div class="flex flex-col border rounded-lg overflow-hidden" style="border-color: var(--border)">
+          <div class="px-3 py-1.5 text-[11px] font-medium border-b" style="background: var(--bg-subtle); border-color: var(--border)">
+            {{ t("baseRepo") }}
+          </div>
+          <div class="flex-1 flex items-center justify-center p-4 bg-black/5 dark:bg-white/5">
+            <img v-if="diff.baseImageDataUrl" :src="diff.baseImageDataUrl" class="max-h-full max-w-full object-contain rounded" />
+            <span v-else class="text-xs flex items-center gap-1" style="color: var(--text-muted)">
+              <ImageIcon class="w-4 h-4" /> {{ t("newImageNoBase") }}
+            </span>
+          </div>
+        </div>
+        <div class="flex flex-col border rounded-lg overflow-hidden" style="border-color: var(--border)">
+          <div class="px-3 py-1.5 text-[11px] font-medium border-b" style="background: var(--bg-subtle); border-color: var(--border)">
+            {{ t("workingCopy") }}
+          </div>
+          <div class="flex-1 flex items-center justify-center p-4 bg-black/5 dark:bg-white/5">
+            <img v-if="diff.workingImageDataUrl" :src="diff.workingImageDataUrl" class="max-h-full max-w-full object-contain rounded" />
+            <span v-else class="text-xs" style="color: var(--text-muted)">{{ t("deletedInWc") }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="flex flex-col items-center gap-3">
+        <div class="relative inline-block max-w-full border rounded-lg overflow-hidden" style="border-color: var(--border)">
+          <img
+            v-if="diff.workingImageDataUrl"
+            :src="diff.workingImageDataUrl"
+            class="block max-h-[60vh] object-contain"
+          />
+          <div
+            v-if="diff.baseImageDataUrl"
+            class="absolute inset-0 overflow-hidden"
+            :style="{ width: sliderPos + '%' }"
+          >
+            <img :src="diff.baseImageDataUrl" class="block max-h-[60vh] object-contain max-w-none" />
+          </div>
+        </div>
+        <div class="flex items-center gap-2 w-72 text-xs" style="color: var(--text-secondary)">
+          <span>{{ t("baseLabel") }}</span>
+          <input v-model="sliderPos" type="range" min="0" max="100" class="flex-1" />
+          <span>{{ t("workingCopy") }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Binary Non-Image -->
+    <div
+      v-else-if="diff.isBinary"
+      class="flex-1 flex flex-col items-center justify-center gap-2 text-xs"
+      style="color: var(--text-muted)"
+    >
+      <FileWarning class="w-7 h-7 opacity-60" />
+      <span>{{ t("binaryDiffNotice") }}</span>
+    </div>
+
+    <!-- Unchanged File Preview (full-width clean code view) -->
+    <div
+      v-else-if="diff.isUnchanged && diff.plainContent != null"
+      class="flex-1 overflow-auto font-mono-code select-text"
+      style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+    >
+      <table class="w-full border-collapse">
+        <tbody>
+          <tr v-for="(line, idx) in plainLines" :key="idx">
+            <td
+              class="w-12 px-2.5 text-right tabular-nums select-none text-[11px] border-r"
+              style="border-color: var(--border-subtle); color: var(--text-muted)"
+            >
+              {{ idx + 1 }}
+            </td>
+            <td class="px-3 whitespace-pre"><span v-html="highlightCodeLine(line)" /></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Empty text diff -->
+    <div
+      v-else-if="unifiedLines.length === 0"
+      class="flex-1 flex items-center justify-center text-xs"
+      style="color: var(--text-muted)"
+    >
+      {{ t("noTextDiff") }}
+    </div>
+
+    <!-- Side-by-Side Diff -->
+    <div
+      v-else-if="mode === 'split'"
+      class="flex-1 overflow-auto font-mono-code select-text"
+      style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+    >
+      <table class="border-collapse" :class="wrapLines ? 'w-full table-fixed' : 'min-w-full'">
+        <colgroup>
+          <col class="w-11" />
+          <col :style="wrapLines ? 'width: calc(50% - 44px)' : undefined" :class="wrapLines ? '' : 'min-w-[320px] w-1/2'" />
+          <col class="w-11" />
+          <col :style="wrapLines ? 'width: calc(50% - 44px)' : undefined" :class="wrapLines ? '' : 'min-w-[320px] w-1/2'" />
+        </colgroup>
+        <tbody>
+          <tr v-for="(row, idx) in splitRows" :key="idx">
+            <template v-if="row.kind === 'hunk'">
+              <td
+                colspan="4"
+                class="px-3 py-0.5 text-[11px] border-y"
+                style="background: var(--diff-hunk-bg); border-color: var(--border-subtle); color: var(--accent)"
+              >
+                <slot v-if="row.hunkIndex != null" name="hunk" :index="row.hunkIndex" />
+                {{ row.leftText }}
+              </td>
+            </template>
+            <template v-else>
+              <td
+                class="px-2 text-right tabular-nums select-none text-[11px] border-r"
+                :style="{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-muted)',
+                  background: row.leftKind === 'del' ? 'var(--diff-del-gutter)' : 'transparent',
+                }"
+              >
+                {{ row.leftNum ?? "" }}
+              </td>
+              <td
+                class="px-2 border-r align-top"
+                :class="wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
+                :style="{
+                  borderColor: 'var(--border)',
+                  background:
+                    row.leftKind === 'del'
+                      ? 'var(--diff-del-bg)'
+                      : row.leftKind === 'empty'
+                        ? 'var(--bg-subtle)'
+                        : 'transparent',
+                }"
+              >
+                <template v-if="row.leftSegments">
+                  <span
+                    v-for="(seg, si) in row.leftSegments"
+                    :key="si"
+                    :style="seg.changed ? 'background: var(--diff-del-word); border-radius: 2px' : ''"
+                    v-html="highlightCodeLine(seg.text)"
+                  />
+                </template>
+                <span v-else v-html="highlightCodeLine(row.leftText)" />
+              </td>
+              <td
+                class="px-2 text-right tabular-nums select-none text-[11px] border-r"
+                :style="{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-muted)',
+                  background: row.rightKind === 'add' ? 'var(--diff-add-gutter)' : 'transparent',
+                }"
+              >
+                {{ row.rightNum ?? "" }}
+              </td>
+              <td
+                class="px-2 align-top"
+                :class="wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
+                :style="{
+                  background:
+                    row.rightKind === 'add'
+                      ? 'var(--diff-add-bg)'
+                      : row.rightKind === 'empty'
+                        ? 'var(--bg-subtle)'
+                        : 'transparent',
+                }"
+              >
+                <template v-if="row.rightSegments">
+                  <span
+                    v-for="(seg, si) in row.rightSegments"
+                    :key="si"
+                    :style="seg.changed ? 'background: var(--diff-add-word); border-radius: 2px' : ''"
+                    v-html="highlightCodeLine(seg.text)"
+                  />
+                </template>
+                <span v-else v-html="highlightCodeLine(row.rightText)" />
+              </td>
+            </template>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Unified Diff -->
+    <div
+      v-else
+      class="flex-1 overflow-auto font-mono-code select-text"
+      style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+    >
+      <table class="w-full border-collapse">
+        <tbody>
+          <tr v-for="(line, idx) in unifiedLines" :key="idx">
+            <template v-if="line.kind === 'hunk'">
+              <td
+                colspan="3"
+                class="px-3 py-0.5 text-[11px] border-y"
+                style="background: var(--diff-hunk-bg); border-color: var(--border-subtle); color: var(--accent)"
+              >
+                <slot v-if="line.hunkIndex != null" name="hunk" :index="line.hunkIndex" />
+                {{ line.text }}
+              </td>
+            </template>
+            <template v-else-if="line.kind === 'meta'">
+              <td colspan="3" class="px-3 py-0.5 text-[11px]" style="color: var(--text-muted)">
+                {{ line.text }}
+              </td>
+            </template>
+            <template v-else>
+              <td
+                class="w-11 px-2 text-right tabular-nums select-none text-[11px]"
+                :style="{
+                  color: 'var(--text-muted)',
+                  background:
+                    line.kind === 'del'
+                      ? 'var(--diff-del-gutter)'
+                      : line.kind === 'add'
+                        ? 'var(--diff-add-gutter)'
+                        : 'transparent',
+                }"
+              >
+                {{ line.oldNum ?? "" }}
+              </td>
+              <td
+                class="w-11 px-2 text-right tabular-nums select-none text-[11px] border-r"
+                :style="{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-muted)',
+                  background:
+                    line.kind === 'del'
+                      ? 'var(--diff-del-gutter)'
+                      : line.kind === 'add'
+                        ? 'var(--diff-add-gutter)'
+                        : 'transparent',
+                }"
+              >
+                {{ line.newNum ?? "" }}
+              </td>
+              <td
+                class="px-2 whitespace-pre"
+                :style="{
+                  background:
+                    line.kind === 'add'
+                      ? 'var(--diff-add-bg)'
+                      : line.kind === 'del'
+                        ? 'var(--diff-del-bg)'
+                        : 'transparent',
+                }"
+              >
+                <span class="inline-block w-3 select-none opacity-60">{{
+                  line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "
+                }}</span><span v-html="highlightCodeLine(line.text)" />
+              </td>
+            </template>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</template>

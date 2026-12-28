@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Soft macOS Dock drop shadow -->
+    <filter id="dockShadow" x="-15%" y="-12%" width="130%" height="134%">
+      <feDropShadow dx="0" dy="26" stdDeviation="28" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+
+    <!-- Crisp emblem elevation shadow -->
+    <filter id="wingShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#04060C" flood-opacity="0.6"/>
+    </filter>
+
+    <!-- Base squircle background gradient -->
+    <linearGradient id="bgBase" x1="18%" y1="6%" x2="84%" y2="96%">
+      <stop offset="0%" stop-color="#222B42"/>
+      <stop offset="48%" stop-color="#131928"/>
+      <stop offset="100%" stop-color="#090D16"/>
+    </linearGradient>
+
+    <!-- Warm ambient glow behind the kestrel -->
+    <radialGradient id="amberGlow" cx="56%" cy="42%" r="52%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#EA580C" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#090D16" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Cool subtle bottom-left rim reflection -->
+    <radialGradient id="coolGlow" cx="22%" cy="84%" r="46%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#090D16" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Top glass specular rim -->
+    <linearGradient id="rimStroke" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    </linearGradient>
+
+    <!-- Primary soaring wing (bright champagne gold -> warm amber) -->
+    <linearGradient id="wingPrimary" x1="10%" y1="8%" x2="90%" y2="88%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="28%" stop-color="#FBBF24"/>
+      <stop offset="72%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+
+    <!-- Secondary inner wing & fuselage (vibrant amber -> burnt orange) -->
+    <linearGradient id="wingSecondary" x1="18%" y1="12%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#FDBA74"/>
+      <stop offset="38%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+
+    <!-- Tail & lower chevron (deep copper -> crimson) -->
+    <linearGradient id="wingTail" x1="25%" y1="10%" x2="75%" y2="95%">
+      <stop offset="0%" stop-color="#EA580C"/>
+      <stop offset="60%" stop-color="#B91C1C"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
+    </linearGradient>
+
+    <!-- Leading-edge specular catchlight -->
+    <linearGradient id="edgeLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="60%" stop-color="#FEF3C7" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </linearGradient>
+
+    <clipPath id="squircleClip">
+      <rect x="100" y="100" width="824" height="824" rx="186" ry="186"/>
+    </clipPath>
+  </defs>
+
+  <!-- Main macOS Squircle Base -->
+  <g filter="url(#dockShadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" ry="186" fill="url(#bgBase)"/>
+  </g>
+
+  <!-- Atmospheric Lighting inside Squircle -->
+  <g clip-path="url(#squircleClip)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#amberGlow)"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#coolGlow)"/>
+    <ellipse cx="512" cy="115" rx="420" ry="110" fill="#FFFFFF" opacity="0.045"/>
+  </g>
+
+  <!-- Glass Rim Highlight -->
+  <rect x="102" y="102" width="820" height="820" rx="184" ry="184" fill="none" stroke="url(#rimStroke)" stroke-width="4"/>
+
+  <!-- Geometric Origami Kestrel in Flight (sharp swept wings + clean tail) -->
+  <g filter="url(#wingShadow)">
+    <!-- Lower tail feather (sweeping down-left) -->
+    <path
+      d="M 488 552
+         C 418 624, 336 692, 232 752
+         C 326 736, 434 694, 548 614
+         Z"
+      fill="url(#wingTail)"
+    />
+
+    <!-- Right-sweeping lower wing & sharp beak/prow -->
+    <path
+      d="M 272 586
+         C 394 522, 514 446, 634 364
+         C 694 402, 750 436, 804 452
+         C 716 492, 628 530, 526 558
+         C 432 584, 344 596, 272 586 Z"
+      fill="url(#wingSecondary)"
+    />
+
+    <!-- Upper swept primary wing (sharp apex soaring upper-right) -->
+    <path
+      d="M 218 486
+         C 344 434, 496 346, 706 232
+         C 656 336, 594 426, 512 496
+         C 424 470, 322 468, 218 486 Z"
+      fill="url(#wingPrimary)"
+    />
+
+    <!-- Crisp leading-edge specular highlight -->
+    <path
+      d="M 226 483 C 350 430, 500 344, 702 235"
+      fill="none"
+      stroke="url(#edgeLight)"
+      stroke-width="4.5"
+      stroke-linecap="round"
+    />
+  </g>
+</svg>

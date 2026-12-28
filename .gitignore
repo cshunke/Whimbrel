@@ -1,0 +1,11 @@
+node_modules
+target
+dist
+apps/desktop/dist
+.DS_Store
+*.log
+src-tauri/gen/schemas
+*.profraw
+.vscode/*
+!.vscode/extensions.json
+.idea

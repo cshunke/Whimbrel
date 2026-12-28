@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { buildSplitRows, computeInlineDiff, highlightCodeLine, parseUnifiedDiff } from "./diff";
+
+describe("diff parser", () => {
+  it("parses unified diff and aligns side-by-side rows with inline word diff", () => {
+    const sample = [
+      "Index: hello.txt",
+      "===================================================================",
+      "--- hello.txt\t(revision 1)",
+      "+++ hello.txt\t(working copy)",
+      "@@ -1,3 +1,3 @@",
+      " line 1",
+      "-line 2 old",
+      "+line 2 new",
+      " line 3",
+    ].join("\n");
+
+    const unified = parseUnifiedDiff(sample);
+    const split = buildSplitRows(unified);
+
+    expect(split[0].kind).toBe("hunk");
+    expect(split[1]).toMatchObject({ leftNum: 1, rightNum: 1, leftText: "line 1" });
+    expect(split[2]).toMatchObject({
+      kind: "change",
+      leftNum: 2,
+      leftText: "line 2 old",
+      leftKind: "del",
+      rightNum: 2,
+      rightText: "line 2 new",
+      rightKind: "add",
+    });
+    expect(split[2].leftSegments).toEqual([
+      { text: "line 2 ", changed: false },
+      { text: "old", changed: true },
+    ]);
+    expect(split[2].rightSegments).toEqual([
+      { text: "line 2 ", changed: false },
+      { text: "new", changed: true },
+    ]);
+    expect(split[3]).toMatchObject({ leftNum: 3, rightNum: 3, leftText: "line 3" });
+  });
+
+  it("keeps hunk indices aligned in both diff modes", () => {
+    const lines = parseUnifiedDiff("--- a/x\r\n+++ b/x\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n@@ -12,0 +13 @@ end\r\n+c");
+    expect(lines.filter(l => l.kind === "hunk").map(l => l.hunkIndex)).toEqual([0, 1]);
+    expect(buildSplitRows(lines).filter(r => r.kind === "hunk").map(r => r.hunkIndex)).toEqual([0, 1]);
+  });
+
+  it("highlights syntax tokens safely", () => {
+    const html = highlightCodeLine('const x = "hi <world>"; // note');
+    expect(html).toContain('tok-keyword">const</span>');
+    expect(html).toContain("&lt;world&gt;");
+    expect(html).toContain('tok-comment">// note</span>');
+  });
+
+  it("computes inline diff segments", () => {
+    const res = computeInlineDiff("foo(a, b)", "foo(a, c)");
+    expect(res.left.some((s) => s.changed && s.text === "b")).toBe(true);
+    expect(res.right.some((s) => s.changed && s.text === "c")).toBe(true);
+  });
+});
