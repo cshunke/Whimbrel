@@ -64,15 +64,6 @@ AGENTS.md
 CLAUDE.md
 .cursorrules
 
-# Matt Pocock skills (project-local installs)
-skills/
-.skills/
-.agents/skills/
-.claude/skills/
-.pi/skills/
-ask-matt/
-setup-matt-pocock-skills/
-
 # Matt workflow generated docs & scratch files
 .scratch/
 .out-of-scope/
