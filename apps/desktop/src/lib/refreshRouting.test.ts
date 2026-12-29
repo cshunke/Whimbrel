@@ -64,4 +64,22 @@ describe("active view refresh routing", () => {
     expect(store.gitRefreshKey).toBe(before);
     expect(api.svnStatus).toHaveBeenCalledWith("/tmp/svn-1", false, "file:///tmp/repo-svn", undefined);
   });
+
+  it("refreshes SVN status without waiting for watcher registration", async () => {
+    const store = setupStore();
+    vi.mocked(api.watchWorkingCopy).mockReturnValue(new Promise<void>(() => {}));
+
+    await store.selectWorkingCopy("wc-svn");
+
+    expect(api.watchWorkingCopy).toHaveBeenCalledWith("/tmp/svn-1");
+    expect(api.svnStatus).toHaveBeenCalledWith("/tmp/svn-1", false, "file:///tmp/repo-svn", undefined);
+  });
+
+  it("registers the watcher for the selected Git workspace", async () => {
+    const store = setupStore();
+
+    await store.selectWorkingCopy("wc-git");
+
+    expect(api.watchWorkingCopy).toHaveBeenCalledWith("/tmp/git");
+  });
 });

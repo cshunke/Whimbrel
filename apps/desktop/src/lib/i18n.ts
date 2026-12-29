@@ -217,7 +217,7 @@ const messages = {
     themeDark: "Dark",
     languageLabel: "Language",
     autoWatchLabel: "Auto-refresh working copy",
-    autoWatchDesc: "Watch local files via macOS kqueue and refresh status automatically.",
+    autoWatchDesc: "Watch local files for changes and refresh status automatically.",
     defaultViewLabel: "Default file list view",
     autoTranscriptLabel: "Open Transcript on error",
     autoTranscriptDesc: "Automatically expand the command log when a Git or SVN command fails.",

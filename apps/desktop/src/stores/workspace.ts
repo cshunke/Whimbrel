@@ -663,7 +663,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
     if (activeWcId.value && activeWc.value) {
       if (config.value.settings.autoWatch) {
-        await api.watchWorkingCopy(activeWc.value.path).catch(() => {});
+        startWatching(activeWc.value.path);
       }
       await refreshStatus();
     } else if (config.value.workingCopies.length > 0) {
@@ -702,7 +702,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       gitBinaryPath.value = await git.binaryPath().catch(() => gitBinaryPath.value);
       gitVersion.value = await git.version().catch(() => gitVersion.value);
       if (activeWc.value && next.autoWatch) {
-        await api.watchWorkingCopy(activeWc.value.path).catch(() => {});
+        startWatching(activeWc.value.path);
       }
       const ignoresChanged = JSON.stringify(next.globalIgnores || []) !== prevIgnores;
       if (activeWc.value && activeTab.value === "changes" && (ignoresChanged || next.defaultViewMode !== prevViewMode)) {
@@ -775,6 +775,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
   }
 
+  // Registration touches the filesystem; never let it delay showing the workspace.
+  function startWatching(path: string): void {
+    void api.watchWorkingCopy(path).catch(() => {});
+  }
+
   function resetTransientFilters() {
     clearStatusFilters();
     logSearch.value = "";
@@ -822,11 +827,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const wc = config.value.workingCopies.find((w) => w.id === id);
     if (!wc) return;
     if (config.value.settings.autoWatch) {
-      try {
-        await api.watchWorkingCopy(wc.path);
-      } catch {
-        // non-fatal
-      }
+      startWatching(wc.path);
     }
     if (activeWcId.value !== id || isGit.value) return;
     await refreshStatus();

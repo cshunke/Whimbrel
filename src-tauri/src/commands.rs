@@ -374,14 +374,21 @@ pub fn delete_credentials(
 }
 
 #[tauri::command]
-pub fn watch_working_copy(
+pub async fn watch_working_copy(
     app: AppHandle,
     state: State<'_, AppState>,
     path: String,
 ) -> CmdResult<()> {
-    state
-        .watcher
-        .watch(app, PathBuf::from(path))
+    let watcher = state.watcher.clone();
+    let path = PathBuf::from(path);
+    // Watching touches the filesystem; keep it off the async runtime worker threads.
+    tokio::task::spawn_blocking(move || watcher.watch(app, path))
+        .await
+        .map_err(|e| SerializableError {
+            code: "WATCHER".into(),
+            message: format!("Watcher task failed: {e}"),
+            url: None,
+        })?
         .map_err(|msg| SerializableError {
             code: "WATCHER".into(),
             message: msg,
