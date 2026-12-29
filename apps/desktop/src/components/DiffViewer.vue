@@ -304,7 +304,7 @@ const visibleUnifiedLines = computed(() =>
       v-else-if="diff.isUnchanged && diff.plainContent != null"
       ref="scrollContainer"
       class="flex-1 overflow-auto font-mono-code select-text"
-      style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+      style="font-size: var(--code-font-size, 12px); line-height: var(--code-line-height, 1.55)"
       @scroll.passive="onScroll"
     >
       <table class="w-full border-collapse">
@@ -314,7 +314,7 @@ const visibleUnifiedLines = computed(() =>
           </tr>
           <tr v-for="(line, idx) in visiblePlainLines" :key="plainWindow.start + idx">
             <td
-              class="w-12 px-2.5 text-right tabular-nums select-none text-[11px] border-r"
+              class="w-12 px-2.5 text-right align-top tabular-nums select-none text-[11px] border-r"
               style="border-color: var(--border-subtle); color: var(--text-muted)"
             >
               {{ plainWindow.start + idx + 1 }}
@@ -342,7 +342,7 @@ const visibleUnifiedLines = computed(() =>
       v-else-if="mode === 'split'"
       ref="scrollContainer"
       class="flex-1 overflow-auto font-mono-code select-text"
-      style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+      style="font-size: var(--code-font-size, 12px); line-height: var(--code-line-height, 1.55)"
       @scroll.passive="onScroll"
     >
       <table class="border-collapse" :class="wrapLines ? 'w-full table-fixed' : 'min-w-full'">
@@ -369,7 +369,7 @@ const visibleUnifiedLines = computed(() =>
             </template>
             <template v-else>
               <td
-                class="px-2 text-right tabular-nums select-none text-[11px] border-r"
+                class="px-2 text-right align-top tabular-nums select-none text-[11px] border-r"
                 :style="{
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-muted)',
@@ -380,7 +380,7 @@ const visibleUnifiedLines = computed(() =>
               </td>
               <td
                 class="px-2 border-r align-top"
-                :class="wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
+                :class="wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'"
                 :style="{
                   borderColor: 'var(--border)',
                   background:
@@ -402,7 +402,7 @@ const visibleUnifiedLines = computed(() =>
                 <span v-else v-html="highlightCodeLine(row.leftText)" />
               </td>
               <td
-                class="px-2 text-right tabular-nums select-none text-[11px] border-r"
+                class="px-2 text-right align-top tabular-nums select-none text-[11px] border-r"
                 :style="{
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-muted)',
@@ -413,7 +413,7 @@ const visibleUnifiedLines = computed(() =>
               </td>
               <td
                 class="px-2 align-top"
-                :class="wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
+                :class="wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'"
                 :style="{
                   background:
                     row.rightKind === 'add'
@@ -447,7 +447,7 @@ const visibleUnifiedLines = computed(() =>
       v-else
       ref="scrollContainer"
       class="flex-1 overflow-auto font-mono-code select-text"
-      style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+      style="font-size: var(--code-font-size, 12px); line-height: var(--code-line-height, 1.55)"
       @scroll.passive="onScroll"
     >
       <table class="w-full border-collapse">
@@ -473,7 +473,7 @@ const visibleUnifiedLines = computed(() =>
             </template>
             <template v-else>
               <td
-                class="w-11 px-2 text-right tabular-nums select-none text-[11px]"
+                class="w-11 px-2 text-right align-top tabular-nums select-none text-[11px]"
                 :style="{
                   color: 'var(--text-muted)',
                   background:
@@ -487,7 +487,7 @@ const visibleUnifiedLines = computed(() =>
                 {{ line.oldNum ?? "" }}
               </td>
               <td
-                class="w-11 px-2 text-right tabular-nums select-none text-[11px] border-r"
+                class="w-11 px-2 text-right align-top tabular-nums select-none text-[11px] border-r"
                 :style="{
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-muted)',

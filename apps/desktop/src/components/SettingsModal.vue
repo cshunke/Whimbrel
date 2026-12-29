@@ -618,7 +618,7 @@ function editAccount(params: {
               <div class="flex items-center gap-2.5">
                 <input
                   type="range"
-                  min="11"
+                  min="10"
                   max="18"
                   step="1"
                   :value="settings.fontSize"

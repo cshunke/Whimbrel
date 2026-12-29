@@ -120,7 +120,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       autoWatch: true,
       defaultViewMode: "flat",
       defaultDiffMode: "split",
-      fontSize: 13,
+      fontSize: 12,
       uiFontSize: 14,
       codeLineHeight: 1.55,
       httpProxy: null,
@@ -585,7 +585,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     document.documentElement.style.setProperty("--ui-root-size", `${rootPx}px`);
     document.documentElement.style.setProperty(
       "--code-font-size",
-      `${settings.fontSize || 13}px`
+      `${settings.fontSize || 12}px`
     );
     document.documentElement.style.setProperty(
       "--code-line-height",

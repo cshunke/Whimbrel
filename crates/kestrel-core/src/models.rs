@@ -56,7 +56,7 @@ fn default_view_mode() -> String {
 }
 
 fn default_font_size() -> u8 {
-    13
+    12
 }
 
 fn default_ui_font_size() -> u8 {
