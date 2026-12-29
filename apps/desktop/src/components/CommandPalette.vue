@@ -193,7 +193,7 @@ const items = computed<PaletteItem[]>(() => {
       id: "refresh",
       label: t("refreshTip"),
       hint: t("cpAction"),
-      run: () => store.refreshStatus(),
+      run: () => store.refreshActiveView(),
     }
   );
 

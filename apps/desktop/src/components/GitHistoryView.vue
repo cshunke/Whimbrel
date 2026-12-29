@@ -110,11 +110,11 @@ async function fetchHistory(append = false) {
     );
     if (disposed || seq !== loadSeq) return;
     history.value = append ? [...history.value, ...batch] : batch;
-    hasMore.value = batch.length >= limit;
-    if (!append && !hasMore.value && selectedCommit.value && !batch.some((commit) => commit.id === selectedCommit.value)) {
+    if (!append && selectedCommit.value && !batch.some((commit) => commit.id === selectedCommit.value)) {
       selectedCommit.value = "";
       selectedFile.value = "";
     }
+    hasMore.value = batch.length >= limit;
   } catch (error) {
     if (!disposed && seq === loadSeq) store.handleError(error);
   } finally {
@@ -360,7 +360,7 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
           @scroll.passive="onHistScroll"
         >
           <p v-if="!graph.length" class="p-4 text-center muted" role="status">
-            {{ historyLoading ? t("loadingLog") : t("noLogEntries") }}
+            {{ historyLoading ? t("gitHistoryLoading") : t("noLogEntries") }}
           </p>
           <div v-else :style="{ minWidth: graphWidth + 415 + 'px' }">
             <div v-if="graphWindow.topPad > 0" :style="{ height: graphWindow.topPad + 'px' }" aria-hidden="true" />
@@ -476,7 +476,7 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
                 :disabled="loadingMore"
                 @click="fetchHistory(true)"
               >
-                {{ loadingMore ? t("loadingLog") : t("gitLoadMoreCommits") }}
+                {{ loadingMore ? t("gitHistoryLoading") : t("gitLoadMoreCommits") }}
               </button>
             </div>
           </div>
