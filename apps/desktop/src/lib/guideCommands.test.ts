@@ -42,6 +42,8 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
   it("maps commands Kestrel records to their Operation entries", () => {
     const expectations: Array<[string, string, string?]> = [
       ["svn update", "command-svn-update", "op-update"],
+      ["svn update -r 12", "command-svn-update-revision", "op-update-to-revision"],
+      ["svn update --revision=12 -- .", "command-svn-update-revision", "op-update-to-revision"],
       ["svn commit -m fix", "command-svn-commit", "op-commit"],
       ["svn resolve --accept working -- merge.txt", "command-svn-resolve", "operation-resolve"],
       ["svn revert -- a.txt", "command-svn-revert", "op-revert"],
@@ -80,6 +82,7 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
       "svn status",
       "svn diff",
       "svn update",
+      "svn update -r",
       "svn commit",
       "svn revert",
       "svn add",

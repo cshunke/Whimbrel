@@ -209,6 +209,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const showShelvesModal = ref(false);
   const shelves = ref<Shelf[]>([]);
   const showHealthModal = ref(false);
+  const showUpdateRevisionModal = ref(false);
+  const updateInProgress = ref(false);
   const health = ref<WcHealth | null>(null);
   const healthLoading = ref(false);
   const showRevisionGraph = ref(false);
@@ -297,6 +299,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         authPrompt.value ||
         showShelvesModal.value ||
         showHealthModal.value ||
+        showUpdateRevisionModal.value ||
         showRevisionGraph.value ||
         showCommandPalette.value
     )
@@ -1086,23 +1089,49 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
   }
 
-  async function updateWc(): Promise<boolean> {
+  async function runUpdate(revision: number | null): Promise<boolean> {
     const wc = activeWc.value;
     if (!wc) return false;
     const taskId = newTaskId();
+    updateInProgress.value = true;
     busyAction.value = t("taskUpdate");
     try {
-      await api.svnUpdateTask(taskId, wc.path, wc.repoRoot, wc.username);
-      notify("success", t("completed", { action: t("actionUpdate") }));
+      await api.svnUpdateTask(taskId, wc.path, wc.repoRoot, wc.username, revision);
+      notify(
+        "success",
+        t("completed", {
+          action: revision === null ? t("actionUpdate") : t("actionUpdateToRevision"),
+        })
+      );
       await refreshStatus();
       return true;
     } catch (e) {
-      handleError(e, wc.repoRoot, () => updateWc());
+      handleError(e, wc.repoRoot, () => runUpdate(revision));
       return false;
     } finally {
+      updateInProgress.value = false;
       busyAction.value = null;
       await refreshTranscript();
     }
+  }
+
+  function updateWc(): Promise<boolean> {
+    return runUpdate(null);
+  }
+
+  function updateWcToRevision(revision: number | null): Promise<boolean> {
+    return runUpdate(revision);
+  }
+
+  function openUpdateRevisionDialog(wcId?: string) {
+    if (wcId && wcId !== activeWcId.value) void selectWorkingCopy(wcId);
+    showUpdateRevisionModal.value = true;
+  }
+
+  function closeUpdateRevisionDialog(): boolean {
+    if (updateInProgress.value) return false;
+    showUpdateRevisionModal.value = false;
+    return true;
   }
 
   async function updateAllWorkingCopies() {
@@ -2461,6 +2490,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     showShelvesModal,
     shelves,
     showHealthModal,
+    showUpdateRevisionModal,
+    updateInProgress,
     health,
     healthLoading,
     showRevisionGraph,
@@ -2500,6 +2531,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     checkAllVisible,
     clearChecked,
     updateWc,
+    updateWcToRevision,
+    openUpdateRevisionDialog,
+    closeUpdateRevisionDialog,
     updateAllWorkingCopies,
     fetchAllGitWorkingCopies,
     cleanupAllWorkingCopies,

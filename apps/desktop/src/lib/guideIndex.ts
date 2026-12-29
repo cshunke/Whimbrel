@@ -315,6 +315,18 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     keywords: ["update", "sync", "更新"],
   },
   {
+    id: "op-update-to-revision",
+    vcs: "svn",
+    kind: "operation",
+    name: "Update to Revision",
+    what: "Sync the active SVN working copy to a specific revision instead of HEAD.",
+    where: "Working copy row context menu, command palette, and the Update to Revision dialog.",
+    effect: "Runs svn update -r <rev> (HEAD when left empty); may create conflicts that then appear in the change list.",
+    cli: ["svn update -r <rev>"],
+    contexts: ["svn-changes", "svn-log", "svn-blame", "svn-repo", "empty-state", "error", "update-revision"],
+    keywords: ["update to revision", "revision", "svn update -r", "更新到指定版本", "指定版本"],
+  },
+  {
     id: "op-commit",
     kind: "operation",
     name: "Commit",

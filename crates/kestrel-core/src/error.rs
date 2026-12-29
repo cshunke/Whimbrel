@@ -42,6 +42,9 @@ pub enum SvnError {
     #[error("Operation cancelled")]
     Cancelled,
 
+    #[error("Invalid revision {0}: revision must be a positive number")]
+    InvalidRevision(i64),
+
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -115,6 +118,11 @@ impl From<SvnError> for SerializableError {
             SvnError::Cancelled => Self {
                 code: "CANCELLED".into(),
                 message: "Operation cancelled".into(),
+                url: None,
+            },
+            SvnError::InvalidRevision(_) => Self {
+                code: "INVALID_REVISION".into(),
+                message: err.to_string(),
                 url: None,
             },
             SvnError::Io(_) => Self {

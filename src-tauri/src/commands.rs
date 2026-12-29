@@ -1300,12 +1300,19 @@ pub async fn svn_update_task(
     wc_path: String,
     repo_key: Option<String>,
     username: Option<String>,
+    revision: Option<i64>,
 ) -> CmdResult<String> {
     let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let task = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Update");
     let res = SvnOps::new(&state.runner)
-        .update_streaming(Path::new(&wc_path), creds.as_ref(), Some(task.token()), Some(cb))
+        .update_streaming(
+            Path::new(&wc_path),
+            revision,
+            creds.as_ref(),
+            Some(task.token()),
+            Some(cb),
+        )
         .await;
     match res {
         Ok(out) => {

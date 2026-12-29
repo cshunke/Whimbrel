@@ -525,13 +525,15 @@ export const api = {
     taskId: string,
     wcPath: string,
     repoKey?: string | null,
-    username?: string | null
+    username?: string | null,
+    revision?: number | null
   ) =>
     invoke<string>("svn_update_task", {
       taskId,
       wcPath,
       repoKey: repoKey ?? null,
       username: username ?? null,
+      revision: revision ?? null,
     }),
 
   svnCheckoutTask: (

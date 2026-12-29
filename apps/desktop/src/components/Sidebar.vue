@@ -1076,6 +1076,14 @@ onUnmounted(() => store.setLocalModal("relocate", false));
         <ContextMenuItem
           v-if="itemMenu.kind === 'wc' && store.svnCopies.some(w => w.id === itemMenu!.id)"
           style="color: var(--text-secondary)"
+          @click="store.openUpdateRevisionDialog(itemMenu!.id)"
+        >
+          <ArrowDownToLine class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span class="truncate flex-1">{{ t("updateToRevisionTitle") }}…</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="itemMenu.kind === 'wc' && store.svnCopies.some(w => w.id === itemMenu!.id)"
+          style="color: var(--text-secondary)"
           @click="
             store.config.workingCopies.find((w) => w.id === itemMenu!.id) &&
               openRelocate(

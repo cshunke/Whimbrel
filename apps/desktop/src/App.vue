@@ -31,6 +31,9 @@ const GuidePanel = defineAsyncComponent(() => import("@/components/GuidePanel.vu
 const AiMergePreviewModal = defineAsyncComponent(() => import("@/components/AiMergePreviewModal.vue"));
 const ShelvesModal = defineAsyncComponent(() => import("@/components/ShelvesModal.vue"));
 const HealthModal = defineAsyncComponent(() => import("@/components/HealthModal.vue"));
+const UpdateRevisionModal = defineAsyncComponent(
+  () => import("@/components/UpdateRevisionModal.vue")
+);
 const RevisionGraphModal = defineAsyncComponent(() => import("@/components/RevisionGraphModal.vue"));
 const CommandPalette = defineAsyncComponent(() => import("@/components/CommandPalette.vue"));
 const AiAssistantPanel = defineAsyncComponent(() => import("@/components/AiAssistantPanel.vue"));
@@ -138,6 +141,10 @@ function closeTopModal(): boolean {
   }
   if (store.showBranchModal) {
     store.closeBranchModal();
+    return true;
+  }
+  if (store.showUpdateRevisionModal) {
+    store.closeUpdateRevisionDialog();
     return true;
   }
   if (store.authPrompt) {
@@ -344,6 +351,7 @@ onUnmounted(() => {
     <GuidePanel />
     <ShelvesModal />
     <HealthModal />
+    <UpdateRevisionModal />
     <RevisionGraphModal />
     <CommandPalette />
 

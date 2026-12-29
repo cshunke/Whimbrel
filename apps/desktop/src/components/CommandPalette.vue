@@ -66,6 +66,12 @@ const items = computed<PaletteItem[]>(() => {
     list.push(
       { id: "update", label: t("update"), hint: t("cpAction"), run: () => store.updateWc() },
       {
+        id: "update-revision",
+        label: t("updateToRevisionTitle"),
+        hint: t("cpAction"),
+        run: () => store.openUpdateRevisionDialog(),
+      },
+      {
         id: "commit",
         label: t("commit"),
         hint: t("cpAction"),

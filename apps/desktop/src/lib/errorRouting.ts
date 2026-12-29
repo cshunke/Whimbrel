@@ -10,6 +10,7 @@ export const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   STORAGE: "errStorage",
   IO: "errIo",
   INVALID_PATH: "errInvalidPath",
+  INVALID_REVISION: "errInvalidRevision",
   NO_DIFF_TOOL: "errNoDiffTool",
   NO_MERGE_TOOL: "errNoMergeTool",
   EDITOR_NOT_FOUND: "editorNotFound",

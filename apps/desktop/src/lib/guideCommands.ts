@@ -76,6 +76,14 @@ export const GUIDE_COMMAND_ENTRIES: GuideEntry[] = [
     operation: "op-update",
   }),
   commandEntry({
+    id: "svn-update-revision",
+    commands: ["svn update -r"],
+    what: "Updates the working copy to the specified revision instead of HEAD and may create conflicts.",
+    operationName: "Update to Revision",
+    operation: "op-update-to-revision",
+    effect: "Kestrel runs this internally for Update to Revision and maps it to the Update to Revision Operation.",
+  }),
+  commandEntry({
     id: "svn-commit",
     commands: ["svn commit"],
     what: "Uploads selected local changes to the repository with a commit message.",
@@ -518,7 +526,20 @@ export function findGuideCommandEntry(
   const parsed = parseGuideCommandLine(commandLine);
   if (!parsed) return undefined;
   const key = parsed.key.toLowerCase();
-  return entries.find((entry) =>
-    entry.cli?.some((command) => command.toLowerCase() === key)
-  );
+  const candidates = [key];
+  // `svn update -r N` shares the `svn update` subcommand key but maps to its own Operation.
+  if (
+    parsed.binary === "svn" &&
+    key === "svn update" &&
+    /(?:^|\s)(?:-r|--revision)(?:\s|=|$)/.test(commandLine)
+  ) {
+    candidates.unshift("svn update -r");
+  }
+  for (const candidate of candidates) {
+    const found = entries.find((entry) =>
+      entry.cli?.some((command) => command.toLowerCase() === candidate)
+    );
+    if (found) return found;
+  }
+  return undefined;
 }

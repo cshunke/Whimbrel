@@ -50,6 +50,9 @@ describe("Guide entry point wiring", () => {
     expect(source("components/WorkingCopyView.vue")).toContain("openRowGuide");
     expect(source("components/CommitModal.vue")).toContain("dialog: 'svn-commit'");
     expect(source("components/BranchMergeModal.vue")).toContain("dialog: 'branch-merge'");
+    const updateRevision = source("components/UpdateRevisionModal.vue");
+    expect(updateRevision).toContain("dialog: 'update-revision'");
+    expect(updateRevision).toContain("control: 'op-update-to-revision'");
     expect(source("components/GitCommitModal.vue")).toContain("dialog: 'git-commit'");
     expect(source("components/SettingsModal.vue")).toContain("dialog: 'settings'");
   });
@@ -85,6 +88,7 @@ describe("Guide index coverage for wired entry points", () => {
       "svn-commit",
       "git-commit",
       "branch-merge",
+      "update-revision",
       "settings",
       "conflict-row",
     ]) {
@@ -104,6 +108,9 @@ describe("Guide index coverage for wired entry points", () => {
       GUIDE_INDEX.filter((entry) => entry.contexts.includes(ctx)).map((entry) => entry.id);
     expect(byContext("toolbar")).toEqual(
       expect.arrayContaining(["op-update", "op-commit", "op-git-fetch", "op-git-pull", "op-git-push"])
+    );
+    expect(byContext("svn-changes")).toEqual(
+      expect.arrayContaining(["op-update", "op-update-to-revision"])
     );
     expect(byContext("error")).toEqual(
       expect.arrayContaining([

@@ -1,5 +1,5 @@
 use crate::ai::validate_merged_content;
-use crate::error::Result;
+use crate::error::{Result, SvnError};
 use crate::models::{
     BlameLine, Credentials, DiffResult, LogEntry, RepoListEntry, StatusEntry, SvnInfo, SvnProperty,
     WcHealth,
@@ -405,12 +405,23 @@ impl<'a> SvnOps<'a> {
     pub async fn update_streaming(
         &self,
         wc_path: &Path,
+        revision: Option<i64>,
         creds: Option<&Credentials>,
         cancel: Option<CancelFlag>,
         on_output: Option<OutputCallback>,
     ) -> Result<String> {
+        let rev_arg = match revision {
+            Some(rev) if rev <= 0 => return Err(SvnError::InvalidRevision(rev)),
+            Some(rev) => Some(rev.to_string()),
+            None => None,
+        };
+        let mut args: Vec<&str> = vec!["update"];
+        if let Some(rev) = rev_arg.as_deref() {
+            args.push("-r");
+            args.push(rev);
+        }
         self.runner
-            .run_text_streaming(&["update"], Some(wc_path), creds, None, cancel, on_output)
+            .run_text_streaming(&args, Some(wc_path), creds, None, cancel, on_output)
             .await
     }
 
@@ -1615,5 +1626,78 @@ mod tests {
             "remote diff: {}",
             remote.unified_diff
         );
+    }
+
+    #[tokio::test]
+    async fn update_streaming_to_revision_restores_older_content() {
+        if StdCommand::new("svnadmin").arg("--version").output().is_err() {
+            return;
+        }
+        let tmp = TempDir::new().unwrap();
+        let repo_dir = tmp.path().join("repo");
+        let wc_dir = tmp.path().join("wc");
+        assert!(StdCommand::new("svnadmin")
+            .args(["create", repo_dir.to_str().unwrap()])
+            .status()
+            .unwrap()
+            .success());
+        let repo_url = reqwest::Url::from_file_path(&repo_dir).unwrap().to_string();
+        let runner = SvnRunner::default();
+        runner.configure(None, false, Vec::new());
+        let ops = SvnOps::new(&runner);
+        ops.checkout(&repo_url, &wc_dir, None).await.unwrap();
+
+        let file = wc_dir.join("hello.txt");
+        std::fs::write(&file, "v1\n").unwrap();
+        ops.add(&wc_dir, &["hello.txt".into()]).await.unwrap();
+        ops.commit(&wc_dir, &["hello.txt".into()], "v1", None)
+            .await
+            .unwrap();
+
+        std::fs::write(&file, "v2\n").unwrap();
+        ops.commit(&wc_dir, &["hello.txt".into()], "v2", None)
+            .await
+            .unwrap();
+
+        // Invalid revisions are rejected before spawning svn.
+        for invalid in [0, -3] {
+            let err = ops
+                .update_streaming(&wc_dir, Some(invalid), None, None, None)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, SvnError::InvalidRevision(_)),
+                "unexpected error: {err}"
+            );
+        }
+
+        // No revision keeps the one-click update at HEAD.
+        ops.update_streaming(&wc_dir, None, None, None, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            ops.info(wc_dir.to_str().unwrap(), None)
+                .await
+                .unwrap()
+                .revision,
+            2
+        );
+
+        // Updating to an older revision restores its content and is transcribed.
+        ops.update_streaming(&wc_dir, Some(1), None, None, None)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "v1\n");
+        assert_eq!(
+            ops.info(wc_dir.to_str().unwrap(), None)
+                .await
+                .unwrap()
+                .revision,
+            1
+        );
+        assert!(runner
+            .transcript()
+            .iter()
+            .any(|entry| entry.command.starts_with("svn update -r 1") && entry.ok));
     }
 }
