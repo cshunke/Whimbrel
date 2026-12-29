@@ -15,7 +15,6 @@ const revisionRange = ref("");
 const branchDestUrl = ref("");
 const branchMessage = ref("");
 const outputPreview = ref("");
-const running = ref(false);
 
 watch(
   () => store.showBranchModal,
@@ -33,7 +32,13 @@ watch(
   }
 );
 
+function setMode(next: "switch" | "merge" | "branch") {
+  if (store.branchMergeInProgress) return;
+  mode.value = next;
+}
+
 function confirmRun() {
+  if (store.branchMergeInProgress) return;
   const modeLabel =
     mode.value === "switch"
       ? t("modeSwitchLabel")
@@ -60,70 +65,70 @@ async function runAction(
   overrideCreds?: { repoKey: string; username: string }
 ) {
   const wc = store.activeWc;
-  if (!wc) return;
-  running.value = true;
-  outputPreview.value = "";
-  const targetUrlValue = targetUrl.value.trim();
-  const branchDest = branchDestUrl.value.trim();
-  const target = mode.value === "branch" ? branchDest : targetUrlValue;
-  const wcRoot = wc.repoRoot || wc.url;
-  const targetInRepo = isRelativeSvnTarget(target) || urlWithinScope(target, wcRoot);
-  const inScope =
-    mode.value === "branch"
-      ? targetInRepo && (isRelativeSvnTarget(wc.url) || urlWithinScope(wc.url, wcRoot))
-      : targetInRepo;
-  const repoKey = overrideCreds?.repoKey ?? (inScope ? wcRoot : null);
-  const username = overrideCreds?.username ?? (inScope ? wc.username ?? null : null);
-  const authContext = inScope ? wcRoot : target || wcRoot;
-  try {
-    if (mode.value === "switch") {
-      outputPreview.value = await api.svnSwitch(wc.path, targetUrlValue, repoKey, username);
-      await store.refreshStatus();
-      store.notify("success", t("switchedWc"));
-      store.showBranchModal = false;
-    } else if (mode.value === "merge") {
-      const taskId = `merge-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      outputPreview.value = await api.svnMergeTask(
-        taskId,
-        wc.path,
-        targetUrlValue,
-        revisionRange.value.trim() || null,
-        dryRun,
-        repoKey,
-        username
-      );
-      if (!dryRun) {
+  if (!wc || store.branchMergeInProgress) return;
+  await store.withBranchMergeLock(async () => {
+    outputPreview.value = "";
+    const targetUrlValue = targetUrl.value.trim();
+    const branchDest = branchDestUrl.value.trim();
+    const target = mode.value === "branch" ? branchDest : targetUrlValue;
+    const wcRoot = wc.repoRoot || wc.url;
+    const targetInRepo = isRelativeSvnTarget(target) || urlWithinScope(target, wcRoot);
+    const inScope =
+      mode.value === "branch"
+        ? targetInRepo && (isRelativeSvnTarget(wc.url) || urlWithinScope(wc.url, wcRoot))
+        : targetInRepo;
+    const repoKey = overrideCreds?.repoKey ?? (inScope ? wcRoot : null);
+    const username = overrideCreds?.username ?? (inScope ? wc.username ?? null : null);
+    const authContext = inScope ? wcRoot : target || wcRoot;
+    try {
+      if (mode.value === "switch") {
+        outputPreview.value = await api.svnSwitch(wc.path, targetUrlValue, repoKey, username);
         await store.refreshStatus();
-        store.notify("success", t("mergeCompleted"));
+        store.notify("success", t("switchedWc"));
+        store.showBranchModal = false;
+      } else if (mode.value === "merge") {
+        const taskId = `merge-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        outputPreview.value = await api.svnMergeTask(
+          taskId,
+          wc.path,
+          targetUrlValue,
+          revisionRange.value.trim() || null,
+          dryRun,
+          repoKey,
+          username
+        );
+        if (!dryRun) {
+          await store.refreshStatus();
+          store.notify("success", t("mergeCompleted"));
+          store.showBranchModal = false;
+        }
+      } else {
+        outputPreview.value = await api.svnCopyBranch(
+          wc.url,
+          branchDest,
+          branchMessage.value.trim() || t("branchDefaultMsg"),
+          repoKey,
+          username
+        );
+        store.notify("success", t("branchCreated"));
         store.showBranchModal = false;
       }
-    } else {
-      outputPreview.value = await api.svnCopyBranch(
-        wc.url,
-        branchDest,
-        branchMessage.value.trim() || t("branchDefaultMsg"),
-        repoKey,
-        username
+    } catch (e: unknown) {
+      const msg = typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e);
+      outputPreview.value = t("errorPrefix", { message: msg });
+      store.handleError(
+        e,
+        authContext,
+        (nextUsername) =>
+          runAction(dryRun, {
+            repoKey: inScope ? wcRoot : target || wcRoot,
+            username: nextUsername ?? "",
+          })
       );
-      store.notify("success", t("branchCreated"));
-      store.showBranchModal = false;
+    } finally {
+      await store.refreshTranscript();
     }
-  } catch (e: unknown) {
-    const msg = typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e);
-    outputPreview.value = t("errorPrefix", { message: msg });
-    store.handleError(
-      e,
-      authContext,
-      (nextUsername) =>
-        runAction(dryRun, {
-          repoKey: inScope ? wcRoot : target || wcRoot,
-          username: nextUsername ?? "",
-        })
-    );
-  } finally {
-    running.value = false;
-    await store.refreshTranscript();
-  }
+  });
 }
 </script>
 
@@ -131,7 +136,7 @@ async function runAction(
   <div
     v-if="store.showBranchModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
-    @click.self="store.showBranchModal = false"
+    @click.self="store.closeBranchModal()"
   >
     <div
       class="w-[560px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden"
@@ -142,7 +147,11 @@ async function runAction(
         style="background: var(--bg-window); border-color: var(--border)"
       >
         <span class="text-sm font-semibold">{{ t("branchModalTitle") }}</span>
-        <button class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10" @click="store.showBranchModal = false">
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-default"
+          :disabled="store.branchMergeInProgress"
+          @click="store.closeBranchModal()"
+        >
           <X class="w-4 h-4" />
         </button>
       </div>
@@ -153,23 +162,26 @@ async function runAction(
           style="background: var(--bg-subtle); border-color: var(--border-subtle)"
         >
           <button
-            class="py-1.5 rounded-md"
+            class="py-1.5 rounded-md disabled:opacity-50"
+            :disabled="store.branchMergeInProgress"
             :style="mode === 'switch' ? 'background: var(--bg-surface)' : 'color: var(--text-muted)'"
-            @click="mode = 'switch'"
+            @click="setMode('switch')"
           >
             {{ t("modeSwitch") }}
           </button>
           <button
-            class="py-1.5 rounded-md"
+            class="py-1.5 rounded-md disabled:opacity-50"
+            :disabled="store.branchMergeInProgress"
             :style="mode === 'merge' ? 'background: var(--bg-surface)' : 'color: var(--text-muted)'"
-            @click="mode = 'merge'"
+            @click="setMode('merge')"
           >
             {{ t("modeMerge") }}
           </button>
           <button
-            class="py-1.5 rounded-md"
+            class="py-1.5 rounded-md disabled:opacity-50"
+            :disabled="store.branchMergeInProgress"
             :style="mode === 'branch' ? 'background: var(--bg-surface)' : 'color: var(--text-muted)'"
-            @click="mode = 'branch'"
+            @click="setMode('branch')"
           >
             {{ t("modeBranchTag") }}
           </button>
@@ -181,7 +193,8 @@ async function runAction(
             <input
               v-model="targetUrl"
               type="text"
-              class="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono-code outline-none"
+              :disabled="store.branchMergeInProgress"
+              class="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono-code outline-none disabled:opacity-60"
               style="background: var(--bg-window); border-color: var(--border)"
             />
           </div>
@@ -193,7 +206,8 @@ async function runAction(
             <input
               v-model="targetUrl"
               type="text"
-              class="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono-code outline-none"
+              :disabled="store.branchMergeInProgress"
+              class="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono-code outline-none disabled:opacity-60"
               style="background: var(--bg-window); border-color: var(--border)"
             />
           </div>
@@ -205,7 +219,8 @@ async function runAction(
               v-model="revisionRange"
               type="text"
               :placeholder="t('revRangePlaceholder')"
-              class="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono-code outline-none"
+              :disabled="store.branchMergeInProgress"
+              class="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono-code outline-none disabled:opacity-60"
               style="background: var(--bg-window); border-color: var(--border)"
             />
           </div>
@@ -217,7 +232,8 @@ async function runAction(
             <input
               v-model="branchDestUrl"
               type="text"
-              class="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono-code outline-none"
+              :disabled="store.branchMergeInProgress"
+              class="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono-code outline-none disabled:opacity-60"
               style="background: var(--bg-window); border-color: var(--border)"
             />
           </div>
@@ -227,7 +243,8 @@ async function runAction(
               v-model="branchMessage"
               type="text"
               :placeholder="t('branchMsgPlaceholder')"
-              class="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none"
+              :disabled="store.branchMergeInProgress"
+              class="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none disabled:opacity-60"
               style="background: var(--bg-window); border-color: var(--border)"
             />
           </div>
@@ -245,17 +262,18 @@ async function runAction(
         style="background: var(--bg-window); border-color: var(--border)"
       >
         <button
-          class="px-3 py-1.5 rounded-md text-xs font-medium border"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border disabled:opacity-40 disabled:cursor-default"
           style="border-color: var(--border)"
-          @click="store.showBranchModal = false"
+          :disabled="store.branchMergeInProgress"
+          @click="store.closeBranchModal()"
         >
           {{ t("close") }}
         </button>
         <button
           v-if="mode === 'merge'"
-          class="px-3 py-1.5 rounded-md text-xs font-medium border"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border disabled:opacity-40"
           style="border-color: var(--border)"
-          :disabled="running"
+          :disabled="store.branchMergeInProgress"
           @click="runAction(true)"
         >
           {{ t("dryRun") }}
@@ -263,10 +281,10 @@ async function runAction(
         <button
           class="px-3.5 py-1.5 rounded-md text-xs font-medium text-white disabled:opacity-40"
           style="background: var(--accent)"
-          :disabled="running"
+          :disabled="store.branchMergeInProgress"
           @click="confirmRun"
         >
-          {{ running ? t("running") : mode === "switch" ? t("modeSwitch") : mode === "merge" ? t("modeMerge") : t("create") }}
+          {{ store.branchMergeInProgress ? t("running") : mode === "switch" ? t("modeSwitch") : mode === "merge" ? t("modeMerge") : t("create") }}
         </button>
       </div>
     </div>

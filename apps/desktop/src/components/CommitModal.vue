@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { X, History, Sparkles, EyeOff, AlertTriangle } from "lucide-vue-next";
+import { X, History, Sparkles, EyeOff, AlertTriangle, Loader2 } from "lucide-vue-next";
 import FileTypeIcon from "./FileTypeIcon.vue";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
@@ -145,13 +145,10 @@ async function reviewWithAi() {
 }
 
 async function submit() {
+  if (store.svnCommitInProgress) return;
   if (!message.value.trim() || allCommitPaths.value.length === 0) return;
   const toAdd = Array.from(selectedUnversioned.value);
-  if (toAdd.length > 0) {
-    const added = await store.addFiles(toAdd);
-    if (!added) return;
-  }
-  const ok = await store.commitFiles(allCommitPaths.value, message.value.trim());
+  const ok = await store.commitFiles(allCommitPaths.value, message.value.trim(), toAdd);
   if (!ok) return;
   message.value = "";
   selectedUnversioned.value = new Set();
@@ -163,7 +160,7 @@ async function submit() {
     v-if="store.showCommitModal"
     :inert="store.showSettingsModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
-    @click.self="store.showCommitModal = false"
+    @click.self="store.closeCommitModal()"
   >
     <div
       class="w-[560px] max-w-[92vw] max-h-[86vh] rounded-xl border shadow-2xl overflow-hidden flex flex-col"
@@ -177,8 +174,9 @@ async function submit() {
           {{ t("commitTitle", { n: allCommitPaths.length }) }}
         </span>
         <button
-          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
-          @click="store.showCommitModal = false"
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-default"
+          :disabled="store.svnCommitInProgress"
+          @click="store.closeCommitModal()"
         >
           <X class="w-4 h-4" />
         </button>
@@ -338,19 +336,21 @@ async function submit() {
         style="background: var(--bg-window); border-color: var(--border)"
       >
         <button
-          class="px-3 py-1.5 rounded-md text-xs font-medium border"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border disabled:opacity-40 disabled:cursor-default"
           style="border-color: var(--border)"
-          @click="store.showCommitModal = false"
+          :disabled="store.svnCommitInProgress"
+          @click="store.closeCommitModal()"
         >
           {{ t("cancel") }}
         </button>
         <button
-          class="px-3.5 py-1.5 rounded-md text-xs font-medium text-white disabled:opacity-40"
+          class="px-3.5 py-1.5 rounded-md text-xs font-medium text-white flex items-center gap-1.5 disabled:opacity-40"
           style="background: var(--accent)"
-          :disabled="!message.trim() || allCommitPaths.length === 0 || Boolean(store.busyAction)"
+          :disabled="!message.trim() || allCommitPaths.length === 0 || store.svnCommitInProgress || Boolean(store.busyAction)"
           @click="submit"
         >
-          {{ t("commit") }}
+          <Loader2 v-if="store.svnCommitInProgress" class="w-3.5 h-3.5 animate-spin" />
+          <span>{{ store.svnCommitInProgress ? t("running") : t("commit") }}</span>
         </button>
       </div>
     </div>

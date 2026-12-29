@@ -115,7 +115,7 @@ function closeTopModal(): boolean {
     return true;
   }
   if (store.showCommitModal) {
-    store.showCommitModal = false;
+    store.closeCommitModal();
     return true;
   }
   if (store.showAddModal) {
@@ -124,7 +124,7 @@ function closeTopModal(): boolean {
     return true;
   }
   if (store.showBranchModal) {
-    store.showBranchModal = false;
+    store.closeBranchModal();
     return true;
   }
   if (store.authPrompt) {
