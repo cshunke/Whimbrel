@@ -125,6 +125,29 @@ describe("Guide store contract", () => {
     expect(systemPrompt).not.toContain("[view-svn-changes]");
   });
 
+  it("sends only Git-applicable Operations and action ids in a Git Workspace", async () => {
+    const ask = vi.spyOn(api, "guideAsk").mockResolvedValue(
+      '{"answer":"Fetch downloads remote refs.","actionId":"update-workspace"}'
+    );
+    const { ws, guide } = setup();
+    ws.config.workingCopies[0].kind = "git";
+
+    await guide.askGuide("What does Fetch do?", {
+      view: "toolbar",
+      control: "op-git-fetch",
+    });
+
+    const [systemPrompt] = ask.mock.calls[0];
+    expect(systemPrompt).toContain("[op-git-fetch]");
+    expect(systemPrompt).toContain("vcs=git");
+    expect(systemPrompt).not.toContain("[op-update]");
+    expect(systemPrompt).not.toContain("[op-cleanup]");
+    expect(systemPrompt).not.toContain("update-workspace");
+    expect(systemPrompt).toContain("open-commit-dialog");
+    // SVN-only action ids are rejected even if the model returns one in a Git Workspace.
+    expect(guide.panel?.actionId).toBeNull();
+  });
+
   it("does not call the AI when no model is configured", async () => {
     const ask = vi.spyOn(api, "guideAsk").mockResolvedValue('{"answer":"ok"}');
     const { ws, guide } = setup();
@@ -203,5 +226,23 @@ describe("Guide store contract", () => {
     expect(systemPrompt).toContain("I don't know");
     expect(systemPrompt).not.toContain("[command-svn-status]");
     expect(guide.panel?.actionId).toBeNull();
+  });
+
+  it("still maps a recorded command from another VCS in the transcript", async () => {
+    const ask = vi
+      .spyOn(api, "guideAsk")
+      .mockResolvedValue('{"answer":"svn update maps to Update."}');
+    const { ws, guide } = setup();
+    ws.config.workingCopies[0].kind = "git";
+
+    await guide.askGuide("这是什么命令？", {
+      view: "transcript",
+      command: "svn update",
+    });
+
+    const [systemPrompt] = ask.mock.calls[0];
+    expect(systemPrompt).toContain("[command-svn-update]");
+    expect(systemPrompt).toContain("[op-update]");
+    expect(guide.panel?.answer).toContain("svn update");
   });
 });

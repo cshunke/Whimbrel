@@ -10,10 +10,9 @@ import {
   type GuidePromptContext,
 } from "@/lib/guidePrompt";
 import {
-  GUIDE_ACTION_IDS,
   canRunGuideAction,
   executeGuideAction,
-  isGuideActionAllowed,
+  guideActionIdsForVcs,
 } from "@/lib/guideActions";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -50,7 +49,8 @@ export const useGuideStore = defineStore("guide", () => {
       (context.command
         ? "transcript"
         : activeGuideView(ws.isGit, ws.isGit ? ws.gitTab : ws.activeTab));
-    const fullContext: GuidePromptContext = { ...context, view };
+    const vcs = ws.isGit ? "git" : "svn";
+    const fullContext: GuidePromptContext = { ...context, view, vcs };
     const commandEntry = fullContext.command
       ? findGuideCommandEntry(fullContext.command)
       : undefined;
@@ -60,11 +60,13 @@ export const useGuideStore = defineStore("guide", () => {
       control: fullContext.control,
       surface: fullContext.surface,
       commandEntryId: commandEntry?.id ?? fullContext.commandEntryId,
+      vcs: fullContext.vcs,
     });
+    const allowedActionIds = guideActionIdsForVcs(ws.isGit);
     const systemPrompt = buildGuideSystemPrompt(entries, {
       locale: effectiveLocale.value,
       context: fullContext,
-      allowedActionIds: GUIDE_ACTION_IDS,
+      allowedActionIds,
     });
     const userPrompt = buildGuideUserPrompt(trimmed, fullContext);
 
@@ -79,7 +81,8 @@ export const useGuideStore = defineStore("guide", () => {
     try {
       const raw = await api.guideAsk(systemPrompt, userPrompt);
       if (seq !== requestSeq) return;
-      const parsed = parseGuideResponse(raw, isGuideActionAllowed);
+      const allowed = new Set(allowedActionIds);
+      const parsed = parseGuideResponse(raw, (id) => allowed.has(id));
       panel.value = {
         loading: false,
         question: trimmed,
@@ -107,7 +110,7 @@ export const useGuideStore = defineStore("guide", () => {
   async function runAction(): Promise<boolean> {
     const id = panel.value?.actionId;
     const ws = useWorkspaceStore();
-    if (!id || !isGuideActionAllowed(id) || !canRunGuideAction(ws, id)) return false;
+    if (!id || !canRunGuideAction(ws, id)) return false;
     close();
     return await executeGuideAction(ws, id);
   }

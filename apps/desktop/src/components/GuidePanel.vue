@@ -6,7 +6,7 @@ import { splitAiAnswer } from "@/lib/aiAnswerDetail";
 import { useGuideStore } from "@/stores/guide";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
-import { canRunGuideAction, isGuideActionAllowed } from "@/lib/guideActions";
+import { canRunGuideAction } from "@/lib/guideActions";
 
 const guide = useGuideStore();
 const ws = useWorkspaceStore();
@@ -18,7 +18,7 @@ const renderedSummary = computed(() => renderAssistantMarkdown(answerParts.value
 const renderedDetail = computed(() => renderAssistantMarkdown(answerParts.value.detail));
 const canDoIt = computed(() => {
   const id = guide.panel?.actionId;
-  return Boolean(id && isGuideActionAllowed(id) && canRunGuideAction(ws, id));
+  return Boolean(id && canRunGuideAction(ws, id));
 });
 
 watch(

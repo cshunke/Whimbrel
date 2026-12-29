@@ -4,7 +4,6 @@ import type { WorkspaceStoreLike } from "@/lib/assistantAdapters/types";
 import { t } from "@/lib/i18n";
 
 export interface GuideActionDef {
-  id: string;
   /** Existing Assistant Tool to run; existing confirmation sets decide gating. */
   tool?: string;
   /** Static arguments for the Assistant Tool. */
@@ -18,49 +17,43 @@ export interface GuideActionDef {
 
 export const GUIDE_ACTIONS: Record<string, GuideActionDef> = {
   "open-commit-dialog": {
-    id: "open-commit-dialog",
     tool: "draft_commit",
   },
   "update-workspace": {
-    id: "update-workspace",
+    vcs: "svn",
     tool: "update_working_copy",
   },
   "cleanup-workspace": {
-    id: "cleanup-workspace",
+    vcs: "svn",
     tool: "cleanup_working_copy",
   },
   "open-branch-dialog": {
-    id: "open-branch-dialog",
+    vcs: "svn",
     tool: "open_branch_dialog",
     args: { mode: "switch" },
   },
   "revert-checked-files": {
-    id: "revert-checked-files",
+    vcs: "svn",
     tool: "revert_files",
     buildArgs: (ws) =>
       ws.checkedPaths.size > 0 ? { paths: Array.from(ws.checkedPaths) } : null,
   },
   "open-ai-settings": {
-    id: "open-ai-settings",
     ui: "open-ai-settings",
   },
   "open-changes-view": {
-    id: "open-changes-view",
     tool: "switch_tab",
     args: { tab: "changes" },
   },
   "open-log-view": {
-    id: "open-log-view",
     tool: "switch_tab",
     args: { tab: "log" },
   },
   "open-blame-view": {
-    id: "open-blame-view",
     tool: "switch_tab",
     args: { tab: "blame" },
   },
   "open-repo-view": {
-    id: "open-repo-view",
     tool: "switch_tab",
     args: { tab: "repo" },
     vcs: "svn",
@@ -68,6 +61,15 @@ export const GUIDE_ACTIONS: Record<string, GuideActionDef> = {
 };
 
 export const GUIDE_ACTION_IDS: string[] = Object.keys(GUIDE_ACTIONS);
+
+/** Whitelisted action ids applicable to the active VCS. */
+export function guideActionIdsForVcs(isGit: boolean): string[] {
+  const vcs = isGit ? "git" : "svn";
+  return GUIDE_ACTION_IDS.filter((id) => {
+    const action = GUIDE_ACTIONS[id];
+    return !action.vcs || action.vcs === vcs;
+  });
+}
 
 export function isGuideActionAllowed(id: string | null | undefined): boolean {
   return Boolean(id && Object.prototype.hasOwnProperty.call(GUIDE_ACTIONS, id));
@@ -82,7 +84,7 @@ export function getGuideAction(id: string | null | undefined): GuideActionDef | 
 export function canRunGuideAction(ws: WorkspaceStoreLike, id: string | null | undefined): boolean {
   const action = getGuideAction(id);
   if (!action) return false;
-  if (action.ui) return true;
+  if (action.ui === "open-ai-settings") return true;
   if (!action.tool || !ws.activeWc) return false;
   if (action.vcs && (ws.isGit ? "git" : "svn") !== action.vcs) return false;
   if (action.buildArgs && !action.buildArgs(ws)) return false;
@@ -99,9 +101,13 @@ export async function executeGuideAction(
 ): Promise<boolean> {
   const action = getGuideAction(id);
   if (!action) return false;
-  if (action.ui === "open-ai-settings") {
-    ws.openSettings("ai");
-    return true;
+  if (action.vcs && (ws.isGit ? "git" : "svn") !== action.vcs) return false;
+  if (action.ui) {
+    if (action.ui === "open-ai-settings") {
+      ws.openSettings("ai");
+      return true;
+    }
+    return false;
   }
   if (!action.tool) return false;
   const args = action.buildArgs ? action.buildArgs(ws) : (action.args ?? {});

@@ -1,4 +1,11 @@
-export type GuideEntryKind = "view" | "control" | "operation" | "concept" | "error" | "command";
+export type GuideEntryKind =
+  | "view"
+  | "control"
+  | "operation"
+  | "concept"
+  | "error"
+  | "empty-state"
+  | "command";
 
 /**
  * One typed entry in Kestrel's curated feature index — the single source of truth for Guide.
@@ -25,4 +32,6 @@ export interface GuideEntry {
   contexts: string[];
   /** Extra match terms (English and Simplified Chinese). */
   keywords?: string[];
+  /** Optional VCS scope; omitted means shared by Git and SVN. */
+  vcs?: "svn" | "git";
 }

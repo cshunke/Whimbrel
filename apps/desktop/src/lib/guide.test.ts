@@ -55,6 +55,38 @@ describe("feature index and context trimming", () => {
     expect(ids.has("operation-resolve")).toBe(true);
   });
 
+  it("filters SVN-only and Git-only entries by the active VCS", () => {
+    const gitToolbar = selectGuideEntries({
+      view: "toolbar",
+      control: "op-git-fetch",
+      vcs: "git",
+    });
+    const gitIds = new Set(gitToolbar.map((entry) => entry.id));
+    expect(gitIds.has("op-git-fetch")).toBe(true);
+    expect(gitIds.has("op-commit")).toBe(true);
+    expect(gitIds.has("op-update")).toBe(false);
+    expect(gitIds.has("op-cleanup")).toBe(false);
+    expect(gitIds.has("op-branch-merge")).toBe(false);
+    expect(gitIds.has("op-shelves")).toBe(false);
+    expect(gitIds.has("op-health")).toBe(false);
+    expect(gitIds.has("view-svn-changes")).toBe(false);
+
+    const svnToolbar = selectGuideEntries({
+      view: "toolbar",
+      control: "op-update",
+      vcs: "svn",
+    });
+    const svnIds = new Set(svnToolbar.map((entry) => entry.id));
+    expect(svnIds.has("op-update")).toBe(true);
+    expect(svnIds.has("op-git-fetch")).toBe(false);
+    expect(svnIds.has("control-git-refs-panel")).toBe(false);
+    const svnChanges = new Set(
+      selectGuideEntries({ view: "svn-changes", vcs: "svn" }).map((entry) => entry.id)
+    );
+    expect(svnChanges.has("view-svn-changes")).toBe(true);
+    expect(svnChanges.has("control-git-stage")).toBe(false);
+  });
+
   it("maps Git and SVN tabs to VCS-agnostic context ids", () => {
     expect(activeGuideView(true, "changes")).toBe("git-changes");
     expect(activeGuideView(true, "history")).toBe("git-history");

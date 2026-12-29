@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { AlertTriangle, Check, Loader2, Sparkles, X } from "lucide-vue-next";
-import { parseUnifiedDiff } from "@/lib/diff";
+import { parseUnifiedDiff, type DiffLineKind } from "@/lib/diff";
 import { buildPreviewDiff } from "@/lib/svnConflict";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
@@ -16,7 +16,7 @@ const diffLines = computed(() => {
   return parseUnifiedDiff(buildPreviewDiff(current.currentText, current.merged));
 });
 
-function lineClass(kind: string): string {
+function lineClass(kind: DiffLineKind): string {
   switch (kind) {
     case "add":
       return "preview-add";

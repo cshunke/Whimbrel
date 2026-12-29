@@ -65,11 +65,6 @@ function askGuideOperation(control: string, name: string) {
   });
 }
 
-function gitGuideControl(action: string): string {
-  if (action === "fetch") return "op-git-fetch";
-  if (action === "pull") return "op-git-pull";
-  return "op-git-push";
-}
 // App keys the view by workspace ID. Keep every pending command bound to that repository.
 const { id: wcId, path } = store.activeWc!;
 let disposed = false;
@@ -174,9 +169,9 @@ const action = ref<GitAction["action"] | GitManageRequest["action"] | "resolve" 
 const disabled = computed(() => !status.value || loading.value || !!action.value);
 const operation = computed(() => refs.value.operation);
 const remoteActions = computed(() => [
-  { action: "fetch", icon: Download, name: t("gitFetch"), tip: t("gitFetchTip") },
-  { action: "pull", icon: ArrowDown, name: t("gitPull"), tip: t("gitPullTip") },
-  { action: "push", icon: ArrowUp, name: t("gitPush"), tip: status.value?.upstream || t("gitPushSetUpstreamTip") },
+  { action: "fetch", control: "op-git-fetch", icon: Download, name: t("gitFetch"), tip: t("gitFetchTip") },
+  { action: "pull", control: "op-git-pull", icon: ArrowDown, name: t("gitPull"), tip: t("gitPullTip") },
+  { action: "push", control: "op-git-push", icon: ArrowUp, name: t("gitPush"), tip: status.value?.upstream || t("gitPushSetUpstreamTip") },
 ] as const);
 
 let statusJson = "";
@@ -716,7 +711,7 @@ async function revealGitFile(relPath: string) {
         <GuideButton
           compact
           :question="t('guideQuestionOperation', { name: op.name })"
-          :context="{ view: 'toolbar', control: gitGuideControl(op.action) }"
+          :context="{ view: 'toolbar', control: op.control }"
         />
       </template>
       <button

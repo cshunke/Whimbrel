@@ -6,6 +6,7 @@ import {
   GUIDE_ACTION_IDS,
   canRunGuideAction,
   executeGuideAction,
+  guideActionIdsForVcs,
   isGuideActionAllowed,
 } from "@/lib/guideActions";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -44,7 +45,6 @@ describe("Guide action whitelist and execution", () => {
   });
 
   it("maps whitelisted ids to existing Operations/Tools and rejects unknown ids", () => {
-    expect(GUIDE_ACTION_IDS).toEqual(Object.keys(GUIDE_ACTIONS));
     expect(isGuideActionAllowed("open-commit-dialog")).toBe(true);
     expect(isGuideActionAllowed("update-workspace")).toBe(true);
     expect(isGuideActionAllowed("revert-checked-files")).toBe(true);
@@ -115,6 +115,34 @@ describe("Guide action whitelist and execution", () => {
       expect(revert).toHaveBeenCalledTimes(1);
       expect(revert).toHaveBeenCalledWith("/tmp/demo", ["a.txt"]);
     });
+  });
+
+  it("gates SVN-only actions and index ids out of Git Workspaces", async () => {
+    const ws = setupSvn();
+    ws.config.workingCopies[0].kind = "git";
+    ws.checkedPaths = new Set(["a.txt"]);
+    const gitIds = guideActionIdsForVcs(true);
+    expect(gitIds).toContain("open-commit-dialog");
+    expect(gitIds).not.toContain("update-workspace");
+    expect(gitIds).not.toContain("cleanup-workspace");
+    expect(gitIds).not.toContain("open-branch-dialog");
+    expect(gitIds).not.toContain("revert-checked-files");
+    expect(gitIds).not.toContain("open-repo-view");
+    const svnIds = guideActionIdsForVcs(false);
+    expect(svnIds).toContain("update-workspace");
+    expect(svnIds).toContain("revert-checked-files");
+
+    for (const id of [
+      "update-workspace",
+      "cleanup-workspace",
+      "open-branch-dialog",
+      "revert-checked-files",
+      "open-repo-view",
+    ]) {
+      expect(canRunGuideAction(ws, id), id).toBe(false);
+      expect(await executeGuideAction(ws, id), id).toBe(false);
+    }
+    expect(ws.confirmDialog).toBeNull();
   });
 
   it("refuses unavailable actions without side effects", async () => {

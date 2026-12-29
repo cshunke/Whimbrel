@@ -1,4 +1,5 @@
 use super::transport::chat_completion;
+use super::{language_hint, strip_code_fences};
 use crate::error::{Result, SvnError};
 use crate::models::AiSettings;
 use crate::path_safety::safe_wc_join;
@@ -9,34 +10,6 @@ use std::path::Path;
 pub(crate) const SVN_CONFLICT_INPUT_BUDGET: usize = 32_000;
 
 const CONFLICT_MARKERS: [&str; 4] = ["<<<<<<<", "|||||||", "=======", ">>>>>>>"];
-
-fn language_hint(settings: &AiSettings, locale: &str) -> &'static str {
-    match settings.language.as_str() {
-        "zh-CN" => "Reply in concise Simplified Chinese.",
-        "en-US" => "Reply in concise English.",
-        _ => {
-            if locale.starts_with("zh") {
-                "Reply in concise Simplified Chinese."
-            } else {
-                "Reply in concise English."
-            }
-        }
-    }
-}
-
-fn strip_code_fences(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if let Some(rest) = trimmed.strip_prefix("```") {
-        let after_lang = match rest.find('\n') {
-            Some(idx) => &rest[idx + 1..],
-            None => rest,
-        };
-        if let Some(stripped) = after_lang.trim_end().strip_suffix("```") {
-            return stripped.trim_end_matches('\r').to_string();
-        }
-    }
-    raw.to_string()
-}
 
 fn command_failed(message: String) -> SvnError {
     SvnError::CommandFailed {

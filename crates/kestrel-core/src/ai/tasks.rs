@@ -1,4 +1,5 @@
 use super::transport::chat_completion;
+use super::{language_hint, strip_code_fences};
 use crate::error::{Result, SvnError};
 use crate::models::AiSettings;
 use serde::{Deserialize, Serialize};
@@ -8,20 +9,6 @@ pub const AI_OUTPUT_CONTRACT: &str = "Output contract: conclusion first; default
 
 fn with_output_contract(prompt: String) -> String {
     format!("{prompt}\n\n{AI_OUTPUT_CONTRACT}")
-}
-
-fn language_hint(settings: &AiSettings, locale: &str) -> &'static str {
-    match settings.language.as_str() {
-        "zh-CN" => "Reply in concise Simplified Chinese.",
-        "en-US" => "Reply in concise English.",
-        _ => {
-            if locale.starts_with("zh") {
-                "Reply in concise Simplified Chinese."
-            } else {
-                "Reply in concise English."
-            }
-        }
-    }
 }
 
 fn resolve_prompt(custom: &str, default_prompt: &str, lang: &str) -> String {
@@ -219,20 +206,6 @@ pub async fn suggest_conflict_resolution(
 // ---------------------------------------------------------------------------
 // Generic tool-calling turn for the in-app AI assistant
 // ---------------------------------------------------------------------------
-
-fn strip_code_fences(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if let Some(rest) = trimmed.strip_prefix("```") {
-        let after_lang = match rest.find('\n') {
-            Some(idx) => &rest[idx + 1..],
-            None => rest,
-        };
-        if let Some(stripped) = after_lang.trim_end().strip_suffix("```") {
-            return stripped.trim_end_matches('\r').to_string();
-        }
-    }
-    raw.to_string()
-}
 
 pub async fn merge_conflict_code(
     settings: &AiSettings,

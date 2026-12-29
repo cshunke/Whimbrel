@@ -91,8 +91,11 @@ describe("Guide index coverage for wired entry points", () => {
       expect(contexts.has(context), context).toBe(true);
     }
     const kinds = new Set(GUIDE_INDEX.map((entry) => entry.kind));
-    for (const kind of ["view", "control", "operation", "concept", "error"] as const) {
+    for (const kind of ["view", "control", "operation", "concept", "error", "empty-state"] as const) {
       expect(kinds.has(kind), kind).toBe(true);
+    }
+    for (const entry of GUIDE_INDEX.filter((item) => item.id.startsWith("empty-"))) {
+      expect(entry.kind, entry.id).toBe("empty-state");
     }
   });
 

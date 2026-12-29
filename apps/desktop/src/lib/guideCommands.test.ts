@@ -31,6 +31,10 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
       binary: "svn",
       key: "svn update",
     });
+    expect(parseGuideCommandLine("/usr/local/bin/svnversion /tmp/wc")).toEqual({
+      binary: "svnversion",
+      key: "svnversion",
+    });
     expect(parseGuideCommandLine("echo svn status")).toBeNull();
     expect(parseGuideCommandLine("")).toBeNull();
   });
@@ -43,6 +47,7 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
       ["svn revert -- a.txt", "command-svn-revert", "op-revert"],
       ["svn checkout file:///repo wc", "command-svn-checkout", "view-svn-repo"],
       ["svn proplist -v --xml -- .", "command-svn-props", "op-properties"],
+      ["svnversion /tmp/wc", "command-svnversion", "op-health"],
       ["svn blame a.txt", "command-svn-blame", "view-svn-blame"],
       ["git status --porcelain=v2", "command-git-status", "view-git-changes"],
       ["git commit -m test", "command-git-commit", "control-git-commit"],
@@ -50,6 +55,9 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
       ["git push --set-upstream origin main", "command-git-push", "op-git-push"],
       ["git rebase origin/main", "command-git-rebase", "op-git-merge-rebase"],
       ["git check-ignore -z -- file", "command-git-check", "view-git-changes"],
+      ["git for-each-ref refs/heads/", "command-git-for-each-ref", "op-git-branch"],
+      ["git rev-list -1 --parents abc", "command-git-rev-list", "op-git-branch"],
+      ["git symbolic-ref --quiet HEAD", "command-git-symbolic-ref", "op-git-branch"],
     ];
     for (const [command, expectedId, operation] of expectations) {
       const entry = findGuideCommandEntry(command);
@@ -67,6 +75,7 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
     const keys = new Set(GUIDE_COMMAND_ENTRIES.flatMap((entry) => entry.cli ?? []));
     for (const command of [
       "svn --version",
+      "svnversion",
       "svn info",
       "svn status",
       "svn diff",
@@ -128,6 +137,9 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
       "git check-ignore",
       "git check-attr",
       "git show-ref",
+      "git for-each-ref",
+      "git rev-list",
+      "git symbolic-ref",
     ]) {
       expect(keys.has(command), command).toBe(true);
     }

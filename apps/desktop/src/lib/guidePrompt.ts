@@ -38,6 +38,7 @@ export function buildGuideSystemPrompt(
     ? options.allowedActionIds.join(", ")
     : "(none)";
   const contextBits: string[] = [];
+  if (options.context.vcs) contextBits.push(`vcs=${options.context.vcs}`);
   if (options.context.view) contextBits.push(`view=${options.context.view}`);
   if (options.context.dialog) contextBits.push(`dialog=${options.context.dialog}`);
   if (options.context.control) contextBits.push(`selected=${options.context.control}`);

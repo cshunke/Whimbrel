@@ -65,6 +65,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   // ---------------------------------------------------------------------------
   {
     id: "view-svn-changes",
+    vcs: "svn",
     kind: "view",
     name: "Working Copy view",
     what: "The SVN view listing local changes in the active working copy and showing the selected file's diff.",
@@ -76,6 +77,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "view-svn-log",
+    vcs: "svn",
     kind: "view",
     name: "Log view",
     what: "The SVN revision history view with search, per-revision diffs, range comparison, and AI summaries.",
@@ -87,6 +89,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "view-svn-blame",
+    vcs: "svn",
     kind: "view",
     name: "Blame view",
     what: "The SVN line-by-line attribution view for a versioned file.",
@@ -98,6 +101,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "view-svn-repo",
+    vcs: "svn",
     kind: "view",
     name: "Repository view",
     what: "The SVN repository browser for listing and acting on remote repository URLs and bookmarks.",
@@ -109,6 +113,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "view-git-changes",
+    vcs: "git",
     kind: "view",
     name: "Changes view",
     what: "The Git view listing unstaged and staged changes and showing the selected diff.",
@@ -120,6 +125,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "view-git-history",
+    vcs: "git",
     kind: "view",
     name: "History view",
     what: "The Git commit history view with search, commit details, and graph/AI summaries.",
@@ -131,6 +137,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "view-git-blame",
+    vcs: "git",
     kind: "view",
     name: "Git Blame view",
     what: "The Git line-by-line attribution view for a tracked file.",
@@ -186,6 +193,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-tab-repo",
+    vcs: "svn",
     kind: "control",
     name: "Repository tab",
     what: "The SVN-only titlebar tab that browses remote repository URLs and bookmarks.",
@@ -201,6 +209,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   // ---------------------------------------------------------------------------
   {
     id: "control-svn-filters",
+    vcs: "svn",
     kind: "control",
     name: "Status filters",
     what: "Filter pills (Changed, Conflicted, Unversioned, Locked, All) narrowing the SVN change list.",
@@ -211,6 +220,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-search",
+    vcs: "svn",
     kind: "control",
     name: "Filter files input",
     what: "A text field filtering the SVN change list by path substring.",
@@ -221,6 +231,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-view-mode",
+    vcs: "svn",
     kind: "control",
     name: "Flat list / Directory tree",
     what: "Two display modes for the SVN change list.",
@@ -231,6 +242,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-checkbox",
+    vcs: "svn",
     kind: "control",
     name: "File checkbox",
     what: "Selection checkbox on changed rows.",
@@ -241,6 +253,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-row-actions",
+    vcs: "svn",
     kind: "control",
     name: "Row hover actions",
     what: "Quick per-file buttons shown when hovering a row in Working Copy view.",
@@ -252,6 +265,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-resolve-buttons",
+    vcs: "svn",
     kind: "control",
     name: "Mine / Theirs / Resolved conflict buttons",
     what: "Manual conflict resolution buttons on a conflicted file row.",
@@ -264,6 +278,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-ai-merge",
+    vcs: "svn",
     kind: "control",
     name: "AI Merge",
     what: "AI whole-file merge for an SVN text content conflict, built from the .mine/.rOLD/.rNEW artifacts plus the marked-up working file.",
@@ -276,6 +291,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "operation-resolve",
+    vcs: "svn",
     kind: "operation",
     name: "Resolve conflict",
     what: "Mark an SVN conflict resolved using Mine, Theirs, Resolved, AI Merge, or an external merge tool.",
@@ -287,6 +303,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-update",
+    vcs: "svn",
     kind: "operation",
     name: "Update",
     what: "Sync the active SVN working copy with its repository (or fetch Git remotes in Git workspaces).",
@@ -311,6 +328,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-cleanup",
+    vcs: "svn",
     kind: "operation",
     name: "Cleanup",
     what: "Run svn cleanup to recover a locked or interrupted SVN working copy.",
@@ -323,6 +341,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-branch-merge",
+    vcs: "svn",
     kind: "operation",
     name: "Switch / Merge / Branch",
     what: "The SVN dialog for switching a working copy, merging remote changes, or creating branches and tags.",
@@ -335,6 +354,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-revert",
+    vcs: "svn",
     kind: "operation",
     name: "Revert",
     what: "Discard local changes in selected files and restore them from BASE.",
@@ -347,6 +367,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-add",
+    vcs: "svn",
     kind: "operation",
     name: "Add to SVN",
     what: "Put an unversioned file or directory under version control.",
@@ -358,6 +379,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-delete",
+    vcs: "svn",
     kind: "operation",
     name: "SVN Delete",
     what: "Remove a versioned file or directory from the working copy and schedule the deletion for commit.",
@@ -369,6 +391,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-lock",
+    vcs: "svn",
     kind: "operation",
     name: "Lock / Unlock",
     what: "Acquire or release an SVN lock on a versioned file.",
@@ -380,6 +403,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-changelist",
+    vcs: "svn",
     kind: "operation",
     name: "Assign Changelist",
     what: "Group changed files into an SVN changelist such as ignore-on-commit.",
@@ -391,6 +415,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-patch",
+    vcs: "svn",
     kind: "operation",
     name: "Create / Apply Patch",
     what: "Export selected changes as a patch file or apply a patch file to the working copy.",
@@ -402,6 +427,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-properties",
+    vcs: "svn",
     kind: "operation",
     name: "Properties",
     what: "View and edit SVN properties such as svn:ignore, svn:eol-style, or svn:externals for a path.",
@@ -413,6 +439,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-shelves",
+    vcs: "svn",
     kind: "operation",
     name: "Shelves",
     what: "Save local changes as a named shelf and restore them later.",
@@ -424,6 +451,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-health",
+    vcs: "svn",
     kind: "operation",
     name: "Health Check",
     what: "Inspect the working copy for mixed revisions, modifications, conflicts, and lock issues.",
@@ -439,6 +467,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   // ---------------------------------------------------------------------------
   {
     id: "control-git-stage",
+    vcs: "git",
     kind: "control",
     name: "Stage / Unstage",
     what: "Move file changes (or a hunk) between Unstaged and Staged groups in the Git Changes view.",
@@ -450,6 +479,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-git-discard",
+    vcs: "git",
     kind: "control",
     name: "Discard",
     what: "Discard unstaged Git changes for a file.",
@@ -461,6 +491,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-git-commit",
+    vcs: "git",
     kind: "control",
     name: "Git Commit dialog",
     what: "The Git dialog for committing staged changes with a message and optional AI-split groups.",
@@ -473,6 +504,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-git-conflict",
+    vcs: "git",
     kind: "control",
     name: "Git conflict editor",
     what: "The three-pane editor (Ours / Result / Theirs) for resolving a Git conflict, including AI Merge.",
@@ -485,6 +517,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-git-fetch",
+    vcs: "git",
     kind: "operation",
     name: "Fetch",
     what: "Download remote Git objects and update remote-tracking refs without changing your working tree.",
@@ -496,6 +529,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-git-pull",
+    vcs: "git",
     kind: "operation",
     name: "Pull",
     what: "Fetch and integrate remote changes into the current Git branch using the configured pull mode.",
@@ -507,6 +541,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-git-push",
+    vcs: "git",
     kind: "operation",
     name: "Push",
     what: "Upload local Git commits to the remote branch.",
@@ -518,6 +553,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-git-branch",
+    vcs: "git",
     kind: "operation",
     name: "Git branches, tags, stashes, and worktrees",
     what: "Manage local/remote branches, tags, stashes, and worktrees from the Git refs panel.",
@@ -529,6 +565,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "op-git-merge-rebase",
+    vcs: "git",
     kind: "operation",
     name: "Git Merge / Rebase",
     what: "Integrate another branch into the current Git branch with merge or rebase.",
@@ -541,6 +578,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
 
   {
     id: "control-git-history-search",
+    vcs: "git",
     kind: "control",
     name: "History search",
     what: "The search field and scope controls (current branch / all branches) in Git History view.",
@@ -552,6 +590,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-git-refs-panel",
+    vcs: "git",
     kind: "control",
     name: "Git refs panel",
     what: "The sidebar panel listing local branches, remote branches, tags, stashes, remotes, and worktrees.",
@@ -563,6 +602,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-git-blame-input",
+    vcs: "git",
     kind: "control",
     name: "Git Blame path input",
     what: "The path field and Blame button that load line-by-line attribution for a tracked file.",
@@ -574,6 +614,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-log-search",
+    vcs: "svn",
     kind: "control",
     name: "Log search and filters",
     what: "The search field, author/date filters, compare-range and AI summary controls in SVN Log view.",
@@ -585,6 +626,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-blame-ignore-ws",
+    vcs: "svn",
     kind: "control",
     name: "Blame revision, ignore whitespace, and open in editor controls",
     what: "The Blame view toolbar controls for viewing a specific revision, ignoring whitespace, and opening the file.",
@@ -596,6 +638,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "control-svn-repo-toolbar",
+    vcs: "svn",
     kind: "control",
     name: "Repository URL bar and remote actions",
     what: "The URL input, Go up, New folder, Import, Export, View log, and Checkout actions in Repository view.",
@@ -611,6 +654,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   // ---------------------------------------------------------------------------
   {
     id: "view-commit-dialog-svn",
+    vcs: "svn",
     kind: "view",
     name: "SVN Commit dialog",
     what: "The dialog showing files to commit, recent messages, commit message, and unversioned file choices.",
@@ -639,7 +683,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     what: "Opens the optional AI Assistant chat panel for open-ended questions and Assistant Tools.",
     where: "Sparkles icon in the titlebar toolbar (shortcut ⌘⇧A / Ctrl+Shift+A).",
     effect: "Opens the chat panel; it is no longer the primary AI surface and does not host Guide answers.",
-    contexts: ["toolbar"],
+    contexts: ["toolbar", "svn-changes", "svn-log", "svn-blame", "svn-repo", "git-changes", "git-history", "git-blame"],
     keywords: ["assistant", "chat", "ai", "助手", "对话"],
   },
   {
@@ -649,7 +693,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     what: "Toggles the Command Transcript drawer.",
     where: "Terminal icon in the titlebar toolbar.",
     effect: "Shows recorded svn/git commands with status, output, and duration.",
-    contexts: ["toolbar"],
+    contexts: ["toolbar", "svn-changes", "svn-log", "svn-blame", "svn-repo", "git-changes", "git-history", "git-blame"],
     keywords: ["transcript", "command log", "命令日志"],
   },
 
@@ -658,6 +702,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   // ---------------------------------------------------------------------------
   {
     id: "error-auth-required",
+    vcs: "svn",
     kind: "error",
     name: "Authentication required",
     what: "The SVN repository rejected the request and needs credentials.",
@@ -669,6 +714,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "error-wc-locked",
+    vcs: "svn",
     kind: "error",
     name: "Working copy is locked",
     what: "An interrupted SVN Operation left working-copy locks behind.",
@@ -704,6 +750,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "error-conflict-markers",
+    vcs: "svn",
     kind: "error",
     name: "Conflict markers remain",
     what: "The file still contains unresolved conflict markers so it cannot be committed.",
@@ -716,6 +763,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "error-ai-merge-rejected",
+    vcs: "svn",
     kind: "error",
     name: "AI merge output rejected",
     what: "The AI merge result was empty, still contained conflict markers, or was too large to generate safely.",
@@ -726,7 +774,8 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "empty-svn-clean",
-    kind: "error",
+    vcs: "svn",
+    kind: "empty-state",
     name: "Working copy is clean",
     what: "There are no local changes in the SVN working copy to display.",
     where: "Working Copy view when the change list is empty.",
@@ -737,7 +786,8 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "empty-svn-no-matches",
-    kind: "error",
+    vcs: "svn",
+    kind: "empty-state",
     name: "No changes match the current search or filters",
     what: "The working copy has changes, but the current search text or filter pills hide them all.",
     where: "Working Copy view empty state.",
@@ -747,7 +797,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "empty-log",
-    kind: "error",
+    kind: "empty-state",
     name: "No log entries found",
     what: "The log query returned no revisions for the current target, search text, or filter.",
     where: "Log view and Git History view empty state.",
@@ -758,7 +808,8 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "empty-git-clean",
-    kind: "error",
+    vcs: "git",
+    kind: "empty-state",
     name: "No Git changes",
     what: "The Git working tree has no unstaged or staged changes.",
     where: "Git Changes view empty state.",
@@ -769,7 +820,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "empty-blame",
-    kind: "error",
+    kind: "empty-state",
     name: "No file selected for Blame",
     what: "The Blame view has no tracked file to annotate yet.",
     where: "Blame view empty state.",
@@ -780,7 +831,8 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "empty-repo",
-    kind: "error",
+    vcs: "svn",
+    kind: "empty-state",
     name: "Repository browser empty",
     what: "No repository URL or bookmark is selected for browsing.",
     where: "Repository view empty state.",
@@ -790,7 +842,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
   {
     id: "empty-transcript",
-    kind: "error",
+    kind: "empty-state",
     name: "No commands in transcript",
     what: "No svn/git command has been recorded yet in this session.",
     where: "Command Transcript drawer empty state.",
@@ -827,6 +879,7 @@ export interface GuideSelectionContext {
   control?: string | null;
   surface?: string | null;
   commandEntryId?: string | null;
+  vcs?: "svn" | "git" | null;
 }
 
 /**
@@ -853,13 +906,18 @@ export function selectGuideEntries(
       .flatMap((entry) => [entry.operation, entry.action])
       .filter((value): value is string => Boolean(value))
   );
-  return index.filter(
-    (entry) =>
+  return index.filter((entry) => {
+    const pinned = selectedIds.has(entry.id) || relatedIds.has(entry.id);
+    const matchesContext =
+      pinned ||
       entry.contexts.includes("all") ||
-      selectedIds.has(entry.id) ||
-      relatedIds.has(entry.id) ||
-      entry.contexts.some((ctx) => active.has(ctx))
-  );
+      entry.contexts.some((ctx) => active.has(ctx));
+    if (!matchesContext) return false;
+    // Explicitly selected entries (e.g. a transcript command from another VCS)
+    // and their mapped Operation stay visible; contextual entries follow the VCS.
+    if (pinned) return true;
+    return !context.vcs || !entry.vcs || entry.vcs === context.vcs;
+  });
 }
 
 export function formatGuideEntries(entries: GuideEntry[]): string {

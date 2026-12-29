@@ -41,6 +41,13 @@ export const GUIDE_COMMAND_ENTRIES: GuideEntry[] = [
     effect: "Kestrel checks the installed Subversion version at startup; no working copy is changed.",
   }),
   commandEntry({
+    id: "svnversion",
+    commands: ["svnversion"],
+    what: "Reports the working copy revision range for the Health Check.",
+    operationName: "Health Check",
+    operation: "op-health",
+  }),
+  commandEntry({
     id: "svn-info",
     commands: ["svn info"],
     what: "Reads the working copy URL, repository root, and revision.",
@@ -434,10 +441,31 @@ export const GUIDE_COMMAND_ENTRIES: GuideEntry[] = [
     operationName: "Git branches, tags, stashes, and worktrees",
     operation: "op-git-branch",
   }),
+  commandEntry({
+    id: "git-for-each-ref",
+    commands: ["git for-each-ref"],
+    what: "Lists branches, tags, and other refs with their commit metadata.",
+    operationName: "Git branches, tags, stashes, and worktrees",
+    operation: "op-git-branch",
+  }),
+  commandEntry({
+    id: "git-rev-list",
+    commands: ["git rev-list"],
+    what: "Reads commit ancestry and parent history for branch operations.",
+    operationName: "Git branches, tags, stashes, and worktrees",
+    operation: "op-git-branch",
+  }),
+  commandEntry({
+    id: "git-symbolic-ref",
+    commands: ["git symbolic-ref"],
+    what: "Reads or updates the symbolic ref such as HEAD.",
+    operationName: "Git branches, tags, stashes, and worktrees",
+    operation: "op-git-branch",
+  }),
 ];
 
 export interface ParsedGuideCommand {
-  binary: "svn" | "git";
+  binary: "svn" | "git" | "svnversion";
   key: string;
 }
 
@@ -451,9 +479,16 @@ export function parseGuideCommandLine(commandLine: string): ParsedGuideCommand |
     .pop()
     ?.toLowerCase()
     .replace(/\.exe$/, "");
-  const binary: "svn" | "git" | null =
-    base === "svn" ? "svn" : base === "git" ? "git" : null;
+  const binary: "svn" | "git" | "svnversion" | null =
+    base === "svn"
+      ? "svn"
+      : base === "git"
+        ? "git"
+        : base === "svnversion"
+          ? "svnversion"
+          : null;
   if (!binary) return null;
+  if (binary === "svnversion") return { binary, key: "svnversion" };
   let sub = "";
   for (let i = 1; i < tokens.length; i++) {
     const token = tokens[i];
