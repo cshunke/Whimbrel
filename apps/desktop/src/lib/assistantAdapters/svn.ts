@@ -330,7 +330,7 @@ export async function runSvnAssistantTool(
         }
         ws.checkedPaths = new Set(tracked);
         ws.commitDraftUnversioned = unversioned;
-        ws.commitDraftMessage = typeof args.message === "string" ? args.message : "";
+        ws.commitDraftMessage = typeof args.message === "string" ? args.message : null;
         ws.showCommitModal = true;
         return {
           content: `Opened Commit dialog with ${tracked.length} tracked and ${unversioned.length} unversioned files${ignored > 0 ? `; ${ignored} invalid path(s) ignored` : ""}.`,

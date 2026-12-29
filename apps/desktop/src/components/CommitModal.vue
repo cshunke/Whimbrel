@@ -52,22 +52,42 @@ async function refreshHygiene() {
   }
 }
 
+function restoreDraft() {
+  const draft = store.consumeCommitDraft();
+  message.value = draft.message;
+  selectedUnversioned.value = new Set(draft.unversioned);
+}
+
 watch(
   () => store.showCommitModal,
   (isOpen) => {
     if (isOpen) {
-      selectedUnversioned.value = new Set();
-      if (store.commitDraftMessage) {
-        message.value = store.commitDraftMessage;
-        store.commitDraftMessage = "";
-      }
-      if (store.commitDraftUnversioned.length > 0) {
-        selectedUnversioned.value = new Set(store.commitDraftUnversioned);
-        store.commitDraftUnversioned = [];
-      }
+      restoreDraft();
+    } else {
+      store.flushCommitDraftSave();
     }
+  },
+  { immediate: true }
+);
+
+watch(
+  () => store.activeWcId,
+  () => {
+    if (!store.showCommitModal) return;
+    store.flushCommitDraftSave();
+    restoreDraft();
   }
 );
+
+watch(message, (value) => {
+  if (!store.showCommitModal) return;
+  store.saveCommitDraft({ message: value, unversioned: Array.from(selectedUnversioned.value) });
+});
+
+watch(selectedUnversioned, (value) => {
+  if (!store.showCommitModal) return;
+  store.saveCommitDraft({ message: message.value, unversioned: Array.from(value) });
+});
 
 const unversionedFiles = computed(() =>
   store.statusEntries.filter((e) => e.itemStatus === "unversioned")

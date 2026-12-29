@@ -183,7 +183,7 @@ export async function runGitAssistantTool(
             ? requested.filter((p) => !stagedPaths.has(p)).length
             : 0;
           ws.gitCommitDraftMessage =
-            typeof args.message === "string" ? args.message.trim() : "";
+            typeof args.message === "string" ? args.message.trim() : null;
           ws.showGitCommitModal = true;
           return {
             content: `Opened Git Commit modal with drafted message. ${staged.length} staged file(s) will be committed${ignored > 0 ? `; ${ignored} requested path(s) are not staged and were ignored` : ""}.`,

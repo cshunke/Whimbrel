@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { AlertTriangle, CheckCircle2, History, Layers, Loader2, ShieldCheck, Sparkles, X } from "lucide-vue-next";
 import { git, type GitFile } from "@/lib/git";
 import type { CommitSplitGroup, HygieneIssue } from "@/types/svn";
@@ -81,17 +81,23 @@ watch(
     if (isOpen) {
       showHistory.value = false;
       splitGroups.value = [];
-      if (store.gitCommitDraftMessage) {
-        message.value = store.gitCommitDraftMessage;
-        store.gitCommitDraftMessage = "";
-      }
+      message.value = store.consumeCommitDraft().message;
       void refreshHygiene();
       nextTick(() => textareaRef.value?.focus());
     } else {
+      store.flushCommitDraftSave();
       hygiene.value = [];
     }
-  }
+  },
+  { immediate: true }
 );
+
+watch(message, (value) => {
+  if (!props.open) return;
+  store.saveCommitDraft({ message: value });
+});
+
+onBeforeUnmount(() => store.flushCommitDraftSave());
 
 watch(
   () => store.gitCommitSucceededSeq,

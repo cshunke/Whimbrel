@@ -6,6 +6,13 @@ import { pickScopedCredential, urlWithinScope } from "@/lib/repoAuth";
 import { effectiveLocale, setAppLocale, t } from "@/lib/i18n";
 import { applyAppearanceCssVars, resolveAppIconVariant } from "@/lib/appearance";
 import { routeAppError } from "@/lib/errorRouting";
+import {
+  clearCommitDraft as clearStoredCommitDraft,
+  readCommitDraft,
+  writeCommitDraft,
+  type CommitDraft,
+  type CommitDraftInput,
+} from "@/lib/commitDraft";
 import { useAppUpdateStore } from "@/stores/appUpdate";
 import kestrelLightIcon from "@/assets/kestrel-light.png";
 import kestrelDarkIcon from "@/assets/kestrel-dark.png";
@@ -174,6 +181,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const gitConflictFile = ref<string | null>(null);
   const showGitCommitModal = ref(false);
   const gitCommitInProgress = ref(false);
+  const svnCommitInProgress = ref(false);
   const gitCommitSucceededSeq = ref(0);
   const gitIntegrateMode = ref<"merge" | "rebase" | null>(null);
   const sidebarCollapsed = ref(localStorage.getItem("kestrel.sidebarCollapsed") === "1");
@@ -185,6 +193,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const showAddModal = ref(false);
   const addModalPreset = ref<{ mode?: "local" | "checkout" | "repo"; group?: string }>({});
   const showBranchModal = ref(false);
+  const branchMergeInProgress = ref(false);
   const showSettingsModal = ref(false);
   const settingsTab = ref<SettingsTab>("general");
   const summaryPerspective = ref<"general" | "review" | "release" | "testing" | "risk" | "report">(
@@ -203,8 +212,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const healthLoading = ref(false);
   const showRevisionGraph = ref(false);
   const showCommandPalette = ref(false);
-  const commitDraftMessage = ref("");
-  const commitDraftUnversioned = ref<string[]>([]);
+  const commitDraftMessage = ref<string | null>(null);
+  const commitDraftUnversioned = ref<string[] | null>(null);
   const branchPreset = ref<{ mode?: "switch" | "merge" | "branch"; targetUrl?: string } | null>(null);
   const aiResultModal = ref<{
     title: string;
@@ -236,6 +245,25 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     setLocalModal(openKey, false);
     closer?.();
     return true;
+  }
+  function closeCommitModal(): boolean {
+    if (svnCommitInProgress.value) return false;
+    showCommitModal.value = false;
+    return true;
+  }
+  function closeBranchModal(): boolean {
+    if (branchMergeInProgress.value) return false;
+    showBranchModal.value = false;
+    return true;
+  }
+  async function withBranchMergeLock<T>(action: () => Promise<T>): Promise<T | undefined> {
+    if (branchMergeInProgress.value) return undefined;
+    branchMergeInProgress.value = true;
+    try {
+      return await action();
+    } finally {
+      branchMergeInProgress.value = false;
+    }
   }
   function requestCloseGitConflict() {
     gitConflictCloseSeq.value++;
@@ -296,8 +324,83 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
   const gitTab = ref<"changes" | "history" | "blame">("changes");
   const gitTabSeq = ref(0);
-  const gitCommitDraftMessage = ref("");
+  const gitCommitDraftMessage = ref<string | null>(null);
   const gitCloning = ref(false);
+
+  const COMMIT_DRAFT_SAVE_DELAY_MS = 300;
+  let commitDraftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingCommitDraftSave: { workspaceId: string; draft: CommitDraftInput } | null = null;
+
+  function flushCommitDraftSave(): void {
+    if (commitDraftSaveTimer !== null) {
+      clearTimeout(commitDraftSaveTimer);
+      commitDraftSaveTimer = null;
+    }
+    if (!pendingCommitDraftSave) return;
+    const { workspaceId, draft } = pendingCommitDraftSave;
+    pendingCommitDraftSave = null;
+    writeCommitDraft(workspaceId, draft);
+  }
+
+  function loadCommitDraft(): CommitDraft {
+    flushCommitDraftSave();
+    const workspaceId = activeWcId.value;
+    return workspaceId ? readCommitDraft(workspaceId) : { message: "", unversioned: [] };
+  }
+
+  function consumeCommitDraft(): CommitDraft {
+    const stored = loadCommitDraft();
+    if (isGit.value) {
+      const oneShot = gitCommitDraftMessage.value;
+      if (oneShot === null) return stored;
+      gitCommitDraftMessage.value = null;
+      return { message: oneShot, unversioned: [] };
+    }
+    let message = stored.message;
+    let unversioned = stored.unversioned;
+    if (commitDraftMessage.value !== null) {
+      message = commitDraftMessage.value;
+      commitDraftMessage.value = null;
+    }
+    if (commitDraftUnversioned.value !== null) {
+      unversioned = [...commitDraftUnversioned.value];
+      commitDraftUnversioned.value = null;
+    }
+    return { message, unversioned };
+  }
+
+  function saveCommitDraft(draft: CommitDraftInput): void {
+    const workspaceId = activeWcId.value;
+    if (!workspaceId) return;
+    if (pendingCommitDraftSave && pendingCommitDraftSave.workspaceId !== workspaceId) {
+      flushCommitDraftSave();
+    }
+    pendingCommitDraftSave = {
+      workspaceId,
+      draft: {
+        message: draft.message,
+        ...(draft.unversioned !== undefined ? { unversioned: [...draft.unversioned] } : {}),
+      },
+    };
+    if (commitDraftSaveTimer !== null) clearTimeout(commitDraftSaveTimer);
+    commitDraftSaveTimer = setTimeout(() => {
+      commitDraftSaveTimer = null;
+      flushCommitDraftSave();
+    }, COMMIT_DRAFT_SAVE_DELAY_MS);
+  }
+
+  function clearCommitDraft(workspaceId?: string): void {
+    const id = workspaceId ?? activeWcId.value;
+    if (!id) return;
+    if (pendingCommitDraftSave?.workspaceId === id) {
+      if (commitDraftSaveTimer !== null) {
+        clearTimeout(commitDraftSaveTimer);
+        commitDraftSaveTimer = null;
+      }
+      pendingCommitDraftSave = null;
+    }
+    clearStoredCommitDraft(id);
+  }
 
   const activeRepo = computed<RepoBookmark | null>(
     () => config.value.repositories.find((r) => r.id === activeRepoId.value) ?? null
@@ -1168,25 +1271,39 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     return await runWcAction(t("actionCleanup"), () => api.svnCleanup(wc.path));
   }
 
-  async function commitFiles(paths: string[], message: string): Promise<boolean> {
+  async function commitFiles(
+    paths: string[],
+    message: string,
+    addPaths: string[] = []
+  ): Promise<boolean> {
     const wc = activeWc.value;
-    if (!wc) return false;
-    const taskId = newTaskId();
-    busyAction.value = t("taskCommit");
+    if (!wc || svnCommitInProgress.value) return false;
+    svnCommitInProgress.value = true;
     try {
-      await api.svnCommitTask(taskId, wc.path, paths, message, wc.repoRoot, wc.username);
-      config.value = await api.loadWorkspace();
-      checkedPaths.value = new Set();
-      showCommitModal.value = false;
-      notify("success", t("completed", { action: t("actionCommit") }));
-      await refreshStatus();
-      return true;
-    } catch (e) {
-      handleError(e, wc.repoRoot, () => commitFiles(paths, message));
-      return false;
+      if (addPaths.length > 0) {
+        const added = await addFiles(addPaths);
+        if (!added) return false;
+      }
+      const taskId = newTaskId();
+      busyAction.value = t("taskCommit");
+      try {
+        await api.svnCommitTask(taskId, wc.path, paths, message, wc.repoRoot, wc.username);
+        config.value = await api.loadWorkspace();
+        clearCommitDraft(wc.id);
+        checkedPaths.value = new Set();
+        showCommitModal.value = false;
+        notify("success", t("completed", { action: t("actionCommit") }));
+        await refreshStatus();
+        return true;
+      } catch (e) {
+        handleError(e, wc.repoRoot, () => commitFiles(paths, message));
+        return false;
+      } finally {
+        busyAction.value = null;
+        await refreshTranscript();
+      }
     } finally {
-      busyAction.value = null;
-      await refreshTranscript();
+      svnCommitInProgress.value = false;
     }
   }
 
@@ -1958,6 +2075,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function removeWorkingCopy(id: string) {
     try {
       config.value = await api.removeWorkingCopy(id);
+      clearCommitDraft(id);
       if (activeWcId.value === id) {
         activeWcId.value = config.value.workingCopies[0]?.id ?? null;
         if (activeWcId.value) await selectWorkingCopy(activeWcId.value);
@@ -2148,6 +2266,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     gitConflictFile,
     showGitCommitModal,
     gitCommitInProgress,
+    svnCommitInProgress,
     gitCommitSucceededSeq,
     gitIntegrateMode,
     sidebarCollapsed,
@@ -2194,6 +2313,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     showAddModal,
     addModalPreset,
     showBranchModal,
+    branchMergeInProgress,
     showSettingsModal,
     settingsTab,
     summaryPerspective,
@@ -2215,6 +2335,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     showCommandPalette,
     commitDraftMessage,
     commitDraftUnversioned,
+    loadCommitDraft,
+    consumeCommitDraft,
+    saveCommitDraft,
+    flushCommitDraftSave,
+    clearCommitDraft,
     branchPreset,
     aiResultModal,
     authPrompt,
@@ -2278,6 +2403,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     gitConflictCloseSeq,
     setLocalModal,
     closeLocalModal,
+    closeCommitModal,
+    closeBranchModal,
+    withBranchMergeLock,
     loadShelves,
     openShelves,
     saveShelf,
