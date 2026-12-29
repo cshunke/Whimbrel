@@ -24,19 +24,15 @@ describe("resolveGitChangeSelection", () => {
     expect(resolveGitChangeSelection(normal, null, "previous")).toEqual(entry("c.ts"));
   });
 
-  it("moves to the adjacent entry and stays at either end of the list", () => {
+  it("moves to the adjacent entry and reports no move past either end", () => {
     expect(resolveGitChangeSelection(normal, { source: "working", file: "a.ts" }, "next")).toEqual(
       entry("b.ts")
     );
     expect(resolveGitChangeSelection(normal, { source: "working", file: "b.ts" }, "previous")).toEqual(
       entry("a.ts")
     );
-    expect(resolveGitChangeSelection(normal, { source: "working", file: "a.ts" }, "previous")).toEqual(
-      entry("a.ts")
-    );
-    expect(resolveGitChangeSelection(normal, { source: "working", file: "c.ts" }, "next")).toEqual(
-      entry("c.ts")
-    );
+    expect(resolveGitChangeSelection(normal, { source: "working", file: "a.ts" }, "previous")).toBeNull();
+    expect(resolveGitChangeSelection(normal, { source: "working", file: "c.ts" }, "next")).toBeNull();
   });
 
   it("moves across the working and staged groups", () => {
@@ -49,15 +45,28 @@ describe("resolveGitChangeSelection", () => {
     ).toEqual(entry("a.ts"));
   });
 
-  it("never selects a conflicted entry", () => {
+  it("skips over conflicted entries in both directions", () => {
     const withConflict = [entry("a.ts"), entry("b.ts", true), entry("c.ts")];
     expect(
       resolveGitChangeSelection(withConflict, { source: "working", file: "a.ts" }, "next")
-    ).toBeNull();
+    ).toEqual(entry("c.ts"));
     expect(
       resolveGitChangeSelection(withConflict, { source: "working", file: "c.ts" }, "previous")
-    ).toBeNull();
+    ).toEqual(entry("a.ts"));
+  });
+
+  it("finds the first selectable entry when the nearest rows are conflicted", () => {
+    expect(
+      resolveGitChangeSelection([entry("a.ts", true), entry("b.ts")], null, "next")
+    ).toEqual(entry("b.ts"));
+    expect(
+      resolveGitChangeSelection([entry("a.ts"), entry("b.ts", true)], null, "previous")
+    ).toEqual(entry("a.ts"));
+  });
+
+  it("returns null when every entry is conflicted", () => {
     expect(resolveGitChangeSelection([entry("a.ts", true)], null, "next")).toBeNull();
+    expect(resolveGitChangeSelection([entry("a.ts", true)], null, "previous")).toBeNull();
   });
 
   it("returns null for an empty list", () => {

@@ -4,9 +4,11 @@ import { usePreview } from "@/lib/useGitPreview";
 import { splitFilePath } from "@/lib/gitRefs";
 import { computeVirtualWindow, scrollTopToRevealRow } from "@/lib/virtualWindow";
 import {
+  resolveChangesListKey,
   resolveGitChangeSelection,
   type GitChangeEntry,
   type GitChangeSource,
+  type KeyboardTargetLike,
 } from "@/lib/changesKeyboard";
 import {
   AlertTriangle, ArrowDown, ArrowUp, Check, CheckCircle2, ChevronDown, Copy, Download,
@@ -65,9 +67,9 @@ function statusCodeColor(code: string): string {
 
 function onListKeyDown(e: KeyboardEvent) {
   if (tab.value !== "changes" || store.anyModalOpen || store.gitConflictFile || stash.value) return;
-  const target = e.target as HTMLElement | null;
-  if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const target = e.target instanceof HTMLElement ? e.target : document.activeElement;
+  const action = resolveChangesListKey(e.key, target as KeyboardTargetLike | null);
+  if (action !== "next" && action !== "previous") return;
 
   const flat: GitChangeEntry[] = [];
   for (const g of groups.value) {
@@ -77,11 +79,7 @@ function onListKeyDown(e: KeyboardEvent) {
   }
   if (flat.length === 0) return;
   e.preventDefault();
-  const next = resolveGitChangeSelection(
-    flat,
-    selectedChange.value,
-    e.key === "ArrowDown" ? "next" : "previous"
-  );
+  const next = resolveGitChangeSelection(flat, selectedChange.value, action);
   if (next) {
     selection.value = { source: next.source, file: next.file };
     revealChangeRow(next.source, next.file);
@@ -261,18 +259,23 @@ function revealChangeRow(source: GitChangeSource, file: string) {
   const el = groupScrollEls[source];
   if (!group || idx < 0 || !el) return;
   nextTick(() => {
-    for (const row of el.querySelectorAll<HTMLElement>("[data-git-change-row]")) {
-      if (row.dataset.gitChangeRow === `${source}:${file}`) {
-        row.scrollIntoView({ block: "nearest" });
-        return;
-      }
+    const findRow = () =>
+      Array.from(el.querySelectorAll<HTMLElement>("[data-git-change-row]")).find(
+        (row) => row.dataset.gitChangeRow === `${source}:${file}`
+      ) ?? null;
+    const rendered = findRow();
+    if (rendered) {
+      rendered.scrollIntoView({ block: "nearest" });
+      return;
     }
-    // The target row is outside the virtual window: jump the window to it.
+    // The target row is outside the virtual window: jump the window to it,
+    // then let layout measure the real row height before fine-tuning scroll.
     const state = groupScroll.value[source];
     const height = el.clientHeight > 0 ? el.clientHeight : state.height;
     const top = scrollTopToRevealRow(idx, group.entries.length, el.scrollTop, height, FILE_ROW_HEIGHT);
     el.scrollTop = top;
     groupScroll.value[source] = { top, height };
+    nextTick(() => findRow()?.scrollIntoView({ block: "nearest" }));
   });
 }
 

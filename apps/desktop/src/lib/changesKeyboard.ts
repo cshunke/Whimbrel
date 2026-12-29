@@ -135,8 +135,9 @@ export function resolveChangesListKey(
 }
 
 /**
- * Resolves the next keyboard-selected Git change. Selection moves to the
- * adjacent row across both groups; conflicted entries are never selected.
+ * Resolves the next keyboard-selected Git change. Selection moves across both
+ * groups and skips over conflicted entries, so keyboard navigation never lands
+ * on a conflict and never stalls before one.
  */
 export function resolveGitChangeSelection(
   entries: readonly GitChangeEntry[],
@@ -144,17 +145,19 @@ export function resolveGitChangeSelection(
   direction: "next" | "previous"
 ): GitChangeEntry | null {
   if (entries.length === 0) return null;
+  const step = direction === "next" ? 1 : -1;
   const currentIndex = current
     ? entries.findIndex((entry) => entry.source === current.source && entry.file === current.file)
     : -1;
-  const nextIndex =
-    direction === "next"
-      ? currentIndex < 0
+  let index =
+    currentIndex < 0
+      ? direction === "next"
         ? 0
-        : Math.min(entries.length - 1, currentIndex + 1)
-      : currentIndex < 0
-        ? entries.length - 1
-        : Math.max(0, currentIndex - 1);
-  const next = entries[nextIndex];
-  return next && !next.conflicted ? next : null;
+        : entries.length - 1
+      : currentIndex + step;
+  for (; index >= 0 && index < entries.length; index += step) {
+    const candidate = entries[index];
+    if (!candidate.conflicted) return candidate;
+  }
+  return null;
 }
