@@ -54,8 +54,6 @@ watch(
 const imageCompareMode = ref<"side-by-side" | "slider">("side-by-side");
 const sliderPos = ref(50);
 
-const DIFF_OVERSCAN = 30;
-const DIFF_VIRTUAL_THRESHOLD = 200;
 const HUNK_SCROLL_MARGIN = 16;
 
 const scrollContainer = ref<HTMLElement | null>(null);
@@ -319,9 +317,7 @@ function computeRowWindow(total: number) {
     scrollTop.value,
     viewportHeight.value,
     rowHeights,
-    appliedEstimate,
-    DIFF_OVERSCAN,
-    DIFF_VIRTUAL_THRESHOLD
+    appliedEstimate
   );
 }
 
@@ -647,7 +643,7 @@ function jumpHunk(delta: 1 | -1) {
             v-for="(line, idx) in visiblePlainLines"
             :key="plainWindow.start + idx"
             :data-row-index="plainWindow.start + idx"
-            data-row-kind="code"
+            :data-row-kind="line.length > 0 ? 'code' : 'empty'"
           >
             <td
               class="w-12 px-2.5 text-right align-top tabular-nums select-none text-[11px] border-r"
@@ -699,7 +695,13 @@ function jumpHunk(delta: 1 | -1) {
             v-for="(row, idx) in visibleSplitRows"
             :key="splitWindow.start + idx"
             :data-row-index="splitWindow.start + idx"
-            :data-row-kind="row.kind === 'hunk' ? 'hunk' : 'code'"
+            :data-row-kind="
+              row.kind === 'hunk'
+                ? 'hunk'
+                : row.leftText.length > 0 || row.rightText.length > 0
+                  ? 'code'
+                  : 'empty'
+            "
           >
             <template v-if="row.kind === 'hunk'">
               <td
@@ -808,7 +810,15 @@ function jumpHunk(delta: 1 | -1) {
             v-for="(line, idx) in visibleUnifiedLines"
             :key="unifiedWindow.start + idx"
             :data-row-index="unifiedWindow.start + idx"
-            :data-row-kind="line.kind === 'hunk' ? 'hunk' : line.kind === 'meta' ? 'meta' : 'code'"
+            :data-row-kind="
+              line.kind === 'hunk'
+                ? 'hunk'
+                : line.kind === 'meta'
+                  ? 'meta'
+                  : line.text.length > 0
+                    ? 'code'
+                    : 'empty'
+            "
           >
             <template v-if="line.kind === 'hunk'">
               <td

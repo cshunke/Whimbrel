@@ -2,13 +2,27 @@ export interface VariableVirtualWindow extends VirtualWindow {
   totalHeight: number;
 }
 
+export type RowHeightCache = ReadonlyArray<number | undefined> | undefined;
+
 function effectiveRowHeight(
-  heights: ReadonlyArray<number | undefined> | undefined,
+  heights: RowHeightCache,
   index: number,
   estimatedHeight: number
 ): number {
   const measured = heights?.[index];
   return measured !== undefined && measured > 0 ? measured : estimatedHeight;
+}
+
+function heightBefore(
+  heights: RowHeightCache,
+  estimatedHeight: number,
+  index: number
+): number {
+  let offset = 0;
+  for (let i = 0; i < index; i++) {
+    offset += effectiveRowHeight(heights, i, estimatedHeight);
+  }
+  return offset;
 }
 
 /**
@@ -21,7 +35,7 @@ export function computeVariableWindow(
   total: number,
   scrollTop: number,
   viewportHeight: number,
-  heights: ReadonlyArray<number | undefined> | undefined,
+  heights: RowHeightCache,
   estimatedHeight: number,
   overscan = 30,
   threshold = 200
@@ -62,20 +76,13 @@ export function computeVariableWindow(
 
   const start = Math.max(0, firstVisible - overscan);
   const end = Math.min(safeTotal, lastVisible + 1 + overscan);
-
-  let topPad = 0;
-  for (let i = 0; i < start; i++) {
-    topPad += effectiveRowHeight(heights, i, estimatedHeight);
-  }
-  let renderedHeight = 0;
-  for (let i = start; i < end; i++) {
-    renderedHeight += effectiveRowHeight(heights, i, estimatedHeight);
-  }
+  const topPad = heightBefore(heights, estimatedHeight, start);
+  const renderedEnd = heightBefore(heights, estimatedHeight, end);
   return {
     start,
     end,
     topPad,
-    bottomPad: Math.max(0, totalHeight - topPad - renderedHeight),
+    bottomPad: Math.max(0, totalHeight - renderedEnd),
     totalHeight,
   };
 }
@@ -87,17 +94,13 @@ export function computeVariableWindow(
 export function scrollOffsetForRow(
   rowIndex: number,
   total: number,
-  heights: ReadonlyArray<number | undefined> | undefined,
+  heights: RowHeightCache,
   estimatedHeight: number
 ): number {
   const safeTotal = Math.max(0, Math.floor(total));
   if (safeTotal === 0 || estimatedHeight <= 0) return 0;
   const target = Math.min(safeTotal - 1, Math.max(0, Math.floor(rowIndex)));
-  let offset = 0;
-  for (let i = 0; i < target; i++) {
-    offset += effectiveRowHeight(heights, i, estimatedHeight);
-  }
-  return offset;
+  return heightBefore(heights, estimatedHeight, target);
 }
 
 /**
@@ -138,7 +141,7 @@ export interface ScrollAnchor {
 export function captureScrollAnchor(
   scrollTop: number,
   total: number,
-  heights: ReadonlyArray<number | undefined> | undefined,
+  heights: RowHeightCache,
   estimatedHeight: number
 ): ScrollAnchor {
   const safeTotal = Math.max(0, Math.floor(total));
@@ -168,16 +171,13 @@ export function captureScrollAnchor(
 export function scrollOffsetForAnchor(
   anchor: ScrollAnchor,
   total: number,
-  heights: ReadonlyArray<number | undefined> | undefined,
+  heights: RowHeightCache,
   estimatedHeight: number
 ): number {
   const safeTotal = Math.max(0, Math.floor(total));
   if (safeTotal === 0 || estimatedHeight <= 0) return 0;
   const index = Math.min(safeTotal - 1, Math.max(0, Math.floor(anchor.index)));
-  let offset = 0;
-  for (let i = 0; i < index; i++) {
-    offset += effectiveRowHeight(heights, i, estimatedHeight);
-  }
+  const offset = heightBefore(heights, estimatedHeight, index);
   const height = effectiveRowHeight(heights, index, estimatedHeight);
   return offset + Math.min(Math.max(0, anchor.offset), height);
 }

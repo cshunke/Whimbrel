@@ -31,6 +31,7 @@ describe("core view SSR mount smoke tests", () => {
     app.use(createPinia());
     const html = await renderToString(app);
     expect(html).toContain("src/app.ts");
+    expect(html).toContain("whitespace-pre-wrap break-words");
   });
 
   it("applies wrap to unified diffs", async () => {
