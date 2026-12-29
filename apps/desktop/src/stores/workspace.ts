@@ -3,13 +3,13 @@ import { computed, ref } from "vue";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import { pickScopedCredential, urlWithinScope } from "@/lib/repoAuth";
-import { effectiveLocale, setAppLocale, t, type MessageKey } from "@/lib/i18n";
+import { effectiveLocale, setAppLocale, t } from "@/lib/i18n";
+import { applyAppearanceCssVars, resolveAppIconVariant } from "@/lib/appearance";
+import { routeAppError } from "@/lib/errorRouting";
 import { useAppUpdateStore } from "@/stores/appUpdate";
 import kestrelLightIcon from "@/assets/kestrel-light.png";
 import kestrelDarkIcon from "@/assets/kestrel-dark.png";
 import type {
-  AccentColor,
-  AppError,
   AppSettings,
   BlameLine,
   DiffResult,
@@ -27,48 +27,6 @@ import type {
   WorkingCopy,
   WorkspaceConfig,
 } from "@/types/svn";
-
-const ACCENT_PALETTE: Record<
-  AccentColor,
-  { light: string; dark: string; selLight: string; selDark: string }
-> = {
-  blue: {
-    light: "#2563eb",
-    dark: "#3b82f6",
-    selLight: "rgba(37, 99, 235, 0.12)",
-    selDark: "rgba(59, 130, 246, 0.2)",
-  },
-  amber: {
-    light: "#d97706",
-    dark: "#f59e0b",
-    selLight: "rgba(217, 119, 6, 0.13)",
-    selDark: "rgba(245, 158, 11, 0.2)",
-  },
-  emerald: {
-    light: "#059669",
-    dark: "#10b981",
-    selLight: "rgba(5, 150, 105, 0.12)",
-    selDark: "rgba(16, 185, 129, 0.2)",
-  },
-  violet: {
-    light: "#7c3aed",
-    dark: "#8b5cf6",
-    selLight: "rgba(124, 58, 237, 0.12)",
-    selDark: "rgba(139, 92, 246, 0.2)",
-  },
-  rose: {
-    light: "#e11d48",
-    dark: "#f43f5e",
-    selLight: "rgba(225, 29, 72, 0.12)",
-    selDark: "rgba(244, 63, 94, 0.2)",
-  },
-  slate: {
-    light: "#475569",
-    dark: "#94a3b8",
-    selLight: "rgba(71, 85, 105, 0.12)",
-    selDark: "rgba(148, 163, 184, 0.2)",
-  },
-};
 
 export interface ConfirmDialogState {
   title: string;
@@ -444,9 +402,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     contextRepoKey?: string,
     retry?: (username?: string) => Promise<unknown> | unknown
   ) {
-    const parsed = err as Partial<AppError> | string;
-    if (typeof parsed === "object" && parsed && parsed.code === "AUTH_REQUIRED") {
-      const repoKey = contextRepoKey || parsed.url || activeWc.value?.repoRoot || activeRepo.value?.url || "";
+    const routed = routeAppError(err);
+    if (routed.kind === "auth") {
+      const repoKey = contextRepoKey || routed.url || activeWc.value?.repoRoot || activeRepo.value?.url || "";
       const wc = activeWc.value;
       const repo = activeRepo.value;
       const wcMatches = Boolean(
@@ -460,47 +418,19 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         repoKey,
         workingCopyId: wcMatches ? wc!.id : null,
         repoId: repoMatches ? repo!.id : null,
-        message: parsed.message,
+        message: routed.message,
         retry,
       };
       return;
     }
-    if (typeof parsed === "object" && parsed && parsed.code === "CANCELLED") {
+    if (routed.kind === "cancelled") {
       notify("info", t("operationCancelled"));
       return;
     }
-    const errorKeyByCode: Record<string, MessageKey> = {
-      BINARY_NOT_FOUND: "errBinaryNotFound",
-      SVN_TOO_OLD: "errSvnTooOld",
-      KEYCHAIN: "errKeychain",
-      NOT_WORKING_COPY: "errNotWorkingCopy",
-      WC_LOCKED: "errLocked",
-      STORAGE: "errStorage",
-      IO: "errIo",
-      INVALID_PATH: "errInvalidPath",
-      NO_DIFF_TOOL: "errNoDiffTool",
-      NO_MERGE_TOOL: "errNoMergeTool",
-      EDITOR_NOT_FOUND: "editorNotFound",
-      EDITOR_OPEN_FAILED: "errEditorOpenFailed",
-      OPEN_FAILED: "errOpenFailed",
-      OPEN_TERMINAL_FAILED: "errOpenTerminalFailed",
-      DIFF_TOOL_FAILED: "errDiffToolFailed",
-      MERGE_TOOL_FAILED: "errMergeToolFailed",
-      XML_PARSE: "errXmlParse",
-      WATCHER: "errWatcher",
-      ICON: "errIcon",
-    };
-    const mappedKey = typeof parsed === "object" && parsed?.code ? errorKeyByCode[parsed.code] : undefined;
-    const msg =
-      typeof parsed === "string"
-        ? parsed
-        : mappedKey
-          ? t(mappedKey)
-          : parsed?.message || t("opFailed");
     if (!gitCloning.value && config.value.settings.autoOpenTranscriptOnError) {
       showTranscript.value = true;
     }
-    notify("error", msg);
+    notify("error", routed.message);
   }
 
   async function refreshTranscript() {
@@ -562,9 +492,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   let appliedAppIcon: "light" | "dark" | null = null;
 
   function resolveAppIcon(settings: AppSettings, dark: boolean): "light" | "dark" {
-    const style = settings.iconStyle || "auto";
-    if (style === "light" || style === "dark") return style;
-    return dark ? "dark" : "light";
+    return resolveAppIconVariant(settings, dark);
   }
 
   function syncAppIcon(settings: AppSettings, dark: boolean) {
@@ -587,25 +515,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const dark = document.documentElement.classList.contains("dark");
     isDarkTheme.value = dark;
     syncAppIcon(settings, dark);
-    const accent = ACCENT_PALETTE[settings.accentColor || "blue"] ?? ACCENT_PALETTE.blue;
-    document.documentElement.style.setProperty("--accent", dark ? accent.dark : accent.light);
-    document.documentElement.style.setProperty(
-      "--bg-selected",
-      dark ? accent.selDark : accent.selLight
-    );
     setAppLocale(settings.locale || "system");
-    // Scale root rem cleanly based on UI font size preference (13 -> 15px, 14 -> 16.5px, 15 -> 18px)
-    const uiSize = settings.uiFontSize || 14;
-    const rootPx = uiSize <= 13 ? 15 : uiSize >= 15 ? 18 : 16.5;
-    document.documentElement.style.setProperty("--ui-root-size", `${rootPx}px`);
-    document.documentElement.style.setProperty(
-      "--code-font-size",
-      `${settings.fontSize || 12}px`
-    );
-    document.documentElement.style.setProperty(
-      "--code-line-height",
-      String(settings.codeLineHeight || 1.55)
-    );
+    applyAppearanceCssVars(settings, dark);
   }
 
   async function reapplyImportedConfig() {
