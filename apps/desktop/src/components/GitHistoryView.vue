@@ -110,11 +110,11 @@ async function fetchHistory(append = false) {
     );
     if (disposed || seq !== loadSeq) return;
     history.value = append ? [...history.value, ...batch] : batch;
-    if (!append && selectedCommit.value && !batch.some((commit) => commit.id === selectedCommit.value)) {
+    hasMore.value = batch.length >= limit;
+    if (!append && !hasMore.value && selectedCommit.value && !batch.some((commit) => commit.id === selectedCommit.value)) {
       selectedCommit.value = "";
       selectedFile.value = "";
     }
-    hasMore.value = batch.length >= limit;
   } catch (error) {
     if (!disposed && seq === loadSeq) store.handleError(error);
   } finally {
