@@ -165,13 +165,28 @@ watch(
   ],
   () => {
     if (!assistant.nearBottom) return;
-    cancelScrollObservation();
     scheduleFollowScroll();
   }
 );
 
+async function syncPanelScroll() {
+  await nextTick();
+  if (assistant.nearBottom) {
+    scheduleFollowScroll();
+  } else {
+    observeScrollPosition();
+  }
+}
+
+watch(
+  () => assistant.showPanel,
+  (open) => {
+    if (open) void syncPanelScroll();
+  }
+);
+
 onMounted(() => {
-  if (assistant.nearBottom) scheduleFollowScroll();
+  if (assistant.showPanel) void syncPanelScroll();
 });
 
 onBeforeUnmount(() => {
