@@ -6,6 +6,8 @@ describe("deriveCheckoutFolderName", () => {
     expect(deriveCheckoutFolderName("https://svn.example.com/repo/trunk")).toBe("trunk");
     expect(deriveCheckoutFolderName("svn://host.example.com/svn/project/")).toBe("project");
     expect(deriveCheckoutFolderName("file:///Users/me/Projects/my-wc")).toBe("my-wc");
+    expect(deriveCheckoutFolderName("https://svn.example.com/repo/trunk?rev=12")).toBe("trunk");
+    expect(deriveCheckoutFolderName("C:\\Users\\me\\wc")).toBe("wc");
   });
 
   it("falls back to repository when the URL has no usable path segment", () => {
