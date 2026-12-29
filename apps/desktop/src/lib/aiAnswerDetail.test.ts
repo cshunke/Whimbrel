@@ -45,6 +45,28 @@ describe("splitAiAnswer", () => {
     });
   });
 
+  it("trims blank lines at the fold boundary", () => {
+    const content = "Summary:\n\n- a\n- b\n- c\n- d\n- e\n\n- f";
+    expect(splitAiAnswer(content)).toEqual({
+      summary: "Summary:\n\n- a\n- b\n- c\n- d\n- e",
+      detail: "- f",
+    });
+  });
+
+  it("folds a whole fenced code block instead of splitting it", () => {
+    const fence = "```ts\n" + "const x = 1;\n".repeat(15) + "```";
+    const content = `Review:\n${fence}\n- tail`;
+    expect(splitAiAnswer(content)).toEqual({
+      summary: "Review:",
+      detail: `${fence}\n- tail`,
+    });
+  });
+
+  it("does not count bullet-looking lines inside a fence as bullets", () => {
+    const content = "Review:\n```\n- a\n- b\n- c\n- d\n- e\n- f\n```";
+    expect(splitAiAnswer(content)).toEqual({ summary: content, detail: "" });
+  });
+
   it("handles empty input", () => {
     expect(splitAiAnswer("")).toEqual({ summary: "", detail: "" });
   });

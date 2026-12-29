@@ -24,9 +24,25 @@ const { t } = useI18n();
 
 const input = ref("");
 const expandedDetails = ref<Record<string, boolean>>({});
+const answerPartsById = computed(() => {
+  const map: Record<string, { summary: string; detail: string }> = {};
+  for (const message of assistant.messages) {
+    if (message.role === "assistant" && message.content) {
+      map[message.id] = splitAiAnswer(message.content);
+    }
+  }
+  return map;
+});
+const streamingMessageId = computed(() =>
+  assistant.busy ? assistant.messages[assistant.messages.length - 1]?.id ?? null : null
+);
 
-function answerParts(text: string) {
-  return splitAiAnswer(text);
+function answerParts(id: string) {
+  if (id === streamingMessageId.value) {
+    const message = assistant.messages.find((m) => m.id === id);
+    return { summary: message?.content ?? "", detail: "" };
+  }
+  return answerPartsById.value[id] ?? { summary: "", detail: "" };
 }
 
 function isDetailExpanded(id: string): boolean {
@@ -39,6 +55,13 @@ function toggleDetail(id: string) {
     [id]: !expandedDetails.value[id],
   };
 }
+
+watch(
+  () => assistant.messages.length,
+  (length) => {
+    if (length === 0) expandedDetails.value = {};
+  }
+);
 const scrollRef = ref<HTMLElement | null>(null);
 const showJumpToLatest = computed(() => !assistant.nearBottom);
 
@@ -321,8 +344,8 @@ function visibleTextForAssistant(m: {
               class="ai-markdown text-xs leading-relaxed break-words"
               style="color: var(--text-primary)"
             >
-              <div v-html="renderRich(answerParts(m.content).summary)" />
-              <template v-if="answerParts(m.content).detail">
+              <div v-html="renderRich(answerParts(m.id).summary)" />
+              <template v-if="answerParts(m.id).detail">
                 <button
                   type="button"
                   class="mt-1 px-2 py-0.5 rounded-md border text-[10.5px] font-medium hover:bg-black/5 dark:hover:bg-white/5"
@@ -334,7 +357,7 @@ function visibleTextForAssistant(m: {
                 <div
                   v-if="isDetailExpanded(m.id)"
                   class="mt-1"
-                  v-html="renderRich(answerParts(m.content).detail)"
+                  v-html="renderRich(answerParts(m.id).detail)"
                 />
               </template>
             </div>

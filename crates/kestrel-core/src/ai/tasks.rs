@@ -3,6 +3,7 @@ use crate::error::{Result, SvnError};
 use crate::models::AiSettings;
 use serde::{Deserialize, Serialize};
 
+// Keep in sync with `AI_OUTPUT_CONTRACT` in apps/desktop/src/lib/assistantPrompt.ts.
 pub const AI_OUTPUT_CONTRACT: &str = "Output contract: conclusion first; default to at most 5 bullets or 150 characters; one sentence per item; cite file:line (or revision/commit) where relevant; no greetings, apologies, or restating the question; no filler.";
 
 fn with_output_contract(prompt: String) -> String {
@@ -150,7 +151,7 @@ pub async fn summarize_changes(
         "You are a senior engineer writing a concrete change summary for teammates reviewing commits. \
          {lang} {perspective_hint} Output plain text (never markdown code fences). Structure:\n\
          1) One-sentence overview of the intent/effect.\n\
-         2) Concrete changes: 2-6 concise bullets grouped by feature/module/file. Name specific files, classes, functions, endpoints, config keys or SQL/tables, and state observable behavior before/after. Quote short identifiers from the diff. Do NOT write vague filler such as 'improved code' or 'optimized implementation' unless you state exactly how.\n\
+         2) Concrete changes: 2-5 concise bullets grouped by feature/module/file. Name specific files, classes, functions, endpoints, config keys or SQL/tables, and state observable behavior before/after. Quote short identifiers from the diff. Do NOT write vague filler such as 'improved code' or 'optimized implementation' unless you state exactly how.\n\
          3) Risks / follow-ups: only real issues, or write 'None apparent'.\n\
          Ground every claim in the provided metadata and diff. If the diff is truncated or missing for some files, summarize what is visible and explicitly note the limitation; never invent details. Do not merely repeat the commit message verbatim. Keep it information-dense and short."
     );
@@ -191,9 +192,9 @@ pub async fn suggest_conflict_resolution(
 
     let default_prompt = format!(
         "You are a senior engineer helping resolve a merge conflict. \
-         {lang} Explain both sides briefly, then recommend a concrete resolution strategy \
-         and, when feasible, show the merged code snippet for the conflicted hunk. \
-         Keep it practical and concise."
+         {lang} Explain both sides briefly, then recommend a concrete resolution strategy; \
+         put the recommendation first and any merged code snippet for the conflicted hunk \
+         after it as supporting detail. Keep it practical and concise."
     );
     let system_prompt = with_output_contract(resolve_prompt(
         &settings.prompt_conflict,
@@ -431,6 +432,8 @@ mod tests {
                     match listener.accept() {
                         Ok((mut stream, _)) => {
                             let _ = stream.set_nonblocking(false);
+                            let _ = stream
+                                .set_read_timeout(Some(std::time::Duration::from_secs(2)));
                             let mut buf = Vec::new();
                             let mut tmp = [0u8; 4096];
                             let header_end = loop {
@@ -606,7 +609,8 @@ mod tests {
         )
         .await
         .unwrap();
-        let _ = plan_commit_split(&settings, None, None, &["a.txt".into()], "diff", "en-US").await;
+        let split = plan_commit_split(&settings, None, None, &["a.txt".into()], "diff", "en-US").await;
+        assert!(split.is_err(), "fake server's non-JSON reply must fail split parsing");
 
         let prompts = server.system_prompts();
         assert_eq!(prompts.len(), 3);
