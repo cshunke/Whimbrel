@@ -602,26 +602,28 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                     class="text-[12.5px] truncate"
                     :class="store.activeWcId === wc.id && store.activeTab !== 'repo' ? 'font-semibold' : 'font-medium'"
                   >{{ wc.name }}</span>
-                  <span class="flex group-hover:hidden group-focus-within:hidden items-center gap-1 shrink-0">
+                  <span class="flex group-hover:hidden group-focus-within:hidden items-center gap-1.5 shrink-0">
                     <span
                       v-if="wc.kind === 'git' && store.workspaceSummaries[wc.id] && (store.workspaceSummaries[wc.id].ahead > 0 || store.workspaceSummaries[wc.id].behind > 0)"
-                      class="px-1 py-0.2 rounded text-[10px] font-mono-code tabular-nums"
-                      style="background: var(--bg-subtle); color: var(--text-secondary)"
+                      class="text-[10.5px] font-mono-code tabular-nums tracking-tight"
+                      style="color: var(--text-muted)"
                     >
                       <template v-if="store.workspaceSummaries[wc.id].ahead > 0">↑{{ store.workspaceSummaries[wc.id].ahead }}</template>
                       <template v-if="store.workspaceSummaries[wc.id].behind > 0">↓{{ store.workspaceSummaries[wc.id].behind }}</template>
                     </span>
                     <span
                       v-if="(store.workspaceSummaries[wc.id]?.conflicted ?? (store.activeWcId === wc.id ? store.conflictCount : 0)) > 0"
-                      class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-danger/20 text-danger tabular-nums"
+                      class="wc-stat wc-stat-danger tabular-nums"
                     >
-                      {{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}!
+                      <span class="wc-dot bg-danger" />
+                      <span>{{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}</span>
                     </span>
                     <span
                       v-else-if="(store.workspaceSummaries[wc.id]?.changed ?? (store.activeWcId === wc.id ? store.changedCount : 0)) > 0"
-                      class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-warning/20 text-warning tabular-nums"
+                      class="wc-stat tabular-nums"
                     >
-                      {{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}
+                      <span class="wc-dot bg-warning" />
+                      <span>{{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}</span>
                     </span>
                   </span>
                 </div>
@@ -691,26 +693,28 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                   class="text-[12.5px] truncate"
                   :class="store.activeWcId === wc.id && store.activeTab !== 'repo' ? 'font-semibold' : 'font-medium'"
                 >{{ wc.name }}</span>
-                <span class="flex group-hover:hidden group-focus-within:hidden items-center gap-1 shrink-0">
+                <span class="flex group-hover:hidden group-focus-within:hidden items-center gap-1.5 shrink-0">
                   <span
                     v-if="wc.kind === 'git' && store.workspaceSummaries[wc.id] && (store.workspaceSummaries[wc.id].ahead > 0 || store.workspaceSummaries[wc.id].behind > 0)"
-                    class="px-1 py-0.2 rounded text-[10px] font-mono-code tabular-nums"
-                    style="background: var(--bg-subtle); color: var(--text-secondary)"
+                    class="text-[10.5px] font-mono-code tabular-nums tracking-tight"
+                    style="color: var(--text-muted)"
                   >
                     <template v-if="store.workspaceSummaries[wc.id].ahead > 0">↑{{ store.workspaceSummaries[wc.id].ahead }}</template>
                     <template v-if="store.workspaceSummaries[wc.id].behind > 0">↓{{ store.workspaceSummaries[wc.id].behind }}</template>
                   </span>
                   <span
                     v-if="(store.workspaceSummaries[wc.id]?.conflicted ?? (store.activeWcId === wc.id ? store.conflictCount : 0)) > 0"
-                    class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-danger/20 text-danger tabular-nums"
+                    class="wc-stat wc-stat-danger tabular-nums"
                   >
-                    {{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}!
+                    <span class="wc-dot bg-danger" />
+                    <span>{{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}</span>
                   </span>
                   <span
                     v-else-if="(store.workspaceSummaries[wc.id]?.changed ?? (store.activeWcId === wc.id ? store.changedCount : 0)) > 0"
-                    class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-warning/20 text-warning tabular-nums"
+                    class="wc-stat tabular-nums"
                   >
-                    {{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}
+                    <span class="wc-dot bg-warning" />
+                    <span>{{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}</span>
                   </span>
                 </span>
               </div>
@@ -1131,6 +1135,25 @@ onUnmounted(() => store.setLocalModal("relocate", false));
 :global(html.dark) .sidebar-item-active:hover {
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+.wc-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-secondary);
+}
+.wc-stat-danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+.wc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
 }
 .ctx-label {
   padding: 4px 12px 3px;
