@@ -36,6 +36,8 @@ Switch between Git repositories and SVN working copies in one window. Select a f
 - **Merges and conflicts.** Preview an SVN merge with a dry run. For Git conflicts, compare both versions while editing the result in the center pane.
 - **Image comparison.** Review SVN image changes side by side or drag a slider across the two versions.
 - **Diff navigation.** Toggle word wrap, jump between changes, and copy the relative path from the diff toolbar.
+- **AI Merge for SVN conflicts.** For a text conflict, AI merges your side, the base, the repository side, and the marked-up working file, previews the result, then writes it back and marks the conflict resolved in one confirmation.
+- **In-app Guide.** Ask "What is this?" at views, Operations, errors, empty states, and transcript commands. Answers come from Kestrel's curated feature index, and a "Do it" action runs the matching Operation or tool under the usual confirmation rules.
 - **Optional AI assistant.** Connect your own OpenAI-compatible endpoint for streaming answers with workspace tools, review selected changes, draft commit messages, summarize revisions, split a Git commit, or suggest a conflict merge. Your OS credential store holds the API key.
 
 ## Quick start
@@ -70,7 +72,8 @@ Git uses your system Git credential helper or SSH agent. Kestrel manages SVN boo
 - **Live file watching** refreshes the active workspace when files change outside Kestrel.
 - **Commit Drafts**: each workspace keeps its unsent commit message (plus the selected unversioned files for SVN) when you close the dialog, switch workspaces, or restart Kestrel. A successful commit clears the draft.
 - **Keyboard navigation**: changed-file lists move with ↑/↓ (Space toggles the SVN checkbox), and context menus open from the keyboard with the Menu key or Shift+F10.
-- **AI assistant** (optional): talks to an OpenAI-compatible endpoint with the API key held in the OS credential store (macOS Keychain, Windows Credential Manager, Secret Service on Linux). Responses stream as they arrive with a **Stop** button and **Jump to latest**; it generates commit messages (and can split Git changes into atomic groups), reviews selected changes with clickable file paths that jump to the file, summarizes revisions, suggests conflict merges, and answers questions with tool access to the workspace (status, diffs, repository file reads and search, branches and tags, log, blame, properties, health, shelves, remote listing). Write actions run only after you confirm them.
+- **AI assistant** (optional): talks to an OpenAI-compatible endpoint with the API key held in the OS credential store (macOS Keychain, Windows Credential Manager, Secret Service on Linux). Responses stream as they arrive with a **Stop** button and **Jump to latest**; it generates commit messages (and can split Git changes into atomic groups), reviews selected changes with clickable file paths that jump to the file, summarizes revisions, suggests conflict merges, and answers questions with tool access to the workspace (status, diffs, repository file reads and search, branches and tags, log, blame, properties, health, shelves, remote listing). Answers are conclusion-first and concise; long detail folds behind an expandable section. Write actions run only after you confirm them.
+- **Guide**: "What is this?" buttons next to views, Operations, errors, empty states, and transcript commands answer in place from Kestrel's curated feature index, saying so explicitly when an answer is not in the index. A **Do it** button runs a whitelisted Operation or Assistant Tool through the existing confirmation rules (destructive actions keep the danger confirmation). Covers Git and SVN views, and explains recorded commands by mapping them to their Operation.
 
 </details>
 
@@ -93,7 +96,7 @@ Git uses your system Git credential helper or SSH agent. Kestrel manages SVN boo
 <summary>SVN working copies, image comparison, and merges</summary>
 
 - **3-Pane Workspace**: Working Copies + Repositories dual sidebar, macOS Overlay titlebar, Light & Dark theme toggle.
-- **Working Copy**: Flat / Directory Tree modes, status filters (`Changed`, `Conflicted`, `Unversioned`, `Locked`, `All`), real-time search, **Changelist** grouping, **Lock / Unlock**, **Cleanup**, and inline conflict resolution (`Mine` / `Theirs` / `Resolved`). Use ↑/↓ to move through entries and Space to toggle the checkbox.
+- **Working Copy**: Flat / Directory Tree modes, status filters (`Changed`, `Conflicted`, `Unversioned`, `Locked`, `All`), real-time search, **Changelist** grouping, **Lock / Unlock**, **Cleanup**, and inline conflict resolution (`Mine` / `Theirs` / `Resolved`). Text conflicts also offer **AI Merge**: preview a whole-file merge built from the conflict artifacts and marked-up working file, then write it back and run `svn resolve --accept working` in one confirmation. Use ↑/↓ to move through entries and Space to toggle the checkbox.
 - **Shelves**: save the selected files, or every changed versioned file, as a local patch, then restore or delete it later.
 - **Health**: working copy summary with revision, mixed-revision and last-changed details, and counts for modified, added, deleted, conflicted, missing, unversioned, and locked items.
 - **Commit checks**: the commit dialog flags advisory issues before committing — large files, conflict markers, trailing whitespace, mixed line endings, missing final newline, secret-looking strings, and debug prints. Warnings never block the commit.
@@ -117,6 +120,8 @@ make build      # Build the native bundle for the host OS
 ```
 
 `make build` (or `bun run tauri build`) bundles for the host platform: `.app` / `.dmg` on macOS, MSI / NSIS on Windows, `.deb` / `.rpm` / AppImage on Linux. On Windows use the `bun run` scripts directly, or `make` from Git Bash / WSL.
+
+Guide answers are grounded in the curated feature index in `apps/desktop/src/lib/guideIndex.ts` (CLI command mappings live in `apps/desktop/src/lib/guideCommands.ts`). Update the index alongside any user-facing view, control, Operation, error, empty state, or recorded command so Guide answers stay accurate.
 
 <details>
 <summary>Architecture and release process</summary>
