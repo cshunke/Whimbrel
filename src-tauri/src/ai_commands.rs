@@ -361,6 +361,25 @@ pub async fn suggest_ai_conflict(
 
 
 #[tauri::command]
+pub async fn guide_ask(
+    state: State<'_, AppState>,
+    system_prompt: String,
+    user_prompt: String,
+) -> CmdResult<String> {
+    let cfg = state.store.load()?;
+    let api_key = load_ai_key().await?;
+    ai::ask_guide(
+        &cfg.settings.ai,
+        api_key.as_deref(),
+        cfg.settings.http_proxy.as_deref(),
+        &system_prompt,
+        &user_prompt,
+    )
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn ai_merge_svn_conflict(
     state: State<'_, AppState>,
     wc_path: String,

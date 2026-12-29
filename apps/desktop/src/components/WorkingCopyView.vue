@@ -46,6 +46,7 @@ import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
 import ContextMenu from "./ContextMenu.vue";
 import ContextMenuItem from "./ContextMenuItem.vue";
+import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -440,6 +441,8 @@ onUnmounted(() => {
             <FolderTree class="w-3.5 h-3.5" />
           </button>
         </div>
+
+        <GuideButton :context="{ view: 'svn-changes' }" />
       </div>
     </div>
 

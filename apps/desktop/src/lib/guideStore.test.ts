@@ -1,0 +1,139 @@
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/tauri";
+import { useGuideStore } from "@/stores/guide";
+import { useWorkspaceStore } from "@/stores/workspace";
+
+function setup() {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const ws = useWorkspaceStore(pinia);
+  ws.config.workingCopies = [
+    {
+      kind: "svn",
+      id: "wc-1",
+      name: "demo",
+      path: "/tmp/demo",
+      url: "file:///tmp/repo",
+      repoRoot: "file:///tmp/repo",
+      revision: 2,
+    },
+  ];
+  ws.config.settings.ai.model = "test-model";
+  ws.activeWcId = "wc-1";
+  ws.activeTab = "changes";
+  const guide = useGuideStore(pinia);
+  return { ws, guide };
+}
+
+describe("Guide store contract", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", { getItem: () => null });
+    vi.spyOn(api, "getTranscript").mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the trimmed feature index and output contract, then parses a whitelisted action", async () => {
+    let resolveReply!: (value: string) => void;
+    const reply = new Promise<string>((resolve) => {
+      resolveReply = resolve;
+    });
+    const ask = vi.spyOn(api, "guideAsk").mockReturnValue(reply);
+    const { guide } = setup();
+
+    const pending = guide.askGuide("Update 是什么？");
+    expect(guide.panel).toMatchObject({
+      loading: true,
+      question: "Update 是什么？",
+      answer: "",
+      actionId: null,
+      error: null,
+    });
+
+    resolveReply(
+      '```json\n{"answer":"Update 会把工作副本同步到仓库最新版本。","actionId":"update-workspace"}\n```'
+    );
+    await pending;
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    const [systemPrompt, userPrompt] = ask.mock.calls[0];
+    for (const required of [
+      "conclusion first",
+      "5 bullets",
+      "150 characters",
+      "file:line",
+      "no greetings",
+      "no filler",
+      "I don't know",
+      "Answer ONLY from the curated Kestrel feature index",
+    ]) {
+      expect(systemPrompt.toLowerCase()).toContain(required.toLowerCase());
+    }
+    expect(systemPrompt).toContain("[view-svn-changes]");
+    expect(systemPrompt).toContain("[control-svn-filters]");
+    expect(systemPrompt).not.toContain("[view-svn-log]");
+    expect(systemPrompt).toContain("update-workspace");
+    expect(userPrompt).toContain("Update 是什么？");
+    expect(guide.panel).toMatchObject({
+      loading: false,
+      answer: "Update 会把工作副本同步到仓库最新版本。",
+      actionId: "update-workspace",
+      error: null,
+    });
+  });
+
+  it("ignores non-whitelisted action ids and reports request errors", async () => {
+    const ask = vi
+      .spyOn(api, "guideAsk")
+      .mockResolvedValueOnce('{"answer":"Do something.","actionId":"delete-everything"}')
+      .mockRejectedValueOnce(new Error("AI request failed"));
+    const { guide } = setup();
+
+    await guide.askGuide("这是什么？");
+    expect(guide.panel?.answer).toBe("Do something.");
+    expect(guide.panel?.actionId).toBeNull();
+
+    await guide.askGuide("怎么做？");
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(guide.panel).toMatchObject({
+      loading: false,
+      answer: "",
+      actionId: null,
+      error: "AI request failed",
+    });
+
+    guide.close();
+    expect(guide.panel).toBeNull();
+  });
+
+  it("uses the active Git view id for context trimming", async () => {
+    const ask = vi
+      .spyOn(api, "guideAsk")
+      .mockResolvedValue('{"answer":"History shows commits."}');
+    const { ws, guide } = setup();
+    ws.config.workingCopies[0].kind = "git";
+    ws.gitTab = "history";
+
+    await guide.askGuide("What is this view?");
+
+    const [systemPrompt] = ask.mock.calls[0];
+    expect(systemPrompt).toContain("[view-git-history]");
+    expect(systemPrompt).not.toContain("[view-svn-changes]");
+  });
+
+  it("does not call the AI when no model is configured", async () => {
+    const ask = vi.spyOn(api, "guideAsk").mockResolvedValue('{"answer":"ok"}');
+    const { ws, guide } = setup();
+    ws.config.settings.ai.model = "";
+
+    await guide.askGuide("这是什么？");
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(guide.panel).toBeNull();
+    expect(ws.showSettingsModal).toBe(true);
+  });
+});

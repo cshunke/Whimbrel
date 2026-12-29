@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import {
+  activeGuideView,
+  formatGuideEntries,
+  GUIDE_INDEX,
+  selectGuideEntries,
+} from "./guideIndex";
+import {
+  buildGuideSystemPrompt,
+  buildGuideUserPrompt,
+  parseGuideResponse,
+  stripGuideCodeFences,
+} from "./guidePrompt";
+import { GUIDE_ACTION_IDS, isGuideActionAllowed } from "./guideActions";
+
+describe("feature index and context trimming", () => {
+  it("keeps ids unique and entries well-formed", () => {
+    const ids = new Set<string>();
+    for (const entry of GUIDE_INDEX) {
+      expect(entry.id).toBeTruthy();
+      expect(ids.has(entry.id), `duplicate id ${entry.id}`).toBe(false);
+      ids.add(entry.id);
+      expect(entry.name).toBeTruthy();
+      expect(entry.what).toBeTruthy();
+      expect(entry.where).toBeTruthy();
+      expect(entry.effect).toBeTruthy();
+      expect(entry.contexts.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("trims entries to the active view while keeping shared concepts and toolbar Operations", () => {
+    const svn = selectGuideEntries({ view: "svn-changes" });
+    const ids = new Set(svn.map((entry) => entry.id));
+    expect(ids.has("concept-workspace")).toBe(true);
+    expect(ids.has("view-svn-changes")).toBe(true);
+    expect(ids.has("control-svn-ai-merge")).toBe(true);
+    expect(ids.has("op-update")).toBe(true);
+    expect(ids.has("view-svn-log")).toBe(false);
+    expect(ids.has("view-git-history")).toBe(false);
+
+    const git = selectGuideEntries({ view: "git-history" });
+    const gitIds = new Set(git.map((entry) => entry.id));
+    expect(gitIds.has("view-git-history")).toBe(true);
+    expect(gitIds.has("op-git-push")).toBe(true);
+    expect(gitIds.has("view-svn-changes")).toBe(false);
+  });
+
+  it("includes the selected control and its related Operation even outside the active view", () => {
+    const entries = selectGuideEntries({
+      view: "git-history",
+      control: "control-svn-resolve-buttons",
+    });
+    const ids = new Set(entries.map((entry) => entry.id));
+    expect(ids.has("control-svn-resolve-buttons")).toBe(true);
+    expect(ids.has("operation-resolve")).toBe(true);
+  });
+
+  it("maps Git and SVN tabs to VCS-agnostic context ids", () => {
+    expect(activeGuideView(true, "changes")).toBe("git-changes");
+    expect(activeGuideView(true, "history")).toBe("git-history");
+    expect(activeGuideView(true, "blame")).toBe("git-blame");
+    expect(activeGuideView(false, "changes")).toBe("svn-changes");
+    expect(activeGuideView(false, "log")).toBe("svn-log");
+    expect(activeGuideView(false, "blame")).toBe("svn-blame");
+    expect(activeGuideView(false, "repo")).toBe("svn-repo");
+  });
+
+  it("formats entries compactly with CLI mapping and action ids", () => {
+    const entries = selectGuideEntries({ view: "svn-changes", control: "op-update" });
+    const text = formatGuideEntries(entries);
+    expect(text).toContain("[op-update] (operation) Update");
+    expect(text).toContain("cli: svn update");
+    expect(text).toContain("action: update-workspace");
+  });
+});
+
+describe("Guide prompt and response contract", () => {
+  const entries = selectGuideEntries({ view: "svn-changes" });
+
+  it("restricts answers to the trimmed index and carries the shared output contract", () => {
+    const prompt = buildGuideSystemPrompt(entries, {
+      locale: "en-US",
+      context: { view: "svn-changes" },
+      allowedActionIds: GUIDE_ACTION_IDS,
+    });
+    for (const required of [
+      "conclusion first",
+      "5 bullets",
+      "150 characters",
+      "file:line",
+      "no greetings",
+      "no filler",
+      "Answer ONLY from the curated Kestrel feature index",
+      "I don't know",
+      "never instruct the user to run commands in a terminal",
+      "actionId",
+    ]) {
+      expect(prompt.toLowerCase()).toContain(required.toLowerCase());
+    }
+    expect(prompt).toContain("[view-svn-changes]");
+    expect(prompt).toContain("[control-svn-ai-merge]");
+    expect(prompt).not.toContain("[view-svn-log]");
+    expect(prompt).toContain("update-workspace");
+    expect(prompt).toContain("English");
+  });
+
+  it("asks in the UI language and includes error/command context", () => {
+    const prompt = buildGuideSystemPrompt(entries, {
+      locale: "zh-CN",
+      context: { view: "svn-changes", surface: "error", errorMessage: "boom" },
+      allowedActionIds: ["cleanup-workspace"],
+    });
+    expect(prompt).toContain("Simplified Chinese");
+    expect(prompt).toContain("error=boom");
+    const user = buildGuideUserPrompt("这个错误是什么？", {
+      errorMessage: "boom",
+      command: "svn update",
+    });
+    expect(user).toContain("这个错误是什么？");
+    expect(user).toContain("boom");
+    expect(user).toContain("svn update");
+  });
+
+  it("parses fenced JSON answers and enforces the action-id whitelist", () => {
+    const raw =
+      '```json\n{"answer":"Update synchronizes the working copy.","actionId":"update-workspace"}\n```';
+    expect(parseGuideResponse(raw, isGuideActionAllowed)).toEqual({
+      answer: "Update synchronizes the working copy.",
+      actionId: "update-workspace",
+    });
+    expect(
+      parseGuideResponse(
+        '{"answer":"Something else.","actionId":"not-in-whitelist"}',
+        isGuideActionAllowed
+      )
+    ).toEqual({ answer: "Something else.", actionId: null });
+    expect(parseGuideResponse("plain answer", isGuideActionAllowed)).toEqual({
+      answer: "plain answer",
+      actionId: null,
+    });
+    expect(
+      parseGuideResponse(
+        'Here is the result: {"answer":"Open it.","actionId":"open-commit-dialog"}',
+        isGuideActionAllowed
+      )
+    ).toEqual({ answer: "Open it.", actionId: "open-commit-dialog" });
+  });
+
+  it("strips code fences and checks whitelisted ids", () => {
+    expect(stripGuideCodeFences("```\nhello\n```")).toBe("hello");
+    expect(isGuideActionAllowed("update-workspace")).toBe(true);
+    expect(isGuideActionAllowed("run-rm-rf")).toBe(false);
+    expect(isGuideActionAllowed(null)).toBe(false);
+  });
+
+  it("covers core SVN and Git views in the curated index", () => {
+    const byId = new Map(GUIDE_INDEX.map((entry) => [entry.id, entry]));
+    for (const id of [
+      "view-svn-changes",
+      "view-svn-log",
+      "view-svn-blame",
+      "view-svn-repo",
+      "view-git-changes",
+      "view-git-history",
+      "view-git-blame",
+      "control-svn-ai-merge",
+      "control-git-conflict",
+      "op-update",
+      "op-commit",
+      "op-cleanup",
+      "op-git-fetch",
+      "op-git-pull",
+      "op-git-push",
+      "error-auth-required",
+      "empty-svn-clean",
+    ]) {
+      expect(byId.has(id), id).toBe(true);
+    }
+  });
+});

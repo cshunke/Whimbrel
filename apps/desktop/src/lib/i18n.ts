@@ -354,6 +354,19 @@ const messages = {
     aiWorking: "Thinking…",
     aiNotConfigured: "Choose an AI model in Settings → AI first",
     aiOpenSettings: "AI Settings",
+    // Guide
+    guideTitle: "Guide",
+    guideOpen: "What is this?",
+    guideOpenTip: "Ask Guide: what is this? / how do I use it?",
+    guideThinking: "Checking the feature index…",
+    guideUnknown: "I don't know — the Kestrel feature index does not cover this.",
+    guideDoIt: "Do it",
+    guideActionFailed: "Guide action failed",
+    guideQuestionView: "What is this view and how do I use it?",
+    guideQuestionOperation: "What does {name} do and how do I use it?",
+    guideQuestionError: "What does this error mean and what should I do?",
+    guideQuestionEmpty: "Why is this empty and what should I do next?",
+    guideQuestionCommand: "What is this command and which Kestrel Operation does it map to?",
     // New dbx-inspired settings
     uiDensityLabel: "Interface font size",
     uiDensityCompact: "Compact (13px)",
@@ -1010,6 +1023,19 @@ const messages = {
     aiWorking: "思考中…",
     aiNotConfigured: "请先在「设置 → AI」中选择模型",
     aiOpenSettings: "AI 设置",
+    // Guide
+    guideTitle: "指南",
+    guideOpen: "这是什么 / 怎么做",
+    guideOpenTip: "问指南：这是什么 / 怎么做",
+    guideThinking: "正在查询功能索引…",
+    guideUnknown: "我不知道——Kestrel 的功能索引没有涵盖这项内容。",
+    guideDoIt: "去做",
+    guideActionFailed: "指南操作失败",
+    guideQuestionView: "这个视图是什么，怎么用？",
+    guideQuestionOperation: "{name} 是什么，怎么用？",
+    guideQuestionError: "这个错误是什么意思，我该怎么做？",
+    guideQuestionEmpty: "为什么这里是空的，下一步该做什么？",
+    guideQuestionCommand: "这条命令是什么，对应 Kestrel 的哪个操作？",
     // New dbx-inspired settings
     uiDensityLabel: "界面字号",
     uiDensityCompact: "紧凑 (13px)",
@@ -1346,6 +1372,10 @@ export function setAppLocale(next: LocaleSetting) {
 
 export function getAppLocale(): LocaleSetting {
   return localeSetting.value;
+}
+
+export function getMessageCatalog(locale: "en-US" | "zh-CN"): Record<string, string> {
+  return messages[locale] as Record<string, string>;
 }
 
 export function t(key: MessageKey, params?: Record<string, string | number>): string {

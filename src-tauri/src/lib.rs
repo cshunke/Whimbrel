@@ -127,6 +127,7 @@ pub fn run() {
             ai_commands::summarize_ai_git_commit,
             ai_commands::suggest_ai_conflict,
             ai_commands::ai_merge_svn_conflict,
+            ai_commands::guide_ask,
             commands::svn_list,
             commands::svn_checkout,
             commands::svn_blame,

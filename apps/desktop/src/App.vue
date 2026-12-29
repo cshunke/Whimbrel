@@ -13,6 +13,7 @@ import BlameView from "@/components/BlameView.vue";
 import RepoBrowserView from "@/components/RepoBrowserView.vue";
 import { useAssistantStore } from "@/stores/assistant";
 import { useAppUpdateStore } from "@/stores/appUpdate";
+import { useGuideStore } from "@/stores/guide";
 import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
 
 // Code-split closed-by-default modals & AI panel so initial paint parses only the active workspace shell.
@@ -25,6 +26,7 @@ const AppUpdateModal = defineAsyncComponent(() => import("@/components/AppUpdate
 const ConfirmModal = defineAsyncComponent(() => import("@/components/ConfirmModal.vue"));
 const PropertiesModal = defineAsyncComponent(() => import("@/components/PropertiesModal.vue"));
 const AiResultModal = defineAsyncComponent(() => import("@/components/AiResultModal.vue"));
+const GuidePanel = defineAsyncComponent(() => import("@/components/GuidePanel.vue"));
 const AiMergePreviewModal = defineAsyncComponent(() => import("@/components/AiMergePreviewModal.vue"));
 const ShelvesModal = defineAsyncComponent(() => import("@/components/ShelvesModal.vue"));
 const HealthModal = defineAsyncComponent(() => import("@/components/HealthModal.vue"));
@@ -36,6 +38,7 @@ import type { TaskProgressEvent } from "@/types/svn";
 const store = useWorkspaceStore();
 const assistant = useAssistantStore();
 const appUpdateStore = useAppUpdateStore();
+const guide = useGuideStore();
 const { t } = useI18n();
 
 function localizedTaskLabel(label: string): string {
@@ -99,6 +102,10 @@ function closeTopModal(): boolean {
   }
   if (store.aiMergePreview) {
     store.closeAiConflictMerge();
+    return true;
+  }
+  if (guide.panel) {
+    guide.close();
     return true;
   }
   if (store.gitConflictFile) {
@@ -184,7 +191,7 @@ function onKeyDown(e: KeyboardEvent) {
     store.toggleSettings();
     return;
   }
-  if (store.anyModalOpen) return;
+  if (store.anyModalOpen || guide.isOpen) return;
   if (e.key === "\\") {
     e.preventDefault();
     store.toggleSidebar();
@@ -333,6 +340,7 @@ onUnmounted(() => {
     <PropertiesModal />
     <AiResultModal />
     <AiMergePreviewModal />
+    <GuidePanel />
     <ShelvesModal />
     <HealthModal />
     <RevisionGraphModal />

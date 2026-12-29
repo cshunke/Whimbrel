@@ -391,6 +391,11 @@ export const api = {
       relPath,
       locale,
     }),
+  guideAsk: (systemPrompt: string, userPrompt: string) =>
+    invoke<string>("guide_ask", {
+      systemPrompt,
+      userPrompt,
+    }),
 
   svnList: (url: string, repoKey?: string | null, username?: string | null) =>
     invoke<RepoListEntry[]>("svn_list", {
