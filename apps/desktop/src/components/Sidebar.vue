@@ -613,17 +613,15 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                     </span>
                     <span
                       v-if="(store.workspaceSummaries[wc.id]?.conflicted ?? (store.activeWcId === wc.id ? store.conflictCount : 0)) > 0"
-                      class="wc-stat wc-stat-danger tabular-nums"
+                      class="wc-badge wc-badge-danger tabular-nums"
                     >
-                      <span class="wc-dot bg-danger" />
-                      <span>{{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}</span>
+                      {{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}
                     </span>
                     <span
                       v-else-if="(store.workspaceSummaries[wc.id]?.changed ?? (store.activeWcId === wc.id ? store.changedCount : 0)) > 0"
-                      class="wc-stat tabular-nums"
+                      class="wc-badge tabular-nums"
                     >
-                      <span class="wc-dot bg-warning" />
-                      <span>{{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}</span>
+                      {{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}
                     </span>
                   </span>
                 </div>
@@ -704,17 +702,15 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                   </span>
                   <span
                     v-if="(store.workspaceSummaries[wc.id]?.conflicted ?? (store.activeWcId === wc.id ? store.conflictCount : 0)) > 0"
-                    class="wc-stat wc-stat-danger tabular-nums"
+                    class="wc-badge wc-badge-danger tabular-nums"
                   >
-                    <span class="wc-dot bg-danger" />
-                    <span>{{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}</span>
+                    {{ store.workspaceSummaries[wc.id]?.conflicted ?? store.conflictCount }}
                   </span>
                   <span
                     v-else-if="(store.workspaceSummaries[wc.id]?.changed ?? (store.activeWcId === wc.id ? store.changedCount : 0)) > 0"
-                    class="wc-stat tabular-nums"
+                    class="wc-badge tabular-nums"
                   >
-                    <span class="wc-dot bg-warning" />
-                    <span>{{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}</span>
+                    {{ store.workspaceSummaries[wc.id]?.changed ?? store.changedCount }}
                   </span>
                 </span>
               </div>
@@ -1136,24 +1132,30 @@ onUnmounted(() => store.setLocalModal("relocate", false));
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.09);
 }
-.wc-stat {
+.wc-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  font-size: 10.5px;
   font-weight: 500;
   line-height: 1;
   color: var(--text-secondary);
+  background: rgba(15, 23, 42, 0.075);
 }
-.wc-stat-danger {
+:global(html.dark) .wc-badge {
+  background: rgba(255, 255, 255, 0.10);
+}
+.wc-badge-danger {
   color: var(--danger);
+  background: rgba(220, 38, 38, 0.13);
   font-weight: 600;
 }
-.wc-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  flex-shrink: 0;
+:global(html.dark) .wc-badge-danger {
+  background: rgba(248, 113, 113, 0.18);
 }
 .ctx-label {
   padding: 4px 12px 3px;
