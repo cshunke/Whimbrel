@@ -1,0 +1,12 @@
+mod tasks;
+mod transport;
+
+pub use crate::workspace_fs::{read_repo_file, search_in_repo};
+pub use tasks::{
+    generate_commit_message, merge_conflict_code, plan_commit_split, review_diff,
+    suggest_conflict_resolution, summarize_changes, CommitSplitGroup,
+};
+pub use transport::{
+    chat_with_tools, chat_with_tools_streaming, list_models, test_connection, AssistantTurn,
+    ToolCall, ToolCallFunction,
+};

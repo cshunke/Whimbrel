@@ -11,6 +11,7 @@ pub mod redact;
 pub mod runner;
 pub mod store;
 mod workspace;
+pub mod workspace_fs;
 pub mod xml;
 
 pub use error::{Result, SerializableError, SvnError};
