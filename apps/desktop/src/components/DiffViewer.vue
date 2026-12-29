@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
   Check,
   ChevronDown,
@@ -23,7 +23,12 @@ import {
   resolveSplitRowInlineDiff,
 } from "@/lib/diff";
 import { splitFilePath } from "@/lib/gitRefs";
-import { computeVirtualWindow } from "@/lib/virtualWindow";
+import {
+  captureScrollAnchor,
+  computeVariableWindow,
+  scrollOffsetForAnchor,
+  scrollOffsetForRow,
+} from "@/lib/virtualWindow";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import type { DiffResult } from "@/types/svn";
@@ -49,16 +54,38 @@ watch(
 const imageCompareMode = ref<"side-by-side" | "slider">("side-by-side");
 const sliderPos = ref(50);
 
-const DIFF_ROW_HEIGHT = 20;
 const DIFF_OVERSCAN = 30;
 const DIFF_VIRTUAL_THRESHOLD = 200;
+const HUNK_SCROLL_MARGIN = 16;
 
 const scrollContainer = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
 const viewportHeight = ref(600);
+const paneWidth = ref(0);
 const activeHunkIdx = ref(0);
 const pathCopied = ref(false);
+
+// Per-row measured heights for the active view (missing entries fall back to an
+// estimate). `appliedEstimate` mirrors the estimate the rendered DOM geometry
+// was last computed with so anchor capture during invalidation uses old heights.
+const rowHeights: Array<number | undefined> = [];
+const heightsVersion = ref(0);
+const uniformLineHeight = ref<number | null>(null);
+const baseEstimateHeight = computed(() => {
+  const fontSize = store.config.settings.fontSize || 12;
+  const codeLineHeight = store.config.settings.codeLineHeight || 1.55;
+  return Math.max(1, fontSize * codeLineHeight);
+});
+const estimatedHeight = computed(() =>
+  !wrapLines.value && uniformLineHeight.value
+    ? uniformLineHeight.value
+    : baseEstimateHeight.value
+);
+let appliedEstimate = baseEstimateHeight.value;
+
 let scrollRaf = 0;
+let measureRaf = 0;
+let scrollRestoreToken = 0;
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function copyDiffPath() {
@@ -76,12 +103,108 @@ async function copyDiffPath() {
   }
 }
 
+function applyScrollTop(nextTop: number) {
+  const target = Math.max(0, nextTop);
+  const token = ++scrollRestoreToken;
+  scrollTop.value = target;
+  nextTick(() => {
+    if (token !== scrollRestoreToken) return;
+    const el = scrollContainer.value;
+    if (!el) return;
+    if (Math.abs(el.scrollTop - target) > 0.5) el.scrollTop = target;
+  });
+}
+
+function updateGeometry(mutate: () => boolean) {
+  const el = scrollContainer.value;
+  const total = activeRowCount.value;
+  const anchor = el
+    ? captureScrollAnchor(scrollTop.value, total, rowHeights, appliedEstimate)
+    : null;
+  const changed = mutate();
+  const nextEstimate = estimatedHeight.value;
+  const estimateChanged = nextEstimate !== appliedEstimate;
+  appliedEstimate = nextEstimate;
+  if (!changed && !estimateChanged) return;
+  heightsVersion.value++;
+  if (el && anchor) {
+    applyScrollTop(scrollOffsetForAnchor(anchor, total, rowHeights, appliedEstimate));
+  }
+  scheduleMeasure();
+}
+
+function invalidateRowHeights() {
+  updateGeometry(() => {
+    const hadGeometry = rowHeights.length > 0 || uniformLineHeight.value !== null;
+    rowHeights.length = 0;
+    uniformLineHeight.value = null;
+    return hadGeometry;
+  });
+}
+
+function resetGeometry() {
+  rowHeights.length = 0;
+  uniformLineHeight.value = null;
+  appliedEstimate = estimatedHeight.value;
+  heightsVersion.value++;
+}
+
+function measureRenderedRows() {
+  const el = scrollContainer.value;
+  if (!el) return;
+  const rows = el.querySelectorAll<HTMLElement>("tr[data-row-index]");
+  if (rows.length === 0) return;
+  const measured: Array<{ index: number; height: number }> = [];
+  let measuredUniform: number | null = null;
+  for (const row of Array.from(rows)) {
+    const index = Number(row.dataset.rowIndex);
+    if (!Number.isInteger(index) || index < 0) continue;
+    const height = row.getBoundingClientRect().height;
+    if (!(height > 0)) continue;
+    const kind = row.dataset.rowKind ?? "code";
+    if (!wrapLines.value && kind === "code") {
+      if (measuredUniform === null) measuredUniform = height;
+    } else {
+      measured.push({ index, height });
+    }
+  }
+  if (measuredUniform === null && measured.length === 0) return;
+  updateGeometry(() => {
+    let changed = false;
+    for (const { index, height } of measured) {
+      if (rowHeights[index] !== height) {
+        rowHeights[index] = height;
+        changed = true;
+      }
+    }
+    if (
+      !wrapLines.value &&
+      measuredUniform !== null &&
+      uniformLineHeight.value !== measuredUniform
+    ) {
+      uniformLineHeight.value = measuredUniform;
+      changed = true;
+    }
+    return changed;
+  });
+}
+
+function scheduleMeasure() {
+  if (typeof requestAnimationFrame === "undefined" || !scrollContainer.value) return;
+  if (measureRaf) return;
+  measureRaf = requestAnimationFrame(() => {
+    measureRaf = 0;
+    measureRenderedRows();
+  });
+}
+
 function onScroll(event: Event) {
   const el = event.target as HTMLElement | null;
   if (!el) return;
   if (scrollRaf) return;
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = 0;
+    scrollRestoreToken++;
     scrollTop.value = el.scrollTop;
     if (el.clientHeight > 0) viewportHeight.value = el.clientHeight;
   });
@@ -93,22 +216,46 @@ watch(scrollContainer, (el) => {
   resizeObserver = null;
   if (!el) return;
   if (el.clientHeight > 0) viewportHeight.value = el.clientHeight;
+  if (el.clientWidth > 0) paneWidth.value = el.clientWidth;
   if (typeof ResizeObserver !== "undefined") {
     resizeObserver = new ResizeObserver(() => {
       if (el.clientHeight > 0) viewportHeight.value = el.clientHeight;
+      if (el.clientWidth > 0 && el.clientWidth !== paneWidth.value) {
+        paneWidth.value = el.clientWidth;
+      }
     });
     resizeObserver.observe(el);
   }
+  scheduleMeasure();
 });
 
 watch([() => props.diff, mode], () => {
   scrollTop.value = 0;
   activeHunkIdx.value = 0;
-  if (scrollContainer.value) scrollContainer.value.scrollTop = 0;
+  resetGeometry();
+  const el = scrollContainer.value;
+  if (el) el.scrollTop = 0;
+  nextTick(() => scheduleMeasure());
+});
+
+watch(wrapLines, () => {
+  invalidateRowHeights();
+  nextTick(() => scheduleMeasure());
+});
+
+watch(baseEstimateHeight, () => {
+  invalidateRowHeights();
+  nextTick(() => scheduleMeasure());
+});
+
+watch(paneWidth, () => {
+  invalidateRowHeights();
+  nextTick(() => scheduleMeasure());
 });
 
 onBeforeUnmount(() => {
   if (scrollRaf) cancelAnimationFrame(scrollRaf);
+  if (measureRaf) cancelAnimationFrame(measureRaf);
   if (copiedTimer) clearTimeout(copiedTimer);
   resizeObserver?.disconnect();
 });
@@ -116,11 +263,37 @@ onBeforeUnmount(() => {
 const unifiedLines = computed(() =>
   props.diff ? parseUnifiedDiff(props.diff.unifiedDiff) : []
 );
+const plainLines = computed(() =>
+  props.diff?.plainContent != null
+    ? props.diff.plainContent.replace(/\r\n/g, "\n").split("\n")
+    : []
+);
 const diffStats = computed(() => computeDiffStats(unifiedLines.value));
 const pathParts = computed(() => (props.diff?.path ? splitFilePath(props.diff.path) : null));
 const splitRows = computed(() =>
   mode.value === "split" ? buildSplitRows(unifiedLines.value, { lazyInline: true }) : []
 );
+
+const viewKind = computed<"plain" | "split" | "unified" | "none">(() => {
+  const d = props.diff;
+  if (!d || d.isBinary || d.isImage) return "none";
+  if (d.isUnchanged && d.plainContent != null) return "plain";
+  if (unifiedLines.value.length === 0) return "none";
+  return mode.value === "split" ? "split" : "unified";
+});
+
+const activeRowCount = computed(() => {
+  switch (viewKind.value) {
+    case "plain":
+      return plainLines.value.length;
+    case "split":
+      return splitRows.value.length;
+    case "unified":
+      return unifiedLines.value.length;
+    default:
+      return 0;
+  }
+});
 
 const hunkRowIndices = computed<number[]>(() => {
   const indices: number[] = [];
@@ -138,47 +311,26 @@ const hunkRowIndices = computed<number[]>(() => {
   return indices;
 });
 
-function jumpHunk(delta: 1 | -1) {
-  const list = hunkRowIndices.value;
-  if (list.length === 0) return;
-  const next = (activeHunkIdx.value + delta + list.length) % list.length;
-  activeHunkIdx.value = next;
-  const el = scrollContainer.value;
-  if (!el) return;
-  const targetTop = Math.max(0, list[next] * DIFF_ROW_HEIGHT - 16);
-  el.scrollTo({ top: targetTop, behavior: "smooth" });
-  scrollTop.value = targetTop;
-}
-const plainLines = computed(() =>
-  props.diff?.plainContent != null
-    ? props.diff.plainContent.replace(/\r\n/g, "\n").split("\n")
-    : []
-);
-
-const plainWindow = computed(() =>
-  computeVirtualWindow(
-    plainLines.value.length,
+function computeRowWindow(total: number) {
+  // Reading the version makes measurement updates refresh all window geometry.
+  void heightsVersion.value;
+  return computeVariableWindow(
+    total,
     scrollTop.value,
     viewportHeight.value,
-    DIFF_ROW_HEIGHT,
+    rowHeights,
+    appliedEstimate,
     DIFF_OVERSCAN,
     DIFF_VIRTUAL_THRESHOLD
-  )
-);
+  );
+}
+
+const plainWindow = computed(() => computeRowWindow(plainLines.value.length));
 const visiblePlainLines = computed(() =>
   plainLines.value.slice(plainWindow.value.start, plainWindow.value.end)
 );
 
-const splitWindow = computed(() =>
-  computeVirtualWindow(
-    splitRows.value.length,
-    scrollTop.value,
-    viewportHeight.value,
-    DIFF_ROW_HEIGHT,
-    DIFF_OVERSCAN,
-    DIFF_VIRTUAL_THRESHOLD
-  )
-);
+const splitWindow = computed(() => computeRowWindow(splitRows.value.length));
 const visibleSplitRows = computed(() =>
   splitRows.value.slice(splitWindow.value.start, splitWindow.value.end).map((row) => {
     if (row.kind !== "change" || row.leftKind !== "del" || row.rightKind !== "add") {
@@ -190,19 +342,46 @@ const visibleSplitRows = computed(() =>
   })
 );
 
-const unifiedWindow = computed(() =>
-  computeVirtualWindow(
-    unifiedLines.value.length,
-    scrollTop.value,
-    viewportHeight.value,
-    DIFF_ROW_HEIGHT,
-    DIFF_OVERSCAN,
-    DIFF_VIRTUAL_THRESHOLD
-  )
-);
+const unifiedWindow = computed(() => computeRowWindow(unifiedLines.value.length));
 const visibleUnifiedLines = computed(() =>
   unifiedLines.value.slice(unifiedWindow.value.start, unifiedWindow.value.end)
 );
+
+const activeWindowKey = computed(() => {
+  switch (viewKind.value) {
+    case "plain":
+      return `plain:${plainWindow.value.start}:${plainWindow.value.end}`;
+    case "split":
+      return `split:${splitWindow.value.start}:${splitWindow.value.end}`;
+    case "unified":
+      return `unified:${unifiedWindow.value.start}:${unifiedWindow.value.end}`;
+    default:
+      return "none";
+  }
+});
+
+watch(
+  activeWindowKey,
+  () => {
+    scheduleMeasure();
+  },
+  { flush: "post" }
+);
+
+function jumpHunk(delta: 1 | -1) {
+  const list = hunkRowIndices.value;
+  if (list.length === 0) return;
+  const next = (activeHunkIdx.value + delta + list.length) % list.length;
+  activeHunkIdx.value = next;
+  const offset = scrollOffsetForRow(
+    list[next],
+    activeRowCount.value,
+    rowHeights,
+    appliedEstimate
+  );
+  applyScrollTop(Math.max(0, offset - HUNK_SCROLL_MARGIN));
+  scheduleMeasure();
+}
 </script>
 
 <template>
@@ -287,63 +466,67 @@ const visibleUnifiedLines = computed(() =>
           <span>{{ t("openInEditor") }}</span>
         </button>
 
-        <div v-if="diff && !diff.isBinary && !diff.isUnchanged" class="flex items-center gap-1.5">
-        <button
-          v-if="allowExternalDiff && store.config.settings.externalDiffTool"
-          class="px-2 h-6 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-          style="border-color: var(--border); color: var(--text-secondary); background: var(--bg-surface)"
-          @click="store.openExternalDiff(diff.path)"
-        >
-          <ExternalLink class="w-3 h-3" />
-          <span>{{ t("openExternalDiff") }}</span>
-        </button>
-        <button
-          class="px-2 h-6 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors"
-          :style="
-            wrapLines
-              ? 'background: var(--bg-selected); color: var(--accent); border-color: transparent'
-              : 'border-color: transparent; color: var(--text-muted)'
-          "
-          :aria-pressed="wrapLines"
-          :title="wrapLines ? t('wrapLinesOn') : t('wrapLinesOff')"
-          @click="wrapLines = !wrapLines"
-        >
-          <WrapText class="w-3.5 h-3.5" />
-        </button>
         <div
-          class="inline-flex items-center p-0.5 rounded-md border"
-          style="background: var(--bg-window); border-color: var(--border-subtle)"
+          v-if="diff && !diff.isBinary && !diff.isImage && (!diff.isUnchanged || diff.plainContent != null)"
+          class="flex items-center gap-1.5"
         >
           <button
-            class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-all"
-            :style="
-              mode === 'split'
-                ? 'background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-sm)'
-                : 'color: var(--text-muted)'
-            "
-            :aria-pressed="mode === 'split'"
-            @click="mode = 'split'"
+            v-if="allowExternalDiff && store.config.settings.externalDiffTool && !diff.isUnchanged"
+            class="px-2 h-6 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+            style="border-color: var(--border); color: var(--text-secondary); background: var(--bg-surface)"
+            @click="store.openExternalDiff(diff.path)"
           >
-            <Columns2 class="w-3 h-3" />
-            <span>{{ t("split") }}</span>
+            <ExternalLink class="w-3 h-3" />
+            <span>{{ t("openExternalDiff") }}</span>
           </button>
           <button
-            class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-all"
+            class="px-2 h-6 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors"
             :style="
-              mode === 'unified'
-                ? 'background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-sm)'
-                : 'color: var(--text-muted)'
+              wrapLines
+                ? 'background: var(--bg-selected); color: var(--accent); border-color: transparent'
+                : 'border-color: transparent; color: var(--text-muted)'
             "
-            :aria-pressed="mode === 'unified'"
-            @click="mode = 'unified'"
+            :aria-pressed="wrapLines"
+            :title="wrapLines ? t('wrapLinesOn') : t('wrapLinesOff')"
+            @click="wrapLines = !wrapLines"
           >
-            <Rows2 class="w-3 h-3" />
-            <span>{{ t("unified") }}</span>
+            <WrapText class="w-3.5 h-3.5" />
           </button>
+          <div
+            v-if="!diff.isUnchanged"
+            class="inline-flex items-center p-0.5 rounded-md border"
+            style="background: var(--bg-window); border-color: var(--border-subtle)"
+          >
+            <button
+              class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-all"
+              :style="
+                mode === 'split'
+                  ? 'background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-sm)'
+                  : 'color: var(--text-muted)'
+              "
+              :aria-pressed="mode === 'split'"
+              @click="mode = 'split'"
+            >
+              <Columns2 class="w-3 h-3" />
+              <span>{{ t("split") }}</span>
+            </button>
+            <button
+              class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-all"
+              :style="
+                mode === 'unified'
+                  ? 'background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-sm)'
+                  : 'color: var(--text-muted)'
+              "
+              :aria-pressed="mode === 'unified'"
+              @click="mode = 'unified'"
+            >
+              <Rows2 class="w-3 h-3" />
+              <span>{{ t("unified") }}</span>
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div v-else-if="diff?.isImage" class="flex items-center gap-1">
+        <div v-else-if="diff?.isImage" class="flex items-center gap-1">
         <button
           class="px-2 py-0.5 rounded text-[11px] font-medium"
           :style="
@@ -451,19 +634,31 @@ const visibleUnifiedLines = computed(() =>
       style="font-size: var(--code-font-size, 12px); line-height: var(--code-line-height, 1.55)"
       @scroll.passive="onScroll"
     >
-      <table class="w-full border-collapse">
+      <table class="border-collapse" :class="wrapLines ? 'w-full table-fixed' : 'min-w-full'">
+        <colgroup>
+          <col class="w-12" />
+          <col />
+        </colgroup>
         <tbody>
           <tr v-if="plainWindow.topPad > 0" aria-hidden="true">
             <td colspan="2" :style="{ height: plainWindow.topPad + 'px', padding: 0, border: 0 }" />
           </tr>
-          <tr v-for="(line, idx) in visiblePlainLines" :key="plainWindow.start + idx">
+          <tr
+            v-for="(line, idx) in visiblePlainLines"
+            :key="plainWindow.start + idx"
+            :data-row-index="plainWindow.start + idx"
+            data-row-kind="code"
+          >
             <td
               class="w-12 px-2.5 text-right align-top tabular-nums select-none text-[11px] border-r"
               style="border-color: var(--border-subtle); color: var(--text-muted)"
             >
               {{ plainWindow.start + idx + 1 }}
             </td>
-            <td class="px-3 whitespace-pre"><span v-html="highlightCodeLine(line)" /></td>
+            <td
+              class="px-3"
+              :class="wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'"
+            ><span v-html="highlightCodeLine(line)" /></td>
           </tr>
           <tr v-if="plainWindow.bottomPad > 0" aria-hidden="true">
             <td colspan="2" :style="{ height: plainWindow.bottomPad + 'px', padding: 0, border: 0 }" />
@@ -500,7 +695,12 @@ const visibleUnifiedLines = computed(() =>
           <tr v-if="splitWindow.topPad > 0" aria-hidden="true">
             <td colspan="4" :style="{ height: splitWindow.topPad + 'px', padding: 0, border: 0 }" />
           </tr>
-          <tr v-for="(row, idx) in visibleSplitRows" :key="splitWindow.start + idx">
+          <tr
+            v-for="(row, idx) in visibleSplitRows"
+            :key="splitWindow.start + idx"
+            :data-row-index="splitWindow.start + idx"
+            :data-row-kind="row.kind === 'hunk' ? 'hunk' : 'code'"
+          >
             <template v-if="row.kind === 'hunk'">
               <td
                 colspan="4"
@@ -594,12 +794,22 @@ const visibleUnifiedLines = computed(() =>
       style="font-size: var(--code-font-size, 12px); line-height: var(--code-line-height, 1.55)"
       @scroll.passive="onScroll"
     >
-      <table class="w-full border-collapse">
+      <table class="border-collapse" :class="wrapLines ? 'w-full table-fixed' : 'min-w-full'">
+        <colgroup>
+          <col class="w-11" />
+          <col class="w-11" />
+          <col />
+        </colgroup>
         <tbody>
           <tr v-if="unifiedWindow.topPad > 0" aria-hidden="true">
             <td colspan="3" :style="{ height: unifiedWindow.topPad + 'px', padding: 0, border: 0 }" />
           </tr>
-          <tr v-for="(line, idx) in visibleUnifiedLines" :key="unifiedWindow.start + idx">
+          <tr
+            v-for="(line, idx) in visibleUnifiedLines"
+            :key="unifiedWindow.start + idx"
+            :data-row-index="unifiedWindow.start + idx"
+            :data-row-kind="line.kind === 'hunk' ? 'hunk' : line.kind === 'meta' ? 'meta' : 'code'"
+          >
             <template v-if="line.kind === 'hunk'">
               <td
                 colspan="3"
@@ -646,7 +856,8 @@ const visibleUnifiedLines = computed(() =>
                 {{ line.newNum ?? "" }}
               </td>
               <td
-                class="px-2 whitespace-pre"
+                class="px-2"
+                :class="wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'"
                 :style="{
                   background:
                     line.kind === 'add'
