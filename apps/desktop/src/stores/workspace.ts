@@ -655,10 +655,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   function resetTransientFilters() {
-    searchQuery.value = "";
+    clearStatusFilters();
     logSearch.value = "";
-    statusFilter.value = "changed";
-    statusChangelistFilter.value = null;
   }
 
   async function selectWorkingCopy(id: string) {

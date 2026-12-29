@@ -45,7 +45,7 @@ function entry(overrides: Partial<StatusEntry> & { path: string }): StatusEntry 
   };
 }
 
-function seedTransientFilterState(store: ReturnType<typeof setupStore>) {
+function seedFilterState(store: ReturnType<typeof setupStore>) {
   store.searchQuery = "needle";
   store.logSearch = "author";
   store.statusFilter = "conflicted";
@@ -53,9 +53,17 @@ function seedTransientFilterState(store: ReturnType<typeof setupStore>) {
   store.statusViewMode = "tree";
 }
 
+beforeEach(() => {
+  vi.stubGlobal("localStorage", { getItem: () => null });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 describe("workspace filter isolation", () => {
   beforeEach(() => {
-    vi.stubGlobal("localStorage", { getItem: () => null });
     vi.spyOn(api, "watchWorkingCopy").mockResolvedValue(undefined);
     vi.spyOn(api, "svnStatus").mockResolvedValue([]);
     vi.spyOn(api, "svnInfo").mockRejectedValue(new Error("unused"));
@@ -63,14 +71,9 @@ describe("workspace filter isolation", () => {
     vi.spyOn(api, "getTranscript").mockResolvedValue([]);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
   it("resets file search, log search, status filter, and changelist filter when switching Workspaces", async () => {
     const store = setupStore();
-    seedTransientFilterState(store);
+    seedFilterState(store);
 
     await store.selectWorkingCopy("wc-git");
 
@@ -83,7 +86,7 @@ describe("workspace filter isolation", () => {
 
   it("resets the same shared filter state when switching to a repository bookmark", async () => {
     const store = setupStore();
-    seedTransientFilterState(store);
+    seedFilterState(store);
 
     await store.selectRepository("repo-1");
 
@@ -96,14 +99,6 @@ describe("workspace filter isolation", () => {
 });
 
 describe("status empty state and clear filters", () => {
-  beforeEach(() => {
-    vi.stubGlobal("localStorage", { getItem: () => null });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it("flags hidden raw entries as no matches and restores the full list when filters clear", () => {
     const store = setupStore();
     store.statusEntries = [
