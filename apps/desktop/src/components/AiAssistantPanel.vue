@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   Sparkles,
   X,
@@ -9,11 +9,13 @@ import {
   Loader2,
   Check,
   AlertCircle,
+  ArrowDown,
 } from "lucide-vue-next";
 import { useAssistantStore } from "@/stores/assistant";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { renderAssistantMarkdown } from "@/lib/aiMarkdown";
+import { isNearBottom } from "@/lib/assistantScroll";
 
 const assistant = useAssistantStore();
 const ws = useWorkspaceStore();
@@ -21,6 +23,12 @@ const { t } = useI18n();
 
 const input = ref("");
 const scrollRef = ref<HTMLElement | null>(null);
+const showJumpToLatest = computed(() => !assistant.nearBottom);
+
+let followFrame: number | null = null;
+let followQueued = false;
+let scrollFrame: number | null = null;
+let followAnchorTop: number | null = null;
 
 const quickPrompts = computed(() => [
   { label: t("aiQuickSummarize"), prompt: t("aiQuickSummarize") },
@@ -58,11 +66,93 @@ function renderRich(text: string): string {
   return renderAssistantMarkdown(text);
 }
 
-function scrollToBottom() {
-  nextTick(() => {
-    const el = scrollRef.value;
-    if (el) el.scrollTop = el.scrollHeight;
-  });
+function applyFollowScroll() {
+  const el = scrollRef.value;
+  if (!el || !assistant.nearBottom) return;
+  el.scrollTop = el.scrollHeight;
+  followAnchorTop = el.scrollTop;
+}
+
+function cancelFollowFrame() {
+  if (followFrame !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(followFrame);
+  }
+  followFrame = null;
+  followQueued = false;
+}
+
+function scheduleFollowScroll() {
+  if (followQueued) return;
+  followQueued = true;
+  if (typeof requestAnimationFrame === "function") {
+    followFrame = requestAnimationFrame(() => {
+      followFrame = null;
+      followQueued = false;
+      applyFollowScroll();
+    });
+  } else {
+    void nextTick(() => {
+      followQueued = false;
+      applyFollowScroll();
+    });
+  }
+}
+
+function observeScrollPosition() {
+  const el = scrollRef.value;
+  if (!el) return;
+  assistant.noteScrollPosition(
+    isNearBottom({
+      scrollTop: el.scrollTop,
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+    })
+  );
+}
+
+function cancelScrollObservation() {
+  if (scrollFrame !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(scrollFrame);
+  }
+  scrollFrame = null;
+}
+
+function scheduleScrollObservation() {
+  if (scrollFrame !== null) return;
+  if (typeof requestAnimationFrame === "function") {
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = null;
+      observeScrollPosition();
+    });
+  } else {
+    observeScrollPosition();
+  }
+}
+
+function onScroll() {
+  const el = scrollRef.value;
+  if (!el) return;
+  // Ignore scroll events produced by our own follow scroll.
+  if (followAnchorTop !== null && Math.abs(el.scrollTop - followAnchorTop) <= 1) {
+    return;
+  }
+  // The user moved the viewport: stop any queued follow before it can drag
+  // them back, then observe the new position once per frame.
+  followAnchorTop = null;
+  cancelFollowFrame();
+  scheduleScrollObservation();
+}
+
+function jumpToLatest() {
+  assistant.resumeFollow();
+  cancelScrollObservation();
+  cancelFollowFrame();
+  const el = scrollRef.value;
+  if (el) {
+    el.scrollTop = el.scrollHeight;
+    followAnchorTop = el.scrollTop;
+  }
+  scheduleFollowScroll();
 }
 
 watch(
@@ -73,8 +163,21 @@ watch(
     assistant.pendingAction,
     assistant.error,
   ],
-  () => scrollToBottom()
+  () => {
+    if (!assistant.nearBottom) return;
+    cancelScrollObservation();
+    scheduleFollowScroll();
+  }
 );
+
+onMounted(() => {
+  if (assistant.nearBottom) scheduleFollowScroll();
+});
+
+onBeforeUnmount(() => {
+  cancelFollowFrame();
+  cancelScrollObservation();
+});
 
 function submit() {
   const text = input.value;
@@ -156,70 +259,87 @@ function visibleTextForAssistant(m: {
     </div>
 
     <!-- Messages -->
-    <div ref="scrollRef" class="flex-1 overflow-y-auto px-3 py-3 space-y-3">
+    <div class="relative flex-1 min-h-0">
       <div
-        v-if="assistant.messages.length === 0"
-        class="h-full flex flex-col items-center justify-center gap-2 text-center px-4"
-        style="color: var(--text-muted)"
+        ref="scrollRef"
+        class="h-full overflow-y-auto px-3 py-3 space-y-3"
+        @scroll.passive="onScroll"
       >
-        <Sparkles class="w-7 h-7 opacity-40" style="color: var(--accent)" />
-        <div class="text-xs leading-relaxed">{{ t("aiAssistantEmpty") }}</div>
-      </div>
+        <div
+          v-if="assistant.messages.length === 0"
+          class="h-full flex flex-col items-center justify-center gap-2 text-center px-4"
+          style="color: var(--text-muted)"
+        >
+          <Sparkles class="w-7 h-7 opacity-40" style="color: var(--accent)" />
+          <div class="text-xs leading-relaxed">{{ t("aiAssistantEmpty") }}</div>
+        </div>
 
-      <template v-for="m in assistant.messages" :key="m.id">
-        <!-- Hidden tool request assistant bubble with no text omitted -->
-        <template v-if="visibleTextForAssistant(m)">
-          <div
-            v-if="m.role === 'user'"
-            class="ml-8 px-3 py-2 rounded-2xl rounded-br-md border text-xs leading-relaxed whitespace-pre-wrap break-words"
-            style="background: var(--bg-selected); border-color: var(--border-accent); color: var(--text-primary)"
-          >
-            {{ m.content }}
-          </div>
-          <div
-            v-else
-            class="ai-markdown text-xs leading-relaxed break-words"
-            style="color: var(--text-primary)"
-            v-html="renderRich(m.content)"
-          />
+        <template v-for="m in assistant.messages" :key="m.id">
+          <!-- Hidden tool request assistant bubble with no text omitted -->
+          <template v-if="visibleTextForAssistant(m)">
+            <div
+              v-if="m.role === 'user'"
+              class="ml-8 px-3 py-2 rounded-2xl rounded-br-md border text-xs leading-relaxed whitespace-pre-wrap break-words"
+              style="background: var(--bg-selected); border-color: var(--border-accent); color: var(--text-primary)"
+            >
+              {{ m.content }}
+            </div>
+            <div
+              v-else
+              class="ai-markdown text-xs leading-relaxed break-words"
+              style="color: var(--text-primary)"
+              v-html="renderRich(m.content)"
+            />
+          </template>
+
+          <template v-if="m.role === 'tool'">
+            <div
+              class="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] leading-snug"
+              :style="
+                m.toolOk
+                  ? 'background: var(--bg-elevated); border-color: var(--border-subtle); color: var(--text-secondary)'
+                  : 'background: rgba(239,68,68,0.08); border-color: rgba(239,68,68,0.28); color: inherit'
+              "
+            >
+              <Check v-if="m.toolOk" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-success" />
+              <AlertCircle v-else class="w-3.5 h-3.5 mt-0.5 shrink-0 text-danger" />
+              <span class="break-words font-mono-code text-[10.5px]" :class="m.toolOk ? '' : 'text-danger'">
+                {{ m.toolSummary || m.name }}
+              </span>
+            </div>
+          </template>
         </template>
 
-        <template v-if="m.role === 'tool'">
-          <div
-            class="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] leading-snug"
-            :style="
-              m.toolOk
-                ? 'background: var(--bg-elevated); border-color: var(--border-subtle); color: var(--text-secondary)'
-                : 'background: rgba(239,68,68,0.08); border-color: rgba(239,68,68,0.28); color: inherit'
-            "
-          >
-            <Check v-if="m.toolOk" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-success" />
-            <AlertCircle v-else class="w-3.5 h-3.5 mt-0.5 shrink-0 text-danger" />
-            <span class="break-words font-mono-code text-[10.5px]" :class="m.toolOk ? '' : 'text-danger'">
-              {{ m.toolSummary || m.name }}
-            </span>
-          </div>
-        </template>
-      </template>
+        <!-- Thinking indicator -->
+        <div
+          v-if="assistant.busy"
+          class="flex items-center gap-2 text-xs px-2 py-1"
+          style="color: var(--text-muted)"
+        >
+          <Loader2 class="w-3.5 h-3.5 animate-spin" style="color: var(--accent)" />
+          <span>{{ t("aiAssistantThinking") }}</span>
+        </div>
 
-      <!-- Thinking indicator -->
-      <div
-        v-if="assistant.busy"
-        class="flex items-center gap-2 text-xs px-2 py-1"
-        style="color: var(--text-muted)"
-      >
-        <Loader2 class="w-3.5 h-3.5 animate-spin" style="color: var(--accent)" />
-        <span>{{ t("aiAssistantThinking") }}</span>
+        <!-- Error -->
+        <div
+          v-if="assistant.error"
+          class="px-2.5 py-2 rounded-lg border text-[11px] text-danger whitespace-pre-wrap break-words"
+          style="border-color: rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.06)"
+        >
+          {{ assistant.error }}
+        </div>
       </div>
 
-      <!-- Error -->
-      <div
-        v-if="assistant.error"
-        class="px-2.5 py-2 rounded-lg border text-[11px] text-danger whitespace-pre-wrap break-words"
-        style="border-color: rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.06)"
+      <button
+        v-if="showJumpToLatest"
+        type="button"
+        class="absolute bottom-3 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full border text-[11px] font-medium shadow-sm flex items-center gap-1 whitespace-nowrap transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+        style="background: var(--bg-surface); border-color: var(--border); color: var(--text-secondary)"
+        @click="jumpToLatest"
       >
-        {{ assistant.error }}
-      </div>
+        <ArrowDown class="w-3 h-3" />
+        {{ t("aiAssistantJumpToLatest") }}
+      </button>
     </div>
 
     <!-- Quick prompts -->

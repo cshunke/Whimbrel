@@ -2,11 +2,14 @@ import { createPinia } from "pinia";
 import { createSSRApp, h } from "vue";
 import { renderToString, type SSRContext } from "vue/server-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AiAssistantPanel from "@/components/AiAssistantPanel.vue";
 import AiResultModal from "@/components/AiResultModal.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ContextMenu from "@/components/ContextMenu.vue";
 import ContextMenuItem from "@/components/ContextMenuItem.vue";
 import DiffViewer from "@/components/DiffViewer.vue";
+import { getAppLocale, setAppLocale } from "@/lib/i18n";
+import { useAssistantStore } from "@/stores/assistant";
 import { useWorkspaceStore } from "@/stores/workspace";
 
 describe("core view SSR mount smoke tests", () => {
@@ -72,6 +75,38 @@ describe("core view SSR mount smoke tests", () => {
     const html = await renderToString(app);
     expect(html).toContain("src/plain.ts");
     expect(html).toContain("whitespace-pre-wrap break-words");
+  });
+
+  it("renders the assistant panel and shows Jump to latest only while away from the bottom", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const assistant = useAssistantStore(pinia);
+      assistant.showPanel = true;
+      assistant.messages = [
+        { id: "u1", role: "user", content: "Review my changes" },
+        { id: "a1", role: "assistant", content: "Looking at the diff now." },
+      ];
+      assistant.nearBottom = false;
+
+      const render = async () => {
+        const app = createSSRApp(AiAssistantPanel);
+        app.use(pinia);
+        return renderToString(app);
+      };
+
+      const awayHtml = await render();
+      expect(awayHtml).toContain("Review my changes");
+      expect(awayHtml).toContain("Looking at the diff now.");
+      expect(awayHtml).toContain("Jump to latest");
+
+      assistant.nearBottom = true;
+      const bottomHtml = await render();
+      expect(bottomHtml).not.toContain("Jump to latest");
+    } finally {
+      setAppLocale(previousLocale);
+    }
   });
 
   it("mounts AiResultModal and ConfirmModal cleanly", async () => {

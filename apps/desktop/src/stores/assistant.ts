@@ -51,6 +51,7 @@ export const useAssistantStore = defineStore("assistant", () => {
   const busy = ref(false);
   const error = ref<string | null>(null);
   const pendingAction = ref<QueuedCall | null>(null);
+  const nearBottom = ref(true);
 
   let queue: QueuedCall[] = [];
   let stepCount = 0;
@@ -72,12 +73,21 @@ export const useAssistantStore = defineStore("assistant", () => {
     busy.value = false;
   }
 
+  function noteScrollPosition(near: boolean) {
+    nearBottom.value = near;
+  }
+
+  function resumeFollow() {
+    nearBottom.value = true;
+  }
+
   function clearChat() {
     stop();
     messages.value = [];
     pendingAction.value = null;
     error.value = null;
     stepCount = 0;
+    nearBottom.value = true;
     const ws = useWorkspaceStore();
     if (ws.confirmDialog?.source === "assistant") {
       ws.confirmDialog = null;
@@ -459,6 +469,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     stepCount = 0;
     activeGeneration += 1;
     const gen = activeGeneration;
+    resumeFollow();
     messages.value.push({ id: uid(), role: "user", content: trimmed });
     void runModelStep(gen);
     return true;
@@ -470,7 +481,10 @@ export const useAssistantStore = defineStore("assistant", () => {
     busy,
     error,
     pendingAction,
+    nearBottom,
     togglePanel,
+    noteScrollPosition,
+    resumeFollow,
     stop,
     clearChat,
     send,
