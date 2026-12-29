@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { KeyRound, X, Eye, EyeOff } from "lucide-vue-next";
+import { api } from "@/lib/tauri";
+import { git, type GitAuthProviderInfo } from "@/lib/git";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 
@@ -10,27 +12,156 @@ const username = ref("");
 const password = ref("");
 const showPassword = ref(false);
 
+const providerInfo = ref<GitAuthProviderInfo | null>(null);
+const oauthBusy = ref(false);
+const oauthCode = ref<string | null>(null);
+const oauthError = ref<string | null>(null);
+let oauthSession = 0;
+let activeHostKey: string | null = null;
+
+const providerName = computed(() => {
+  switch (providerInfo.value?.provider) {
+    case "github":
+      return "GitHub";
+    case "gitlab":
+      return "GitLab";
+    case "gitee":
+      return "Gitee";
+    default:
+      return "";
+  }
+});
+
+function cancelOAuth() {
+  oauthSession++;
+  oauthBusy.value = false;
+  oauthCode.value = null;
+  oauthError.value = null;
+  if (activeHostKey) {
+    const host = activeHostKey;
+    activeHostKey = null;
+    void git.oauthCancel(host).catch(() => {});
+  }
+}
+
 watch(
   () => store.authPrompt,
   (prompt) => {
-    if (prompt) {
-      const wc = prompt.workingCopyId
-        ? store.config.workingCopies.find((w) => w.id === prompt.workingCopyId)
-        : store.config.workingCopies.find(
-            (w) => w.repoRoot === prompt.repoKey || w.url === prompt.repoKey
-          );
-      const repo = prompt.repoId
-        ? store.config.repositories.find((r) => r.id === prompt.repoId)
-        : store.config.repositories.find((r) => r.url === prompt.repoKey);
-      username.value = wc?.username || repo?.username || "";
-      password.value = "";
+    cancelOAuth();
+    providerInfo.value = null;
+    if (!prompt) return;
+    const wc = prompt.workingCopyId
+      ? store.config.workingCopies.find((w) => w.id === prompt.workingCopyId)
+      : store.config.workingCopies.find(
+          (w) => w.repoRoot === prompt.repoKey || w.url === prompt.repoKey
+        );
+    const repo = prompt.repoId
+      ? store.config.repositories.find((r) => r.id === prompt.repoId)
+      : store.config.repositories.find((r) => r.url === prompt.repoKey);
+    username.value = wc?.username || repo?.username || "";
+    password.value = "";
+    if (prompt.vcs === "git") {
+      const hostKey = prompt.repoKey;
+      void git
+        .authProvider(hostKey)
+        .then((info) => {
+          if (store.authPrompt?.vcs === "git" && store.authPrompt.repoKey === hostKey) {
+            providerInfo.value = info;
+          }
+        })
+        .catch(() => {
+          providerInfo.value = null;
+        });
     }
   }
 );
 
+onBeforeUnmount(cancelOAuth);
+
 async function submit() {
   if (!username.value.trim()) return;
   await store.saveAuth(username.value.trim(), password.value);
+}
+
+async function openTokenPage() {
+  const url = providerInfo.value?.tokenUrl;
+  if (!url) return;
+  oauthError.value = null;
+  try {
+    await api.openExternalUrl(url);
+  } catch {
+    oauthError.value = t("gitOpenLinkFailed");
+  }
+}
+
+async function signIn() {
+  const prompt = store.authPrompt;
+  if (!prompt || prompt.vcs !== "git" || oauthBusy.value) return;
+  const session = ++oauthSession;
+  const hostKey = prompt.repoKey;
+  activeHostKey = hostKey;
+  oauthBusy.value = true;
+  oauthError.value = null;
+  oauthCode.value = null;
+  try {
+    const start = await git.oauthStart(hostKey);
+    if (session !== oauthSession) return;
+    oauthCode.value = start.userCode;
+    try {
+      await api.openExternalUrl(start.verificationUri);
+    } catch {
+      if (session === oauthSession) {
+        oauthError.value = t("gitOpenLinkFailed");
+        oauthBusy.value = false;
+        void git.oauthCancel(hostKey).catch(() => {});
+      }
+      return;
+    }
+    const deadline = Date.now() + Math.max(1, start.expiresInSeconds) * 1000;
+    let intervalMs = Math.max(1, start.intervalSeconds) * 1000;
+    while (session === oauthSession && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      if (session !== oauthSession) return;
+      const result = await git.oauthPoll(hostKey);
+      if (session !== oauthSession) return;
+      if (result.status === "authorized" && result.username) {
+        oauthBusy.value = false;
+        oauthCode.value = null;
+        await store.finishGitAuth(result.username);
+        return;
+      }
+      if (result.status === "slow_down") {
+        intervalMs += 5000;
+        continue;
+      }
+      if (result.status === "expired") {
+        oauthCode.value = null;
+        oauthError.value = t("gitOAuthExpired");
+        break;
+      }
+      if (result.status === "denied") {
+        oauthCode.value = null;
+        oauthError.value = t("gitOAuthDenied");
+        break;
+      }
+    }
+    if (session === oauthSession && Date.now() >= deadline) {
+      oauthCode.value = null;
+      oauthError.value = t("gitOAuthExpired");
+      void git.oauthCancel(hostKey).catch(() => {});
+    }
+  } catch {
+    if (session === oauthSession) {
+      oauthCode.value = null;
+      oauthError.value = t("gitOAuthFailed");
+      void git.oauthCancel(hostKey).catch(() => {});
+    }
+  } finally {
+    if (session === oauthSession) {
+      oauthBusy.value = false;
+      activeHostKey = null;
+    }
+  }
 }
 </script>
 
@@ -63,6 +194,43 @@ async function submit() {
         </div>
         <div v-if="store.authPrompt.message" class="text-xs" style="color: var(--text-secondary)">
           {{ store.authPrompt.message }}
+        </div>
+        <div
+          v-if="store.authPrompt.vcs === 'git'"
+          class="text-xs leading-relaxed"
+          style="color: var(--text-secondary)"
+        >
+          {{ t("gitAuthLoginHint") }}
+        </div>
+
+        <div v-if="store.authPrompt.vcs === 'git'" class="space-y-2">
+          <button
+            v-if="providerInfo?.oauthAvailable"
+            type="button"
+            :disabled="oauthBusy"
+            class="w-full px-3 py-1.5 rounded-md text-xs font-medium border flex items-center justify-center gap-1.5 disabled:opacity-60"
+            style="border-color: var(--border); background: var(--bg-window)"
+            @click="signIn"
+          >
+            {{ oauthBusy ? t("gitSigningIn") : t("gitSignInWith", { provider: providerName }) }}
+          </button>
+          <div v-if="oauthCode" class="text-xs leading-relaxed" style="color: var(--text-secondary)">
+            {{ t("gitDeviceCodeHint") }}
+            <span class="font-mono-code font-semibold select-all" style="color: var(--text-primary)">{{ oauthCode }}</span>
+          </div>
+          <div v-else-if="oauthBusy" class="text-xs" style="color: var(--text-secondary)">
+            {{ t("gitBrowserWaiting") }}
+          </div>
+          <button
+            v-if="providerInfo?.tokenUrl"
+            type="button"
+            class="text-xs underline text-left"
+            style="color: var(--accent)"
+            @click="openTokenPage"
+          >
+            {{ t("gitCreateTokenLink", { provider: providerName }) }}
+          </button>
+          <div v-if="oauthError" class="text-xs" style="color: var(--danger)">{{ oauthError }}</div>
         </div>
 
         <div class="space-y-1">

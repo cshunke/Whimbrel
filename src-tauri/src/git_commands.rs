@@ -1,8 +1,102 @@
 use crate::commands::{AppState, CmdResult};
-use kestrel_core::{git, DiffResult, SerializableError};
+use kestrel_core::{git, keychain, Credentials, DiffResult, SerializableError, SvnError};
 use std::path::Path;
 use tauri::State;
 
+
+#[tauri::command]
+pub async fn git_save_credentials(
+    host_key: String,
+    username: String,
+    password: String,
+) -> CmdResult<()> {
+    let result = tokio::task::spawn_blocking(move || {
+        keychain::save_git_credentials(
+            &host_key,
+            &Credentials {
+                username,
+                password,
+            },
+        )
+    })
+    .await
+    .map_err(|e| SvnError::Storage(format!("Credential task failed: {e}")))?;
+    result.map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn git_delete_credentials(host_key: String) -> CmdResult<()> {
+    let result = tokio::task::spawn_blocking(move || keychain::delete_git_credentials(&host_key))
+        .await
+        .map_err(|e| SvnError::Storage(format!("Credential task failed: {e}")))?;
+    result.map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn git_auth_provider(host_key: String) -> CmdResult<git::oauth::GitAuthProviderInfo> {
+    Ok(git::oauth::provider_info(&host_key))
+}
+
+#[tauri::command]
+pub async fn git_oauth_start(host_key: String) -> CmdResult<git::oauth::GitOAuthStart> {
+    git::oauth::start(&host_key).await.map_err(Into::into)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitOAuthPoll {
+    pub status: String,
+    pub username: Option<String>,
+}
+
+#[tauri::command]
+pub async fn git_oauth_poll(host_key: String) -> CmdResult<GitOAuthPoll> {
+    let poll = match git::oauth::poll(&host_key).await? {
+        git::oauth::OAuthPollOutcome::Pending => GitOAuthPoll {
+            status: "pending".into(),
+            username: None,
+        },
+        git::oauth::OAuthPollOutcome::SlowDown => GitOAuthPoll {
+            status: "slow_down".into(),
+            username: None,
+        },
+        git::oauth::OAuthPollOutcome::Expired => GitOAuthPoll {
+            status: "expired".into(),
+            username: None,
+        },
+        git::oauth::OAuthPollOutcome::Denied => GitOAuthPoll {
+            status: "denied".into(),
+            username: None,
+        },
+        git::oauth::OAuthPollOutcome::Authorized { username, token } => {
+            let host = host_key.clone();
+            let user = username.clone();
+            tokio::task::spawn_blocking(move || {
+                keychain::save_git_credentials(
+                    &host,
+                    &Credentials {
+                        username: user,
+                        password: token,
+                    },
+                )
+            })
+            .await
+            .map_err(|e| SvnError::Storage(format!("Credential task failed: {e}")))?
+            .map_err(SerializableError::from)?;
+            GitOAuthPoll {
+                status: "authorized".into(),
+                username: Some(username),
+            }
+        }
+    };
+    Ok(poll)
+}
+
+#[tauri::command]
+pub fn git_oauth_cancel(host_key: String) -> CmdResult<()> {
+    git::oauth::cancel(&host_key);
+    Ok(())
+}
 
 #[tauri::command]
 pub async fn git_version() -> CmdResult<String> {

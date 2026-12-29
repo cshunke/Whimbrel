@@ -704,6 +704,7 @@ export const api = {
   getTranscript: () => invoke<TranscriptEntry[]>("get_transcript"),
   clearTranscript: () => invoke<void>("clear_transcript"),
   revealInFinder: (path: string) => invoke<void>("reveal_in_finder", { path }),
+  openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
   openInTerminal: (path: string) => invoke<void>("open_in_terminal", { path }),
   openInEditor: (filePath: string, line?: number | null) =>
     invoke<void>("open_in_editor", {

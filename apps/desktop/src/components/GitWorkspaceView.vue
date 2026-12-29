@@ -370,7 +370,7 @@ async function execute(name: NonNullable<typeof action.value>, command: () => Pr
     if (["stashApply", "stashPop", "resetSoft", "resetMixed"].includes(name)) selectTab("changes");
     store.notify("success", result?.trim().split("\n", 1)[0] || t("gitOpCompleted"));
   } catch (error) {
-    store.handleError(error);
+    store.handleError(error, undefined, () => execute(name, command));
   } finally {
     if (name === "commit" || name === "amend") store.gitCommitInProgress = false;
     action.value = null;

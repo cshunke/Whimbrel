@@ -104,9 +104,39 @@ export type GitAction =
   | { action: "commit" | "amend" | "switch" | "createBranch"; value: string }
   | { action: "fetch" | "pull" | "push" };
 
+export type GitProvider = "github" | "gitlab" | "gitee";
+
+export interface GitAuthProviderInfo {
+  provider: GitProvider | null;
+  oauthAvailable: boolean;
+  tokenUrl: string | null;
+}
+
+export interface GitOAuthStart {
+  provider: GitProvider;
+  userCode: string | null;
+  verificationUri: string;
+  intervalSeconds: number;
+  expiresInSeconds: number;
+}
+
+export interface GitOAuthPoll {
+  status: "pending" | "slow_down" | "authorized" | "expired" | "denied";
+  username: string | null;
+}
+
 export const git = {
   version: () => invoke<string>("git_version"),
   binaryPath: () => invoke<string>("get_git_binary_path"),
+  saveCredentials: (hostKey: string, username: string, password: string) =>
+    invoke<void>("git_save_credentials", { hostKey, username, password }),
+  deleteCredentials: (hostKey: string) =>
+    invoke<void>("git_delete_credentials", { hostKey }),
+  authProvider: (hostKey: string) =>
+    invoke<GitAuthProviderInfo>("git_auth_provider", { hostKey }),
+  oauthStart: (hostKey: string) => invoke<GitOAuthStart>("git_oauth_start", { hostKey }),
+  oauthPoll: (hostKey: string) => invoke<GitOAuthPoll>("git_oauth_poll", { hostKey }),
+  oauthCancel: (hostKey: string) => invoke<void>("git_oauth_cancel", { hostKey }),
   globalConfig: () => invoke<GitGlobalConfig>("git_global_config"),
   setGlobalConfig: (userName: string, userEmail: string) =>
     invoke<GitGlobalConfig>("set_git_global_config", { userName, userEmail }),

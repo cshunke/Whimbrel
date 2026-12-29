@@ -24,7 +24,7 @@ export const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
 };
 
 export type RoutedError =
-  | { kind: "auth"; url?: string; message?: string }
+  | { kind: "auth"; vcs: "svn" | "git"; url?: string; message?: string }
   | { kind: "cancelled" }
   | { kind: "message"; message: string };
 
@@ -32,7 +32,20 @@ export function routeAppError(err: unknown): RoutedError {
   const parsed = err as Partial<AppError> | string | null | undefined;
   if (typeof parsed === "object" && parsed) {
     if (parsed.code === "AUTH_REQUIRED") {
-      return { kind: "auth", url: parsed.url ?? undefined, message: parsed.message };
+      return {
+        kind: "auth",
+        vcs: "svn",
+        url: parsed.url ?? undefined,
+        message: parsed.message,
+      };
+    }
+    if (parsed.code === "GIT_AUTH_REQUIRED") {
+      return {
+        kind: "auth",
+        vcs: "git",
+        url: parsed.url ?? undefined,
+        message: parsed.message,
+      };
     }
     if (parsed.code === "CANCELLED") {
       return { kind: "cancelled" };

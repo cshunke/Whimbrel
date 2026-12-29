@@ -222,6 +222,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     error: string | null;
   } | null>(null);
   const authPrompt = ref<{
+    vcs: "svn" | "git";
     repoKey: string;
     workingCopyId?: string | null;
     repoId?: string | null;
@@ -539,6 +540,25 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   ) {
     const routed = routeAppError(err);
     if (routed.kind === "auth") {
+      if (routed.vcs === "git") {
+        if (!routed.url) {
+          notify("error", routed.message || t("opFailed"));
+          return;
+        }
+        const detail = routed.message ?? "";
+        const failed = /authentication failed|returned error: 40[13]|access denied|invalid username or password/i.test(
+          detail
+        );
+        authPrompt.value = {
+          vcs: "git",
+          repoKey: routed.url,
+          workingCopyId: null,
+          repoId: null,
+          message: failed ? t("gitAuthFailedHint") : t("gitAuthRequiredHint"),
+          retry,
+        };
+        return;
+      }
       const repoKey = contextRepoKey || routed.url || activeWc.value?.repoRoot || activeRepo.value?.url || "";
       const wc = activeWc.value;
       const repo = activeRepo.value;
@@ -550,6 +570,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       );
       const repoMatches = Boolean(repo && repoKey && urlWithinScope(repoKey, repo.url));
       authPrompt.value = {
+        vcs: "svn",
         repoKey,
         workingCopyId: wcMatches ? wc!.id : null,
         repoId: repoMatches ? repo!.id : null,
@@ -1220,7 +1241,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         });
       } catch (e) {
         failed += 1;
-        handleError(e, wc.repoRoot);
+        handleError(e, wc.repoRoot, () => git.action(wc.path, { action: "fetch" }));
       }
       done += 1;
     }
@@ -2219,31 +2240,52 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
   }
 
-  async function saveAuth(username: string, password: string) {
-    if (!authPrompt.value) return;
-    const retry = authPrompt.value.retry;
-    try {
-      config.value = await api.saveCredentials({
-        repoKey: authPrompt.value.repoKey,
-        username,
-        password,
-        workingCopyId: authPrompt.value.workingCopyId ?? null,
-        repoId: authPrompt.value.repoId ?? null,
-      });
-      authPrompt.value = null;
-      notify("success", t("credsSaved"));
-      if (retry) {
+  async function completeAuth(
+    username: string,
+    retry?: (username?: string) => Promise<unknown> | unknown
+  ) {
+    authPrompt.value = null;
+    notify("success", t("credsSaved"));
+    if (retry) {
+      try {
         await retry(username);
-        return;
+      } catch (e) {
+        handleError(e, undefined, retry);
       }
-      if (activeTab.value === "repo" && repoBrowseUrl.value) {
-        await browseRepo(repoBrowseUrl.value);
-      } else if (activeWc.value) {
-        await refreshStatus();
+      return;
+    }
+    if (activeTab.value === "repo" && repoBrowseUrl.value) {
+      await browseRepo(repoBrowseUrl.value);
+    } else if (activeWc.value) {
+      await refreshStatus();
+    }
+  }
+
+  async function saveAuth(username: string, password: string) {
+    const prompt = authPrompt.value;
+    if (!prompt) return;
+    try {
+      if (prompt.vcs === "git") {
+        await git.saveCredentials(prompt.repoKey, username, password);
+      } else {
+        config.value = await api.saveCredentials({
+          repoKey: prompt.repoKey,
+          username,
+          password,
+          workingCopyId: prompt.workingCopyId ?? null,
+          repoId: prompt.repoId ?? null,
+        });
       }
+      await completeAuth(username, prompt.retry);
     } catch (e) {
       handleError(e);
     }
+  }
+
+  async function finishGitAuth(username: string) {
+    const prompt = authPrompt.value;
+    if (!prompt || prompt.vcs !== "git") return;
+    await completeAuth(username, prompt.retry);
   }
 
   async function deleteAuth(params: {
@@ -2471,6 +2513,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     setWorkingCopyGroup,
     setRepositoryGroup,
     saveAuth,
+    finishGitAuth,
     refreshTranscript,
   };
 });

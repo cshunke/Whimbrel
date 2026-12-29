@@ -89,6 +89,7 @@ function openAuth() {
   const repoKey = store.activeWc?.repoRoot ?? store.activeRepo?.url ?? "";
   if (!repoKey) return;
   store.authPrompt = {
+    vcs: "svn",
     repoKey,
     workingCopyId: store.activeWc?.id ?? null,
     repoId: store.activeRepo?.id ?? null,

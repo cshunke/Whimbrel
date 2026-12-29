@@ -8,14 +8,17 @@ use std::time::Instant;
 use tokio::process::Command;
 use uuid::Uuid;
 
+pub mod auth;
 pub mod conflict;
 mod diff;
 pub mod extras;
 pub mod hunk;
 mod management;
+pub mod oauth;
 pub use diff::{commit_files, commit_patch, diff, staged_patch, working_patch, DiffSource};
 pub use extras::{manage_remote, manage_tag, manage_worktree, remotes, worktrees, Remote, Worktree};
 pub use management::{manage, refs, stash_diff, ManageAction, Refs, Stash};
+pub use auth::run_askpass_if_requested;
 
 pub type TranscriptSink = Arc<dyn Fn(TranscriptEntry) + Send + Sync>;
 
@@ -260,6 +263,20 @@ pub enum Action {
     CreateBranch,
 }
 
+fn askpass_helper() -> &'static RwLock<Option<PathBuf>> {
+    static HELPER: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
+    HELPER.get_or_init(|| RwLock::new(None))
+}
+
+/// Configure Kestrel itself as the non-interactive askpass program for git.
+/// Called once by the Tauri shell with the current executable; library tests and
+/// tools that do not call this keep `GIT_ASKPASS=false`.
+pub fn set_askpass_helper(path: Option<PathBuf>) {
+    if let Ok(mut guard) = askpass_helper().write() {
+        *guard = path;
+    }
+}
+
 fn command() -> Command {
     let mut cmd = Command::new(binary());
     cmd.arg("--literal-pathspecs")
@@ -278,6 +295,10 @@ fn command() -> Command {
         .env("GIT_MERGE_AUTOEDIT", "no")
         .stdin(Stdio::null())
         .kill_on_drop(true);
+    if let Some(helper) = askpass_helper().read().ok().and_then(|guard| guard.clone()) {
+        cmd.env("GIT_ASKPASS", helper)
+            .env(auth::ASKPASS_ENV, "1");
+    }
     cmd
 }
 
@@ -285,7 +306,11 @@ fn checked(out: Output) -> Result<Output> {
     if out.status.success() {
         return Ok(out);
     }
-    let message = redact_url_credentials(&String::from_utf8_lossy(&out.stderr));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if let Some(err) = auth::classify_auth_failure(&stderr) {
+        return Err(err);
+    }
+    let message = redact_url_credentials(&stderr);
     Err(SvnError::Git(if message.trim().is_empty() {
         format!("Command failed ({})", out.status)
     } else {

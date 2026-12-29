@@ -1028,6 +1028,15 @@ pub fn clear_transcript(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
+pub fn open_external_url(url: String) -> CmdResult<()> {
+    platform::open_url(&url).map_err(|e| SerializableError {
+        code: "OPEN_FAILED".into(),
+        message: format!("Failed to open URL: {e}"),
+        url: None,
+    })
+}
+
+#[tauri::command]
 pub fn reveal_in_finder(path: String) -> CmdResult<()> {
     platform::reveal(&path).map_err(|e| SerializableError {
         code: "OPEN_FAILED".into(),

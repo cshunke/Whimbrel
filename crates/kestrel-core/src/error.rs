@@ -9,6 +9,9 @@ pub enum SvnError {
     #[error("Authentication required for {url}")]
     AuthRequired { url: String, message: String },
 
+    #[error("Git authentication required for {url}")]
+    GitAuthRequired { url: String, message: String },
+
     #[error("Not a valid SVN working copy: {path}")]
     NotWorkingCopy { path: String },
 
@@ -61,6 +64,11 @@ impl From<SvnError> for SerializableError {
             },
             SvnError::AuthRequired { url, message } => Self {
                 code: "AUTH_REQUIRED".into(),
+                message: message.clone(),
+                url: Some(url.clone()),
+            },
+            SvnError::GitAuthRequired { url, message } => Self {
+                code: "GIT_AUTH_REQUIRED".into(),
                 message: message.clone(),
                 url: Some(url.clone()),
             },

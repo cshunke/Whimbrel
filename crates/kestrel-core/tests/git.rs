@@ -1,5 +1,5 @@
 use kestrel_core::git::{self, Action, DiffSource};
-use kestrel_core::{VcsKind, WorkingCopy};
+use kestrel_core::{SvnError, VcsKind, WorkingCopy};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
 
@@ -382,4 +382,82 @@ fn check_ignored_blocking_treats_wildcard_bracket_names_literally() {
     let ignored = git::check_ignored_blocking(path, &rels).unwrap();
     // `literal[1].txt` must be checked literally, not expanded as a `[1]` glob to literal1.txt.
     assert_eq!(ignored, vec!["ignored.txt".to_string(), "star*.txt".to_string()]);
+}
+
+struct UnauthorizedServer {
+    addr: std::net::SocketAddr,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl UnauthorizedServer {
+    fn start() -> Self {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_thread = stop.clone();
+        let handle = std::thread::spawn(move || {
+            use std::io::Write;
+            while !stop_thread.load(std::sync::atomic::Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        let _ = stream.flush();
+                    }
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        Self {
+            addr,
+            stop,
+            handle: Some(handle),
+        }
+    }
+}
+
+impl Drop for UnauthorizedServer {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+#[tokio::test]
+async fn https_auth_failures_are_classified_with_the_remote_host() {
+    let server = UnauthorizedServer::start();
+    let url = format!("http://{}/private.git", server.addr);
+    let host_key = format!("http://{}", server.addr);
+
+    let dir = repo();
+    initial_commit(dir.path());
+    cli(dir.path(), &["remote", "add", "origin", &url]);
+
+    let fetch = git::action(dir.path(), Action::Fetch, &[], None)
+        .await
+        .unwrap_err();
+    match fetch {
+        SvnError::GitAuthRequired { url, message } => {
+            assert_eq!(url, host_key);
+            assert!(!message.is_empty());
+        }
+        other => panic!("expected GitAuthRequired, got {other:?}"),
+    }
+
+    let clone_dir = TempDir::new().unwrap();
+    let clone = git::clone_repo(&url, &clone_dir.path().join("clone"))
+        .await
+        .unwrap_err();
+    match clone {
+        SvnError::GitAuthRequired { url, .. } => assert_eq!(url, host_key),
+        other => panic!("expected GitAuthRequired, got {other:?}"),
+    }
 }

@@ -143,6 +143,20 @@ pub fn open_path(path: &str) -> std::io::Result<()> {
     }
 }
 
+/// Open an http(s) URL in the user's default browser.
+pub fn open_url(url: &str) -> std::io::Result<()> {
+    let trimmed = url.trim();
+    let allowed = (trimmed.starts_with("https://") || trimmed.starts_with("http://"))
+        && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control());
+    if !allowed {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Unsupported URL",
+        ));
+    }
+    open_path(trimmed)
+}
+
 /// Open the platform default terminal at `path`.
 pub fn open_terminal(path: &str) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
@@ -297,5 +311,18 @@ pub fn editor_candidates() -> Vec<(String, &'static str)> {
         .into_iter()
         .map(|(bin, kind)| (bin.to_string(), kind))
         .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_url;
+
+    #[test]
+    fn open_url_rejects_non_http_urls() {
+        assert!(open_url("file:///etc/passwd").is_err());
+        assert!(open_url("javascript:alert(1)").is_err());
+        assert!(open_url("https://example.com/a b").is_err());
+        assert!(open_url("").is_err());
     }
 }

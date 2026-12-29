@@ -383,6 +383,7 @@ function editAccount(params: {
   repoId?: string | null;
 }) {
   store.authPrompt = {
+    vcs: "svn",
     ...params,
     message: t("authModalHint"),
   };

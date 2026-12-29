@@ -12,6 +12,9 @@ use watcher::WcWatcher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if let Some(code) = kestrel_core::git::run_askpass_if_requested() {
+        std::process::exit(code);
+    }
     let store = ConfigStore::new().expect("failed to initialize Kestrel config store");
     let loaded_settings = store.load().map(|cfg| cfg.settings).unwrap_or_default();
     let runner = SvnRunner::new(loaded_settings.svn_binary.clone());
@@ -25,6 +28,7 @@ pub fn run() {
         loaded_settings.git_pull_mode,
         loaded_settings.git_auto_prune,
     );
+    git::set_askpass_helper(std::env::current_exe().ok());
     let transcript_runner = runner.clone();
     git::set_transcript_sink(Arc::new(move |entry| {
         transcript_runner.record_transcript(entry);
@@ -43,6 +47,12 @@ pub fn run() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             git_commands::git_version,
+            git_commands::git_save_credentials,
+            git_commands::git_delete_credentials,
+            git_commands::git_auth_provider,
+            git_commands::git_oauth_start,
+            git_commands::git_oauth_poll,
+            git_commands::git_oauth_cancel,
             git_commands::get_git_binary_path,
             git_commands::git_global_config,
             git_commands::set_git_global_config,
@@ -124,6 +134,7 @@ pub fn run() {
             commands::get_transcript,
             commands::clear_transcript,
             commands::reveal_in_finder,
+            commands::open_external_url,
             commands::open_in_terminal,
             commands::svn_reverse_merge,
             commands::svn_diff_range,
