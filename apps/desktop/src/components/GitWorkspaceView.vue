@@ -12,7 +12,7 @@ import {
 } from "@/lib/changesKeyboard";
 import {
   AlertTriangle, ArrowDown, ArrowUp, Check, CheckCircle2, ChevronDown, Copy, Download,
-  FileClock, FileCode2, FolderOpen, GitBranch, GitMerge, GitPullRequestArrow, History,
+  FileClock, FileCode2, FolderOpen, GitBranch, GitMerge, GitPullRequestArrow, HelpCircle, History,
   Loader2, Minus, Plus, RotateCcw, X,
 } from "lucide-vue-next";
 import {
@@ -49,11 +49,27 @@ import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
 import ContextMenu from "./ContextMenu.vue";
 import ContextMenuItem from "./ContextMenuItem.vue";
+import GuideButton from "./GuideButton.vue";
+import { useGuideStore } from "@/stores/guide";
 
 const GitConflictEditor = defineAsyncComponent(() => import("./GitConflictEditor.vue"));
 const GitHistoryView = defineAsyncComponent(() => import("./GitHistoryView.vue"));
 const store = useWorkspaceStore();
+const guide = useGuideStore();
 const { t } = useI18n();
+
+function askGuideOperation(control: string, name: string) {
+  void guide.askGuide(t("guideQuestionOperation", { name }), {
+    view: "toolbar",
+    control,
+  });
+}
+
+function gitGuideControl(action: string): string {
+  if (action === "fetch") return "op-git-fetch";
+  if (action === "pull") return "op-git-pull";
+  return "op-git-push";
+}
 // App keys the view by workspace ID. Keep every pending command bound to that repository.
 const { id: wcId, path } = store.activeWc!;
 let disposed = false;
@@ -557,6 +573,12 @@ function openFileCtx(event: MouseEvent | KeyboardEvent, source: "working" | "sta
   if (!file.conflicted) selection.value = { source, file: file.path };
   fileCtx.value = { ...contextMenuOpenSource(event), source, file };
 }
+function openFileGuide() {
+  const file = fileCtx.value?.file;
+  fileCtx.value = null;
+  const control = file?.conflicted ? "control-git-conflict" : "control-git-stage";
+  void guide.askGuide(t("guideQuestionControl"), { view: "git-changes", control });
+}
 async function copyFilePath(relPath: string) {
   try {
     await navigator.clipboard.writeText(relPath);
@@ -664,6 +686,14 @@ async function revealGitFile(relPath: string) {
             <GitPullRequestArrow class="size-3.5 shrink-0" />
             <span>{{ t("gitRebaseBranchEllipsis") }}</span>
           </DropdownMenuItem>
+          <DropdownMenuSeparator class="my-1 border-t" style="border-color: var(--border-subtle)" />
+          <DropdownMenuItem
+            class="tb-menu-item"
+            @select="askGuideOperation('op-git-branch', t('gitLocalBranches'))"
+          >
+            <HelpCircle class="size-3.5 shrink-0" />
+            <span>{{ t("guideOpen") }}</span>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenuPortal>
     </DropdownMenuRoot>
@@ -673,17 +703,22 @@ async function revealGitFile(relPath: string) {
   <!-- Teleport Sync & Commit buttons into TitleBar right -->
   <Teleport defer to="#titlebar-git-right">
     <template v-if="status">
-      <button
-        v-for="op in remoteActions"
-        :key="op.action"
-        class="tb-btn"
-        :title="op.tip"
-        :disabled="disabled || !!operation || (op.action === 'push' && (!status.branch || !status.head))"
-        @click="run({ action: op.action })"
-      >
-        <component :is="op.icon" class="size-3.5 shrink-0" />
-        <span class="tb-label">{{ op.name }}</span>
-      </button>
+      <template v-for="op in remoteActions" :key="op.action">
+        <button
+          class="tb-btn"
+          :title="op.tip"
+          :disabled="disabled || !!operation || (op.action === 'push' && (!status.branch || !status.head))"
+          @click="run({ action: op.action })"
+        >
+          <component :is="op.icon" class="size-3.5 shrink-0" />
+          <span class="tb-label">{{ op.name }}</span>
+        </button>
+        <GuideButton
+          compact
+          :question="t('guideQuestionOperation', { name: op.name })"
+          :context="{ view: 'toolbar', control: gitGuideControl(op.action) }"
+        />
+      </template>
       <button
         v-if="!operation"
         class="tb-btn tb-btn-primary"
@@ -697,6 +732,12 @@ async function revealGitFile(relPath: string) {
           {{ staged.length }}
         </span>
       </button>
+      <GuideButton
+        v-if="!operation"
+        compact
+        :question="t('guideQuestionOperation', { name: t('commit') })"
+        :context="{ view: 'toolbar', control: 'op-commit' }"
+      />
     </template>
   </Teleport>
 
@@ -761,7 +802,16 @@ async function revealGitFile(relPath: string) {
 
         <SplitterGroup v-else-if="tab === 'changes'" direction="horizontal" class="flex-1 min-w-0 min-h-0">
           <SplitterPanel :default-size="24" :min-size="16" :max-size="45" class="flex flex-col min-w-0 min-h-0">
-            <p v-if="!files.length" class="m-auto p-4 text-center muted">{{ t("wcClean") }}</p>
+            <div
+              v-if="!files.length"
+              class="m-auto p-4 text-center flex flex-col items-center gap-2 muted"
+            >
+              <span>{{ t("wcClean") }}</span>
+              <GuideButton
+                :question="t('guideQuestionEmpty')"
+                :context="{ view: 'git-changes', surface: 'empty-state' }"
+              />
+            </div>
             <SplitterGroup v-else direction="vertical" class="flex-1 min-h-0">
               <template v-for="(group, gIdx) in groups" :key="group.source">
                 <SplitterResizeHandle
@@ -775,13 +825,16 @@ async function revealGitFile(relPath: string) {
                       {{ group.name }}
                       <span class="muted tabular-nums ml-0.5">{{ group.entries.length }}</span>
                     </h2>
-                    <button
-                      class="link text-[11.5px]"
-                      :disabled="disabled || !group.entries.length || (group.source === 'working' && hasConflicts)"
-                      @click="run({ action: group.action, files: group.entries.map((file) => file.path) })"
-                    >
-                      {{ group.all }}
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                      <GuideButton v-if="gIdx === 0" compact :context="{ view: 'git-changes' }" />
+                      <button
+                        class="link text-[11.5px]"
+                        :disabled="disabled || !group.entries.length || (group.source === 'working' && hasConflicts)"
+                        @click="run({ action: group.action, files: group.entries.map((file) => file.path) })"
+                      >
+                        {{ group.all }}
+                      </button>
+                    </div>
                   </div>
                   <div
                     :ref="(el) => setGroupScrollEl(group.source, el)"
@@ -915,6 +968,7 @@ async function revealGitFile(relPath: string) {
               :placeholder="t('gitBlameInputPlaceholder')"
             />
             <button type="submit" class="control bordered" :disabled="!blameInput || blameLoading">{{ t("tabBlame") }}</button>
+            <GuideButton :context="{ view: 'git-blame' }" />
           </form>
           <p v-if="blameLoading" class="m-auto muted" role="status">{{ t("running") }}</p>
           <div v-else-if="lines && blameTarget" class="flex-1 overflow-auto select-text">
@@ -938,9 +992,13 @@ async function revealGitFile(relPath: string) {
               </tbody>
             </table>
           </div>
-          <p v-else class="m-auto muted">
-            {{ t("gitBlameEmptyHint") }}
-          </p>
+          <div v-else class="m-auto flex flex-col items-center gap-2 muted">
+            <span>{{ t("gitBlameEmptyHint") }}</span>
+            <GuideButton
+              :question="t('guideQuestionEmpty')"
+              :context="{ view: 'git-blame', surface: 'empty-state' }"
+            />
+          </div>
         </div>
       </div>
 
@@ -1032,6 +1090,10 @@ async function revealGitFile(relPath: string) {
           <ContextMenuItem @click="revealGitFile(fileCtx.file.path)">
             <FolderOpen class="size-3.5 shrink-0 muted" />
             <span>{{ t("revealInFinder") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem @click="openFileGuide">
+            <HelpCircle class="size-3.5 shrink-0 muted" />
+            <span>{{ t("guideOpen") }}</span>
           </ContextMenuItem>
           <ContextMenuItem @click="copyFilePath(fileCtx.file.path)">
             <Copy class="size-3.5 shrink-0 muted" />

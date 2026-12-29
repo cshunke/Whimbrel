@@ -9,6 +9,7 @@ import {
   FileCode2,
   FolderGit2,
   GitBranch,
+  HelpCircle,
   History,
   KeyRound,
   Moon,
@@ -34,10 +35,20 @@ import {
 import { useWorkspaceStore, type MainTab } from "@/stores/workspace";
 import { useAssistantStore } from "@/stores/assistant";
 import { useI18n } from "@/lib/i18n";
+import { useGuideStore } from "@/stores/guide";
+import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const assistant = useAssistantStore();
+const guide = useGuideStore();
 const { t } = useI18n();
+
+function askGuideOperation(control: string, name: string) {
+  void guide.askGuide(t("guideQuestionOperation", { name }), {
+    view: "toolbar",
+    control,
+  });
+}
 
 const gitTabs = computed(() => [
   { id: "changes" as const, label: t("gitTabChanges") },
@@ -186,6 +197,14 @@ function confirmRevertChecked() {
                 <Wrench class="w-3.5 h-3.5 shrink-0" />
                 <span>{{ t("cleanupTip") }}</span>
               </DropdownMenuItem>
+              <DropdownMenuSeparator class="my-1 border-t" style="border-color: var(--border-subtle)" />
+              <DropdownMenuItem
+                class="tb-menu-item"
+                @select="askGuideOperation('op-branch-merge', t('branchTip'))"
+              >
+                <HelpCircle class="w-3.5 h-3.5 shrink-0" />
+                <span>{{ t("guideOpen") }}</span>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenuRoot>
@@ -275,6 +294,11 @@ function confirmRevertChecked() {
           <ArrowDownToLine class="w-3.5 h-3.5" />
           <span class="tb-label">{{ t("update") }}</span>
         </button>
+        <GuideButton
+          compact
+          :question="t('guideQuestionOperation', { name: t('update') })"
+          :context="{ view: 'toolbar', control: 'op-update' }"
+        />
 
         <button
           class="toolbar-btn toolbar-btn-primary"
@@ -291,6 +315,11 @@ function confirmRevertChecked() {
             {{ store.changedCount }}
           </span>
         </button>
+        <GuideButton
+          compact
+          :question="t('guideQuestionOperation', { name: t('commit') })"
+          :context="{ view: 'toolbar', control: 'op-commit' }"
+        />
 
         <div class="w-px h-4 mx-0.5 shrink-0" style="background: var(--border)" />
 

@@ -28,6 +28,7 @@ import type { RepoListEntry } from "@/types/svn";
 import FileTypeIcon from "./FileTypeIcon.vue";
 import ContextMenu from "./ContextMenu.vue";
 import ContextMenuItem from "./ContextMenuItem.vue";
+import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -249,6 +250,8 @@ function formatSize(bytes?: number | null): string {
         />
       </div>
 
+      <GuideButton :context="{ view: 'svn-repo' }" />
+
       <div v-if="store.repoBrowseUrl" class="flex items-center gap-1.5 shrink-0">
         <button
           class="px-2.5 py-1.5 rounded-md border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
@@ -353,10 +356,14 @@ function formatSize(bytes?: number | null): string {
 
     <div
       v-else-if="store.repoEntries.length === 0"
-      class="flex-1 flex items-center justify-center text-xs"
+      class="flex-1 flex flex-col items-center justify-center gap-2 text-xs"
       style="color: var(--text-muted)"
     >
-      {{ t("repoEmpty") }}
+      <span>{{ t("repoEmpty") }}</span>
+      <GuideButton
+        :question="t('guideQuestionEmpty')"
+        :context="{ view: 'svn-repo', surface: 'empty-state' }"
+      />
     </div>
 
     <div v-else class="flex-1 overflow-auto">

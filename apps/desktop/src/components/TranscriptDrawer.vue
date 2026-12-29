@@ -4,6 +4,7 @@ import { Trash2, X } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
+import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -99,8 +100,16 @@ async function clear() {
     </div>
 
     <div class="flex-1 overflow-y-auto p-2.5 space-y-2 font-mono-code text-[11px] select-text pane-isolated">
-      <div v-if="store.transcript.length === 0" class="p-4 text-center" style="color: var(--text-muted)">
-        {{ t("noCommandsYet") }}
+      <div
+        v-if="store.transcript.length === 0"
+        class="p-4 text-center flex flex-col items-center gap-2"
+        style="color: var(--text-muted)"
+      >
+        <span>{{ t("noCommandsYet") }}</span>
+        <GuideButton
+          :question="t('guideQuestionEmpty')"
+          :context="{ view: 'transcript', surface: 'empty-state' }"
+        />
       </div>
       <div
         v-for="item in [...store.transcript].reverse()"

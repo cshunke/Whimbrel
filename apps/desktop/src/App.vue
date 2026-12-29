@@ -15,6 +15,7 @@ import { useAssistantStore } from "@/stores/assistant";
 import { useAppUpdateStore } from "@/stores/appUpdate";
 import { useGuideStore } from "@/stores/guide";
 import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
+import GuideButton from "@/components/GuideButton.vue";
 
 // Code-split closed-by-default modals & AI panel so initial paint parses only the active workspace shell.
 const CommitModal = defineAsyncComponent(() => import("@/components/CommitModal.vue"));
@@ -398,6 +399,12 @@ onUnmounted(() => {
         <CheckCircle2 v-else-if="toast.kind === 'success'" class="w-4 h-4 shrink-0 text-success" />
         <Info v-else class="w-4 h-4 shrink-0" style="color: var(--accent)" />
         <span class="leading-snug">{{ toast.message }}</span>
+        <GuideButton
+          v-if="toast.kind === 'error'"
+          compact
+          :question="t('guideQuestionError')"
+          :context="{ surface: 'error', errorMessage: toast.message }"
+        />
       </div>
     </TransitionGroup>
   </div>

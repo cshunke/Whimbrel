@@ -17,6 +17,7 @@ import {
   FileCode2,
   FolderOpen,
   AlertTriangle,
+  HelpCircle,
   FileDiff,
   Archive,
   Activity,
@@ -39,6 +40,7 @@ import {
 import { resolveChangesListKey, type KeyboardTargetLike } from "@/lib/changesKeyboard";
 import { isSvnTextConflict } from "@/lib/svnConflict";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
+import { useGuideStore } from "@/stores/guide";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import type { StatusEntry } from "@/types/svn";
@@ -49,6 +51,7 @@ import ContextMenuItem from "./ContextMenuItem.vue";
 import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
+const guide = useGuideStore();
 const { t } = useI18n();
 const changelistInput = ref("");
 const changelistTarget = ref<string | null>(null);
@@ -83,6 +86,16 @@ function openContextMenu(e: MouseEvent | KeyboardEvent, entry: StatusEntry) {
   if (e instanceof KeyboardEvent) e.stopPropagation();
   store.selectFile(entry.path);
   ctxMenu.value = { ...contextMenuOpenSource(e), entry };
+}
+
+function openRowGuide() {
+  const entry = ctxMenu.value?.entry;
+  ctxMenu.value = null;
+  const control =
+    entry && (entry.itemStatus === "conflicted" || entry.treeConflicted)
+      ? "control-svn-resolve-buttons"
+      : "control-svn-row-actions";
+  void guide.askGuide(t("guideQuestionControl"), { view: "svn-changes", control });
 }
 
 const filters = computed<{ id: StatusFilter; label: string }[]>(() => [
@@ -511,6 +524,10 @@ onUnmounted(() => {
               </button>
             </template>
             <span v-else>{{ t("wcClean") }}</span>
+            <GuideButton
+              :question="t('guideQuestionEmpty')"
+              :context="{ view: 'svn-changes', surface: 'empty-state' }"
+            />
           </div>
 
           <!-- Real Collapsible Tree Mode -->
@@ -910,6 +927,10 @@ onUnmounted(() => {
         </template>
 
         <div style="border-color: var(--border-subtle)" class="my-1 border-t" role="separator" />
+        <ContextMenuItem @click="openRowGuide">
+          <HelpCircle class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span>{{ t("guideOpen") }}</span>
+        </ContextMenuItem>
         <ContextMenuItem @click="copyPath(ctxMenu.entry.path)">
           <Copy class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
           <span>{{ t("copyRelPath") }}</span>

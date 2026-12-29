@@ -6,6 +6,7 @@ import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import type { HygieneIssue } from "@/types/svn";
+import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -178,13 +179,19 @@ async function submit() {
         <span class="text-sm font-semibold">
           {{ t("commitTitle", { n: allCommitPaths.length }) }}
         </span>
-        <button
-          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-default"
-          :disabled="store.svnCommitInProgress"
-          @click="store.closeCommitModal()"
-        >
-          <X class="w-4 h-4" />
-        </button>
+        <div class="flex items-center gap-1.5">
+          <GuideButton
+            :question="t('guideQuestionOperation', { name: t('commit') })"
+            :context="{ dialog: 'svn-commit', control: 'view-commit-dialog-svn' }"
+          />
+          <button
+            class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-default"
+            :disabled="store.svnCommitInProgress"
+            @click="store.closeCommitModal()"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <div class="p-4 space-y-3 overflow-y-auto flex-1">

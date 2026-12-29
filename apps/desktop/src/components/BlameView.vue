@@ -6,6 +6,7 @@ import { highlightCodeLine } from "@/lib/diff";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import type { BlameLine } from "@/types/svn";
+import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -200,6 +201,7 @@ const revisionSummary = computed(() => {
           <FileCode2 class="w-3.5 h-3.5" />
           <span class="hidden lg:inline">{{ t("openInEditor") }}</span>
         </button>
+        <GuideButton :context="{ view: 'svn-blame' }" />
         <span class="text-xs tabular-nums" style="color: var(--text-muted)">
           {{ t("linesCount", { n: store.blameLines.length }) }}
         </span>
@@ -242,10 +244,14 @@ const revisionSummary = computed(() => {
 
     <div
       v-else-if="store.blameLines.length === 0"
-      class="flex-1 flex items-center justify-center text-xs"
+      class="flex-1 flex flex-col items-center justify-center gap-2 text-xs"
       style="color: var(--text-muted)"
     >
-      {{ t("blameEmptyBody") }}
+      <span>{{ t("blameEmptyBody") }}</span>
+      <GuideButton
+        :question="t('guideQuestionEmpty')"
+        :context="{ view: 'svn-blame', surface: 'empty-state' }"
+      />
     </div>
 
     <div

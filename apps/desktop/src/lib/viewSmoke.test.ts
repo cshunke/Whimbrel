@@ -9,6 +9,8 @@ import ContextMenu from "@/components/ContextMenu.vue";
 import ContextMenuItem from "@/components/ContextMenuItem.vue";
 import DiffViewer from "@/components/DiffViewer.vue";
 import GitRefsPanel from "@/components/GitRefsPanel.vue";
+import GuidePanel from "@/components/GuidePanel.vue";
+import { useGuideStore } from "@/stores/guide";
 import { getAppLocale, setAppLocale } from "@/lib/i18n";
 import { useAssistantStore } from "@/stores/assistant";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -105,6 +107,69 @@ describe("core view SSR mount smoke tests", () => {
       assistant.nearBottom = true;
       const bottomHtml = await render();
       expect(bottomHtml).not.toContain("Jump to latest");
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
+  it("renders the Guide panel with concise answer, folded detail, and whitelisted action only", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const ws = useWorkspaceStore(pinia);
+      ws.config.workingCopies = [
+        {
+          kind: "svn",
+          id: "wc-1",
+          name: "demo",
+          path: "/tmp/demo",
+          url: "file:///tmp/repo",
+          repoRoot: "file:///tmp/repo",
+          revision: 2,
+        },
+      ];
+      ws.config.settings.ai.model = "test-model";
+      ws.activeWcId = "wc-1";
+      const guide = useGuideStore(pinia);
+      const render = async () => {
+        const app = createSSRApp(GuidePanel);
+        app.use(pinia);
+        return renderToString(app);
+      };
+
+      guide.panel = {
+        loading: false,
+        question: "What does Update do?",
+        answer: "Update syncs the working copy with the repository.",
+        actionId: "update-workspace",
+        error: null,
+      };
+      const html = await render();
+      expect(html).toContain("Guide");
+      expect(html).toContain("Update syncs the working copy with the repository.");
+      expect(html).toContain("Do it");
+
+      guide.panel = {
+        loading: false,
+        question: "Unknown?",
+        answer: "I don't know.",
+        actionId: "not-a-whitelisted-action",
+        error: null,
+      };
+      const unknownHtml = await render();
+      expect(unknownHtml).toContain("I don&#039;t know.");
+      expect(unknownHtml).not.toContain("Do it");
+
+      guide.panel = {
+        loading: false,
+        question: "Error?",
+        answer: "",
+        actionId: null,
+        error: "AI request failed",
+      };
+      const errorHtml = await render();
+      expect(errorHtml).toContain("AI request failed");
     } finally {
       setAppLocale(previousLocale);
     }
