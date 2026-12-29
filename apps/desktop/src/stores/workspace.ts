@@ -119,7 +119,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   // Working copy state (shallowRef avoids deep Vue Proxy traversal on large lists/diffs)
   const statusEntries = shallowRef<StatusEntry[]>([]);
   const statusFilter = ref<StatusFilter>("changed");
-  const statusViewMode = ref<"flat" | "tree">("flat");
+  const statusViewMode = ref<"flat" | "tree">(
+    typeof localStorage !== "undefined" && localStorage.getItem("kestrel.statusViewMode") === "tree"
+      ? "tree"
+      : "flat"
+  );
   const searchQuery = ref("");
   const selectedFilePath = ref<string | null>(null);
   const checkedPaths = ref<Set<string>>(new Set());
@@ -552,6 +556,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     applySettingsSideEffects(next);
     if (next.defaultViewMode && next.defaultViewMode !== prevViewMode) {
       statusViewMode.value = next.defaultViewMode;
+      try {
+        localStorage.setItem("kestrel.statusViewMode", next.defaultViewMode);
+      } catch {
+        // ignore storage errors
+      }
     }
 
     try {
@@ -580,6 +589,24 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   function refreshAppearance() {
     applySettingsSideEffects(config.value.settings);
+  }
+
+  async function setStatusViewMode(mode: "flat" | "tree") {
+    statusViewMode.value = mode;
+    try {
+      localStorage.setItem("kestrel.statusViewMode", mode);
+    } catch {
+      // ignore storage errors
+    }
+    if (config.value.settings.defaultViewMode !== mode) {
+      const next: AppSettings = { ...config.value.settings, defaultViewMode: mode };
+      config.value = { ...config.value, settings: next };
+      try {
+        config.value = await api.updateSettings(next);
+      } catch {
+        // Keep local preference even if config file write fails
+      }
+    }
   }
 
   function applyTheme(theme: "system" | "light" | "dark") {
@@ -2105,6 +2132,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     conflictCount,
     statusFilter,
     statusViewMode,
+    setStatusViewMode,
     searchQuery,
     selectedFilePath,
     checkedPaths,

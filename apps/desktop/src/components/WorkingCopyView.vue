@@ -105,7 +105,7 @@ async function setFilter(id: StatusFilter) {
 }
 
 async function setViewMode(mode: "flat" | "tree") {
-  store.statusViewMode = mode;
+  await store.setStatusViewMode(mode);
   await store.refreshStatus();
 }
 
@@ -398,20 +398,28 @@ onUnmounted(() => {
         </div>
 
         <div
-          class="flex items-center p-0.5 rounded-md border"
+          class="flex items-center p-0.5 rounded-md border gap-0.5"
           style="background: var(--bg-subtle); border-color: var(--border-subtle)"
         >
           <button
-            class="p-1 rounded transition-colors"
-            :style="store.statusViewMode === 'flat' ? 'background: var(--bg-selected); color: var(--accent)' : 'color: var(--text-muted)'"
+            class="p-1 rounded transition-all"
+            :style="
+              store.statusViewMode === 'flat'
+                ? 'background: var(--bg-elevated); color: var(--accent); box-shadow: var(--shadow-sm)'
+                : 'color: var(--text-muted)'
+            "
             :title="t('flatList')"
             @click="setViewMode('flat')"
           >
             <List class="w-3.5 h-3.5" />
           </button>
           <button
-            class="p-1 rounded transition-colors"
-            :style="store.statusViewMode === 'tree' ? 'background: var(--bg-selected); color: var(--accent)' : 'color: var(--text-muted)'"
+            class="p-1 rounded transition-all"
+            :style="
+              store.statusViewMode === 'tree'
+                ? 'background: var(--bg-elevated); color: var(--accent); box-shadow: var(--shadow-sm)'
+                : 'color: var(--text-muted)'
+            "
             :title="t('dirTree')"
             @click="setViewMode('tree')"
           >
@@ -542,7 +550,7 @@ onUnmounted(() => {
 
               <div
                 v-if="row.entry"
-                class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5 shrink-0"
+                class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0"
                 @click.stop
               >
                 <button
@@ -697,7 +705,7 @@ onUnmounted(() => {
               </div>
 
               <!-- Quick row actions -->
-              <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5 shrink-0" @click.stop>
+              <div class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0" @click.stop>
                 <button
                   v-if="entry.itemStatus === 'unversioned'"
                   class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"

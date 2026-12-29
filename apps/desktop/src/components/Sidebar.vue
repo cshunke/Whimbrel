@@ -387,6 +387,13 @@ function shortBranch(url: string): string {
   if (parts.length <= 2) return url;
   return parts.slice(-2).join("/");
 }
+
+function shortLocalPath(fullPath: string): string {
+  const norm = fullPath.replace(/\\/g, "/").replace(/\/+$/, "");
+  const parts = norm.split("/").filter(Boolean);
+  if (parts.length <= 2) return fullPath;
+  return `…/${parts.slice(-2).join("/")}`;
+}
 onUnmounted(() => store.setLocalModal("relocate", false));
 </script>
 
@@ -543,11 +550,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
               {{ g }}
             </span>
 
-            <span class="text-[11px] tabular-nums group-hover:hidden group-focus-within:hidden" style="color: var(--text-muted)">
-              {{ wcsInGroup(g).length }}
-            </span>
-
-            <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5" @click.stop>
+            <div class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0" @click.stop>
               <button
                 class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
                 :title="t('addWcTip')"
@@ -572,7 +575,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
             </div>
           </div>
 
-          <ul v-if="!collapsedGroups.has('wc:' + g)" class="pl-3 mt-0.5 space-y-0.5">
+          <ul v-if="!collapsedGroups.has('wc:' + g)" class="pl-1.5 mt-0.5 space-y-0.5">
             <li
               v-if="wcsInGroup(g).length === 0"
               class="px-2 py-1 text-[11.5px]"
@@ -583,13 +586,11 @@ onUnmounted(() => store.setLocalModal("relocate", false));
             <li
               v-for="wc in wcsInGroup(g)"
               :key="wc.id"
-              class="group flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-all hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-              :style="
-                store.activeWcId === wc.id && store.activeTab !== 'repo'
-                  ? 'background: var(--bg-selected); box-shadow: inset 0 0 0 1px var(--border-accent)'
-                  : ''
-              "
-              :class="{ 'opacity-40': dragItem?.kind === 'wc' && dragItem.id === wc.id }"
+              class="sidebar-item group flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-all"
+              :class="{
+                'sidebar-item-active': store.activeWcId === wc.id && store.activeTab !== 'repo',
+                'opacity-40': dragItem?.kind === 'wc' && dragItem.id === wc.id,
+              }"
               @pointerdown="onItemPointerDown($event, 'wc', wc.id, wc.name)"
               @click="store.selectWorkingCopy(wc.id)"
               @contextmenu="openItemMenu($event, 'wc', wc.id, wc.group)"
@@ -625,10 +626,10 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                   </span>
                 </div>
                 <div class="flex items-center gap-1.5 text-[11px] truncate mt-0.5" style="color: var(--text-muted)">
-                  <span class="truncate" :title="wc.path">{{ wc.kind === "git" ? wc.path : "r" + wc.revision + " · " + shortBranch(wc.url) }}</span>
+                  <span class="truncate" :title="wc.path">{{ wc.kind === "git" ? shortLocalPath(wc.path) : "r" + wc.revision + " · " + shortBranch(wc.url) }}</span>
                 </div>
               </div>
-              <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5 shrink-0">
+              <div class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0">
                 <button
                   class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
                   :title="t('openInEditor')"
@@ -674,13 +675,11 @@ onUnmounted(() => store.setLocalModal("relocate", false));
           <li
             v-for="wc in ungroupedWcs"
             :key="wc.id"
-            class="group flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-all hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-            :style="
-              store.activeWcId === wc.id && store.activeTab !== 'repo'
-                ? 'background: var(--bg-selected); box-shadow: inset 0 0 0 1px var(--border-accent)'
-                : ''
-            "
-            :class="{ 'opacity-40': dragItem?.kind === 'wc' && dragItem.id === wc.id }"
+            class="sidebar-item group flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-all"
+            :class="{
+              'sidebar-item-active': store.activeWcId === wc.id && store.activeTab !== 'repo',
+              'opacity-40': dragItem?.kind === 'wc' && dragItem.id === wc.id,
+            }"
             @pointerdown="onItemPointerDown($event, 'wc', wc.id, wc.name)"
             @click="store.selectWorkingCopy(wc.id)"
             @contextmenu="openItemMenu($event, 'wc', wc.id, wc.group)"
@@ -716,11 +715,11 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                 </span>
               </div>
               <div class="flex items-center gap-1.5 text-[11px] truncate mt-0.5" style="color: var(--text-muted)">
-                <span class="truncate" :title="wc.path">{{ wc.kind === "git" ? wc.path : "r" + wc.revision + " · " + shortBranch(wc.url) }}</span>
+                <span class="truncate" :title="wc.path">{{ wc.kind === "git" ? shortLocalPath(wc.path) : "r" + wc.revision + " · " + shortBranch(wc.url) }}</span>
               </div>
             </div>
 
-            <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5 shrink-0">
+            <div class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0">
               <button
                 class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
                 :title="t('openInEditor')"
@@ -853,11 +852,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
               {{ g }}
             </span>
 
-            <span class="text-[11px] tabular-nums group-hover:hidden group-focus-within:hidden" style="color: var(--text-muted)">
-              {{ reposInGroup(g).length }}
-            </span>
-
-            <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5" @click.stop>
+            <div class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0" @click.stop>
               <button
                 class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
                 :title="t('addRepoTip')"
@@ -910,7 +905,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                 <div class="text-[11px] truncate" style="color: var(--text-muted)">{{ repo.url }}</div>
               </div>
               <button
-                class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto p-1 rounded hover:bg-danger/15"
+                class="hidden group-hover:flex group-focus-within:flex p-1 rounded hover:bg-danger/15 shrink-0"
                 :title="t('removeBookmark')"
                 @click.stop="confirmRemoveRepo(repo.id, repo.name)"
               >
@@ -956,7 +951,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
               <div class="text-[11px] truncate" style="color: var(--text-muted)">{{ repo.url }}</div>
             </div>
             <button
-              class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto p-1 rounded hover:bg-danger/15"
+              class="hidden group-hover:flex group-focus-within:flex p-1 rounded hover:bg-danger/15 shrink-0"
               :title="t('removeBookmark')"
               @click.stop="confirmRemoveRepo(repo.id, repo.name)"
             >
@@ -1124,6 +1119,19 @@ onUnmounted(() => store.setLocalModal("relocate", false));
 </template>
 
 <style scoped>
+.sidebar-item:hover {
+  background: var(--bg-hover);
+}
+.sidebar-item-active,
+.sidebar-item-active:hover {
+  background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+:global(html.dark) .sidebar-item-active,
+:global(html.dark) .sidebar-item-active:hover {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
 .ctx-label {
   padding: 4px 12px 3px;
   font-size: 10.5px;
