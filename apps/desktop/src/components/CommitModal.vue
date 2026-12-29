@@ -113,6 +113,7 @@ watch(
 
 
 function toggleUnversioned(path: string) {
+  if (store.svnCommitInProgress) return;
   const next = new Set(selectedUnversioned.value);
   if (next.has(path)) next.delete(path);
   else next.add(path);
@@ -120,6 +121,7 @@ function toggleUnversioned(path: string) {
 }
 
 async function ignoreUnversioned(path: string) {
+  if (store.svnCommitInProgress) return;
   const next = new Set(selectedUnversioned.value);
   next.delete(path);
   selectedUnversioned.value = next;
@@ -127,7 +129,7 @@ async function ignoreUnversioned(path: string) {
 }
 
 async function generateWithAi() {
-  if (allCommitPaths.value.length === 0 || generatingAi.value) return;
+  if (store.svnCommitInProgress || allCommitPaths.value.length === 0 || generatingAi.value) return;
   generatingAi.value = true;
   try {
     const generated = await store.generateAiCommitMessage(allCommitPaths.value);
@@ -140,7 +142,7 @@ async function generateWithAi() {
 }
 
 async function reviewWithAi() {
-  if (allCommitPaths.value.length === 0) return;
+  if (store.svnCommitInProgress || allCommitPaths.value.length === 0) return;
   await store.reviewAiChanges(allCommitPaths.value);
 }
 
@@ -192,7 +194,7 @@ async function submit() {
               <button
                 class="text-[11px] flex items-center gap-1 font-medium hover:underline disabled:opacity-40"
                 style="color: var(--accent)"
-                :disabled="allCommitPaths.length === 0 || generatingAi"
+                :disabled="allCommitPaths.length === 0 || generatingAi || store.svnCommitInProgress"
                 @click="generateWithAi"
               >
                 <Sparkles class="w-3 h-3" :class="{ 'animate-pulse': generatingAi }" />
@@ -201,15 +203,16 @@ async function submit() {
               <button
                 class="text-[11px] flex items-center gap-1 font-medium hover:underline disabled:opacity-40"
                 style="color: var(--text-secondary)"
-                :disabled="allCommitPaths.length === 0"
+                :disabled="allCommitPaths.length === 0 || store.svnCommitInProgress"
                 @click="reviewWithAi"
               >
                 <span>{{ t("aiReviewBtn") }}</span>
               </button>
               <button
                 v-if="store.config.recentCommitMessages.length > 0"
-                class="text-[11px] flex items-center gap-1 hover:underline"
+                class="text-[11px] flex items-center gap-1 hover:underline disabled:opacity-40"
                 style="color: var(--text-secondary)"
+                :disabled="store.svnCommitInProgress"
                 @click="showHistory = !showHistory"
               >
                 <History class="w-3 h-3" /> {{ t("recentMessages") }}
@@ -225,7 +228,8 @@ async function submit() {
             <button
               v-for="(msg, i) in store.config.recentCommitMessages"
               :key="i"
-              class="w-full text-left px-2.5 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 truncate"
+              class="w-full text-left px-2.5 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 truncate disabled:opacity-40"
+              :disabled="store.svnCommitInProgress"
               @click="
                 message = msg;
                 showHistory = false;
@@ -238,8 +242,9 @@ async function submit() {
           <textarea
             v-model="message"
             rows="4"
+            :disabled="store.svnCommitInProgress"
             :placeholder="t('commitPlaceholder')"
-            class="w-full rounded-lg border p-2.5 text-xs outline-none resize-none"
+            class="w-full rounded-lg border p-2.5 text-xs outline-none resize-none disabled:opacity-60"
             style="background: var(--bg-window); border-color: var(--border)"
             @keydown.meta.enter.prevent="submit"
             @keydown.ctrl.enter.prevent="submit"
@@ -314,14 +319,16 @@ async function submit() {
                 <input
                   type="checkbox"
                   class="rounded accent-blue-600"
+                  :disabled="store.svnCommitInProgress"
                   :checked="selectedUnversioned.has(u.path)"
                   @change="toggleUnversioned(u.path)"
                 />
                 <span class="truncate">{{ u.path }}</span>
               </label>
               <button
-                class="px-2 py-0.5 rounded border text-[11px] font-sans flex items-center gap-1 shrink-0 hover:bg-black/5 dark:hover:bg-white/5"
+                class="px-2 py-0.5 rounded border text-[11px] font-sans flex items-center gap-1 shrink-0 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-40"
                 style="border-color: var(--border); color: var(--text-secondary)"
+                :disabled="store.svnCommitInProgress"
                 @click="ignoreUnversioned(u.path)"
               >
                 <EyeOff class="w-3 h-3" /> {{ t("ignoreBtn") }}

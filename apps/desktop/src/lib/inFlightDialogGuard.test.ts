@@ -212,24 +212,36 @@ describe("locked dialog UI state", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders running commit and branch/merge states without active dismiss controls", async () => {
+  function disabledAttrCount(html: string): number {
+    return (html.match(/\sdisabled(?=[\s>])/g) ?? []).length;
+  }
+
+  it("renders running locked states with more disabled controls than idle dialogs", async () => {
     const pinia = createPinia();
     const store = useWorkspaceStore(pinia);
     store.showCommitModal = true;
-    store.svnCommitInProgress = true;
     store.showBranchModal = true;
+
+    const renderComponent = async (component: typeof CommitModal | typeof BranchMergeModal) => {
+      const app = createSSRApp(component);
+      app.use(pinia);
+      return await renderToString(app);
+    };
+
+    const idleCommitHtml = await renderComponent(CommitModal);
+    const idleBranchHtml = await renderComponent(BranchMergeModal);
+    expect(idleCommitHtml).not.toContain(t("running"));
+    expect(idleBranchHtml).not.toContain(t("running"));
+
+    store.svnCommitInProgress = true;
     store.branchMergeInProgress = true;
 
-    const commitApp = createSSRApp(CommitModal);
-    commitApp.use(pinia);
-    const commitHtml = await renderToString(commitApp);
-    expect(commitHtml).toContain(t("running"));
-    expect(commitHtml).toContain("disabled");
+    const lockedCommitHtml = await renderComponent(CommitModal);
+    expect(lockedCommitHtml).toContain(t("running"));
+    expect(disabledAttrCount(lockedCommitHtml)).toBeGreaterThan(disabledAttrCount(idleCommitHtml));
 
-    const branchApp = createSSRApp(BranchMergeModal);
-    branchApp.use(pinia);
-    const branchHtml = await renderToString(branchApp);
-    expect(branchHtml).toContain(t("running"));
-    expect(branchHtml).toContain("disabled");
+    const lockedBranchHtml = await renderComponent(BranchMergeModal);
+    expect(lockedBranchHtml).toContain(t("running"));
+    expect(disabledAttrCount(lockedBranchHtml)).toBeGreaterThan(disabledAttrCount(idleBranchHtml));
   });
 });
