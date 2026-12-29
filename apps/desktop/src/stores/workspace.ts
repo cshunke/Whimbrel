@@ -2100,6 +2100,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     config,
     hasAiKey,
     activeLogo,
+    isDarkTheme,
     activeWcId,
     activeRepoId,
     activeTab,

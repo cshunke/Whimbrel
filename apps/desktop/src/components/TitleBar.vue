@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Settings,
   Sparkles,
+  Sun,
   Terminal,
   TerminalSquare,
   Wrench,
@@ -347,7 +348,8 @@ function refreshSvn() {
       </button>
 
       <button class="toolbar-btn !px-2" :title="t('themeTip')" @click="store.toggleTheme()">
-        <Moon class="w-3.5 h-3.5" />
+        <Sun v-if="store.isDarkTheme" class="w-3.5 h-3.5" />
+        <Moon v-else class="w-3.5 h-3.5" />
       </button>
 
       <button

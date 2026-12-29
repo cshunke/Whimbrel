@@ -1007,12 +1007,13 @@ onUnmounted(() => store.setLocalModal("relocate", false));
     <div v-if="itemMenu" class="fixed inset-0 z-40" @click="itemMenu = null" @contextmenu.prevent="itemMenu = null" />
     <div
       v-if="itemMenu"
-      class="fixed z-50 w-48 rounded-xl border shadow-2xl py-1.5 text-xs overflow-hidden"
+      class="fixed z-50 w-48 rounded-xl border py-1.5 text-xs overflow-hidden backdrop-blur-md"
       :style="{
         left: itemMenu.x + 'px',
         top: itemMenu.y + 'px',
-        background: 'var(--bg-surface)',
+        background: 'var(--bg-elevated)',
         borderColor: 'var(--border)',
+        boxShadow: 'var(--shadow-lg)',
       }"
       @click.stop
     >

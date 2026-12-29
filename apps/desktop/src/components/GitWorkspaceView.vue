@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { usePreview } from "@/lib/useGitPreview";
 import { splitFilePath } from "@/lib/gitRefs";
 import { computeVirtualWindow } from "@/lib/virtualWindow";
@@ -43,8 +43,55 @@ const { t } = useI18n();
 // App keys the view by workspace ID. Keep every pending command bound to that repository.
 const { id: wcId, path } = store.activeWc!;
 let disposed = false;
+function statusCodeColor(code: string): string {
+  switch (code) {
+    case "A":
+    case "?":
+      return "var(--success)";
+    case "D":
+      return "var(--danger)";
+    case "M":
+    case "T":
+      return "var(--warning)";
+    default:
+      return "var(--accent)";
+  }
+}
+
+function onListKeyDown(e: KeyboardEvent) {
+  if (tab.value !== "changes" || store.anyModalOpen || store.gitConflictFile || stash.value) return;
+  const target = e.target as HTMLElement | null;
+  if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+
+  const flat: Array<{ source: "staged" | "working"; file: string; conflicted: boolean }> = [];
+  for (const g of groups.value) {
+    for (const f of g.entries) {
+      flat.push({ source: g.source, file: f.path, conflicted: f.conflicted });
+    }
+  }
+  if (flat.length === 0) return;
+  e.preventDefault();
+  const cur = selectedChange.value;
+  const idx = cur ? flat.findIndex((item) => item.source === cur.source && item.file === cur.file) : -1;
+  const nextIdx =
+    e.key === "ArrowDown"
+      ? idx < 0
+        ? 0
+        : Math.min(flat.length - 1, idx + 1)
+      : idx < 0
+        ? flat.length - 1
+        : Math.max(0, idx - 1);
+  const next = flat[nextIdx];
+  if (next && !next.conflicted) {
+    selection.value = { source: next.source, file: next.file };
+  }
+}
+
+onMounted(() => window.addEventListener("keydown", onListKeyDown));
 onUnmounted(() => {
   disposed = true;
+  window.removeEventListener("keydown", onListKeyDown);
   if (groupScrollRaf.working) cancelAnimationFrame(groupScrollRaf.working);
   if (groupScrollRaf.staged) cancelAnimationFrame(groupScrollRaf.staged);
   store.gitConflictFile = null;
@@ -741,7 +788,11 @@ async function revealGitFile(relPath: string) {
                         @click="file.conflicted ? (store.gitConflictFile = file.path) : (selection = { source: group.source, file: file.path })"
                       >
                         <span v-if="file.conflicted" class="text-danger font-semibold text-[10.5px] shrink-0">!</span>
-                        <span v-else class="w-3.5 shrink-0 text-center font-mono-code font-semibold text-[11px]" style="color: var(--accent)">
+                        <span
+                          v-else
+                          class="w-3.5 shrink-0 text-center font-mono-code font-semibold text-[11px]"
+                          :style="{ color: statusCodeColor(group.source === 'staged' ? file.index : untracked(file) ? '?' : file.worktree) }"
+                        >
                           {{ group.source === "staged" ? file.index : untracked(file) ? "?" : file.worktree }}
                         </span>
                         <FileTypeIcon :name="file.path" :size="14" />
@@ -755,7 +806,7 @@ async function revealGitFile(relPath: string) {
                       <div class="flex items-center shrink-0">
                         <button
                           v-if="!untracked(file) && file.worktree !== 'D' && file.index !== 'D'"
-                          class="icon row-extra"
+                          class="icon hidden group-hover/row:inline-flex group-focus-within/row:inline-flex"
                           :aria-label="`${t('tabBlame')} ${file.path}`"
                           :title="t('tabBlame')"
                           @click="showBlame(file.path)"
@@ -764,7 +815,7 @@ async function revealGitFile(relPath: string) {
                         </button>
                         <button
                           v-if="group.source === 'working' && canDiscard(file)"
-                          class="icon row-extra hover:text-danger"
+                          class="icon hidden group-hover/row:inline-flex group-focus-within/row:inline-flex hover:text-danger"
                           :disabled="disabled"
                           :aria-label="t('gitDiscardAria', { path: file.path })"
                           :title="t('gitDiscardTip')"
@@ -891,13 +942,14 @@ async function revealGitFile(relPath: string) {
         <div v-if="fileCtx" class="fixed inset-0 z-[70]" @click="closeFileCtx" @contextmenu.prevent="closeFileCtx" />
         <div
           v-if="fileCtx"
-          class="fixed z-[75] w-52 rounded-xl border shadow-2xl py-1.5 text-xs overflow-hidden"
+          class="fixed z-[75] w-52 rounded-xl border py-1.5 text-xs overflow-hidden backdrop-blur-md"
           :style="{
             left: fileCtx.x + 'px',
             top: fileCtx.y + 'px',
-            background: 'var(--bg-surface)',
+            background: 'var(--bg-elevated)',
             borderColor: 'var(--border)',
             color: 'var(--text-primary)',
+            boxShadow: 'var(--shadow-lg)',
           }"
           @click.stop
         >
@@ -1013,10 +1065,4 @@ async function revealGitFile(relPath: string) {
 .link:enabled:hover { text-decoration: underline; }
 .primary, .primary:enabled:hover { background: var(--accent); color: var(--accent-fg); }
 button:disabled { opacity: 0.45; }
-
-/* Keep secondary per-row actions unobtrusive until hover/focus/selected so filenames breathe */
-.row-extra { opacity: 0; transition: opacity 0.1s ease; }
-.row:hover .row-extra,
-.row:focus-within .row-extra,
-.row.selected .row-extra { opacity: 1; }
 </style>

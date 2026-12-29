@@ -326,15 +326,18 @@ onUnmounted(() => {
       class="h-10 shrink-0 px-3 border-b flex items-center justify-between gap-2"
       style="background: var(--bg-window); border-color: var(--border)"
     >
-      <div class="flex items-center gap-1">
+      <div
+        class="flex items-center p-0.5 rounded-lg border gap-0.5"
+        style="background: var(--bg-subtle); border-color: var(--border-subtle)"
+      >
         <button
           v-for="f in filters"
           :key="f.id"
-          class="px-2 py-1 rounded-md text-xs font-medium transition-colors"
+          class="px-2.5 py-0.5 rounded-md text-xs font-medium transition-all"
           :style="
             store.statusFilter === f.id
-              ? 'background: var(--bg-selected); color: var(--accent)'
-              : 'color: var(--text-secondary)'
+              ? 'background: var(--bg-elevated); color: var(--accent); box-shadow: var(--shadow-sm)'
+              : 'color: var(--text-muted)'
           "
           @click="setFilter(f.id)"
         >
@@ -392,9 +395,18 @@ onUnmounted(() => {
             v-model="store.searchQuery"
             type="text"
             :placeholder="t('filterPlaceholder')"
-            class="bg-transparent outline-none text-xs w-full"
+            class="bg-transparent outline-none text-xs w-full min-w-0"
             @input="onSearchChange"
           />
+          <button
+            v-if="store.searchQuery"
+            class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 shrink-0"
+            style="color: var(--text-muted)"
+            :title="t('clear')"
+            @click="store.searchQuery = ''; onSearchChange()"
+          >
+            <X class="w-3 h-3" />
+          </button>
         </div>
 
         <div
@@ -783,12 +795,13 @@ onUnmounted(() => {
     <div
       v-if="ctxMenu"
       @contextmenu.prevent
-      class="fixed z-50 w-52 rounded-lg border shadow-xl py-1 text-xs max-h-[85vh] overflow-y-auto"
+      class="fixed z-50 w-52 rounded-xl border py-1.5 text-xs max-h-[85vh] overflow-y-auto backdrop-blur-md"
       :style="{
         left: ctxMenu.x + 'px',
         top: ctxMenu.y + 'px',
-        background: 'var(--bg-surface)',
+        background: 'var(--bg-elevated)',
         borderColor: 'var(--border)',
+        boxShadow: 'var(--shadow-lg)',
       }"
       @click.stop="closeCtx"
     >

@@ -284,6 +284,8 @@ const messages = {
     patchApplied: "Patch applied to working copy",
     ignoredAdded: "Updated svn:ignore property",
     pathCopied: "Path copied to clipboard",
+    prevHunk: "Previous change",
+    nextHunk: "Next change",
     // AI
     settingsTabAi: "AI Assistant",
     aiGenerate: "AI Generate",
@@ -908,6 +910,8 @@ const messages = {
     patchApplied: "补丁已应用",
     ignoredAdded: "已更新 svn:ignore",
     pathCopied: "路径已复制",
+    prevHunk: "上一个改动",
+    nextHunk: "下一个改动",
     // AI
     settingsTabAi: "AI 助手",
     aiGenerate: "AI 生成",

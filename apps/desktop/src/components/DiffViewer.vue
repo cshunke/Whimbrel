@@ -1,6 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { Columns2, Rows2, Image as ImageIcon, FileWarning, ExternalLink, FileCode2, WrapText, FileDiff, Loader2 } from "lucide-vue-next";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Columns2,
+  Copy,
+  ExternalLink,
+  FileCode2,
+  FileDiff,
+  FileWarning,
+  Image as ImageIcon,
+  Loader2,
+  Rows2,
+  WrapText,
+} from "lucide-vue-next";
 import {
   buildSplitRows,
   computeDiffStats,
@@ -42,7 +56,25 @@ const DIFF_VIRTUAL_THRESHOLD = 200;
 const scrollContainer = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
 const viewportHeight = ref(600);
+const activeHunkIdx = ref(0);
+const pathCopied = ref(false);
 let scrollRaf = 0;
+let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function copyDiffPath() {
+  const path = props.diff?.path;
+  if (!path) return;
+  try {
+    await navigator.clipboard.writeText(path);
+    pathCopied.value = true;
+    if (copiedTimer) clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => {
+      pathCopied.value = false;
+    }, 1500);
+  } catch {
+    // ignore clipboard errors
+  }
+}
 
 function onScroll(event: Event) {
   const el = event.target as HTMLElement | null;
@@ -71,11 +103,13 @@ watch(scrollContainer, (el) => {
 
 watch([() => props.diff, mode], () => {
   scrollTop.value = 0;
+  activeHunkIdx.value = 0;
   if (scrollContainer.value) scrollContainer.value.scrollTop = 0;
 });
 
 onBeforeUnmount(() => {
   if (scrollRaf) cancelAnimationFrame(scrollRaf);
+  if (copiedTimer) clearTimeout(copiedTimer);
   resizeObserver?.disconnect();
 });
 
@@ -87,6 +121,34 @@ const pathParts = computed(() => (props.diff?.path ? splitFilePath(props.diff.pa
 const splitRows = computed(() =>
   mode.value === "split" ? buildSplitRows(unifiedLines.value, { lazyInline: true }) : []
 );
+
+const hunkRowIndices = computed<number[]>(() => {
+  const indices: number[] = [];
+  if (mode.value === "split") {
+    const rows = splitRows.value;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].kind === "hunk") indices.push(i);
+    }
+  } else {
+    const lines = unifiedLines.value;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].kind === "hunk") indices.push(i);
+    }
+  }
+  return indices;
+});
+
+function jumpHunk(delta: 1 | -1) {
+  const list = hunkRowIndices.value;
+  if (list.length === 0) return;
+  const next = (activeHunkIdx.value + delta + list.length) % list.length;
+  activeHunkIdx.value = next;
+  const el = scrollContainer.value;
+  if (!el) return;
+  const targetTop = Math.max(0, list[next] * DIFF_ROW_HEIGHT - 16);
+  el.scrollTo({ top: targetTop, behavior: "smooth" });
+  scrollTop.value = targetTop;
+}
 const plainLines = computed(() =>
   props.diff?.plainContent != null
     ? props.diff.plainContent.replace(/\r\n/g, "\n").split("\n")
@@ -158,6 +220,16 @@ const visibleUnifiedLines = computed(() =>
         <div v-else class="text-xs font-medium truncate" style="color: var(--text-muted)">
           {{ t("diffPreview") }}
         </div>
+        <button
+          v-if="diff?.path"
+          class="p-1 rounded-md transition-colors hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+          :style="pathCopied ? 'color: var(--success)' : 'color: var(--text-muted)'"
+          :title="pathCopied ? t('pathCopied') : t('copyRelPath')"
+          @click="copyDiffPath"
+        >
+          <Check v-if="pathCopied" class="w-3 h-3" />
+          <Copy v-else class="w-3 h-3" />
+        </button>
         <div
           v-if="diff && !diff.isBinary && !diff.isUnchanged && (diffStats.additions > 0 || diffStats.deletions > 0)"
           class="flex items-center gap-1 shrink-0 font-mono-code text-[11px] tabular-nums"
@@ -176,6 +248,34 @@ const visibleUnifiedLines = computed(() =>
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
+        <div
+          v-if="diff && !diff.isBinary && !diff.isUnchanged && hunkRowIndices.length > 1"
+          class="inline-flex items-center rounded-md border h-6 overflow-hidden"
+          style="background: var(--bg-surface); border-color: var(--border)"
+        >
+          <button
+            class="px-1 h-full flex items-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            style="color: var(--text-secondary)"
+            :title="t('prevHunk')"
+            @click="jumpHunk(-1)"
+          >
+            <ChevronUp class="w-3.5 h-3.5" />
+          </button>
+          <span
+            class="px-1.5 text-[10.5px] font-mono-code tabular-nums border-x"
+            style="border-color: var(--border-subtle); color: var(--text-muted)"
+          >
+            {{ Math.min(activeHunkIdx + 1, hunkRowIndices.length) }}/{{ hunkRowIndices.length }}
+          </span>
+          <button
+            class="px-1 h-full flex items-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            style="color: var(--text-secondary)"
+            :title="t('nextHunk')"
+            @click="jumpHunk(1)"
+          >
+            <ChevronDown class="w-3.5 h-3.5" />
+          </button>
+        </div>
         <button
           v-if="diff && !diff.isImage && (allowExternalDiff || diff.isUnchanged)"
           class="px-2 h-6 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors hover:bg-black/5 dark:hover:bg-white/5"
