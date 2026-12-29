@@ -59,7 +59,10 @@ describe("Guide entry point wiring", () => {
     expect(app).toContain("surface: 'error'");
     expect(app).toContain("guideQuestionError");
     expect(source("components/AiResultModal.vue")).toContain("surface: 'error'");
-    expect(source("components/TranscriptDrawer.vue")).toContain("view: 'transcript'");
+    const transcript = source("components/TranscriptDrawer.vue");
+    expect(transcript).toContain("view: 'transcript'");
+    expect(transcript).toContain("command: item.command");
+    expect(transcript).toContain("guideQuestionCommand");
   });
 });
 
@@ -75,6 +78,7 @@ describe("Guide index coverage for wired entry points", () => {
       "git-history",
       "git-blame",
       "transcript",
+      "transcript-command",
       "toolbar",
       "error",
       "empty-state",

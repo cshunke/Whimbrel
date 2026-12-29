@@ -10,6 +10,7 @@ import ContextMenuItem from "@/components/ContextMenuItem.vue";
 import DiffViewer from "@/components/DiffViewer.vue";
 import GitRefsPanel from "@/components/GitRefsPanel.vue";
 import GuidePanel from "@/components/GuidePanel.vue";
+import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
 import { useGuideStore } from "@/stores/guide";
 import { getAppLocale, setAppLocale } from "@/lib/i18n";
 import { useAssistantStore } from "@/stores/assistant";
@@ -170,6 +171,37 @@ describe("core view SSR mount smoke tests", () => {
       };
       const errorHtml = await render();
       expect(errorHtml).toContain("AI request failed");
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
+  it("exposes a Guide affordance for each transcript command", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const ws = useWorkspaceStore(pinia);
+      ws.showTranscript = true;
+      ws.transcript = [
+        {
+          id: "t1",
+          timestamp: "2026-01-01T00:00:00Z",
+          command: "svn update --accept postpone -- /tmp/demo",
+          cwd: "/tmp/demo",
+          exitCode: 0,
+          durationMs: 12,
+          stdout: "",
+          stderr: "",
+          ok: true,
+        },
+      ];
+      const app = createSSRApp(TranscriptDrawer);
+      app.use(pinia);
+      const html = await renderToString(app);
+      expect(html).toContain("svn update");
+      expect(html).toContain("Ask Guide: what is this? / how do I use it?");
+      expect(html).not.toContain("Run in terminal");
     } finally {
       setAppLocale(previousLocale);
     }

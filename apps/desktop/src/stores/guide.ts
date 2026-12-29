@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api } from "@/lib/tauri";
 import { effectiveLocale, t } from "@/lib/i18n";
-import { activeGuideView, selectGuideEntries } from "@/lib/guideIndex";
+import { activeGuideView, findGuideCommandEntry, selectGuideEntries } from "@/lib/guideIndex";
 import {
   buildGuideSystemPrompt,
   buildGuideUserPrompt,
@@ -51,12 +51,15 @@ export const useGuideStore = defineStore("guide", () => {
         ? "transcript"
         : activeGuideView(ws.isGit, ws.isGit ? ws.gitTab : ws.activeTab));
     const fullContext: GuidePromptContext = { ...context, view };
+    const commandEntry = fullContext.command
+      ? findGuideCommandEntry(fullContext.command)
+      : undefined;
     const entries = selectGuideEntries({
       view: fullContext.view,
       dialog: fullContext.dialog,
       control: fullContext.control,
       surface: fullContext.surface,
-      commandEntryId: fullContext.commandEntryId,
+      commandEntryId: commandEntry?.id ?? fullContext.commandEntryId,
     });
     const systemPrompt = buildGuideSystemPrompt(entries, {
       locale: effectiveLocale.value,

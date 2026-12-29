@@ -1,10 +1,11 @@
 import type { GuideEntry } from "./guideTypes";
+import { GUIDE_COMMAND_ENTRIES } from "./guideCommands";
 
 /**
  * Curated Kestrel feature index (single source of truth for Guide).
  * Update this file alongside user-facing views, controls, Operations, and errors.
  */
-export const GUIDE_INDEX: GuideEntry[] = [
+const BASE_GUIDE_INDEX: GuideEntry[] = [
   // ---------------------------------------------------------------------------
   // Core concepts (always injected into Guide context)
   // ---------------------------------------------------------------------------
@@ -798,6 +799,10 @@ export const GUIDE_INDEX: GuideEntry[] = [
     keywords: ["transcript", "empty", "暂无命令"],
   },
 ];
+
+export const GUIDE_INDEX: GuideEntry[] = [...BASE_GUIDE_INDEX, ...GUIDE_COMMAND_ENTRIES];
+
+export { findGuideCommandEntry } from "./guideCommands";
 
 export function findGuideEntry(id: string): GuideEntry | undefined {
   return GUIDE_INDEX.find((entry) => entry.id === id);

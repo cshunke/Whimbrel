@@ -131,11 +131,18 @@ async function clear() {
             </span>
             <span class="truncate" style="color: var(--text-primary)">$ {{ item.command }}</span>
           </span>
-          <span
-            class="shrink-0 tabular-nums px-1.5 py-0.5 rounded text-[10px]"
-            style="background: var(--bg-subtle); color: var(--text-muted)"
-          >
-            {{ item.durationMs }}ms
+          <span class="flex items-center gap-1.5 shrink-0">
+            <GuideButton
+              compact
+              :question="t('guideQuestionCommand')"
+              :context="{ view: 'transcript', command: item.command }"
+            />
+            <span
+              class="tabular-nums px-1.5 py-0.5 rounded text-[10px]"
+              style="background: var(--bg-subtle); color: var(--text-muted)"
+            >
+              {{ item.durationMs }}ms
+            </span>
           </span>
         </div>
         <pre v-if="item.stderr" class="mt-1.5 text-danger whitespace-pre-wrap">{{ item.stderr }}</pre>

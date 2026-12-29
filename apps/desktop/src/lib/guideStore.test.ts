@@ -164,4 +164,44 @@ describe("Guide store contract", () => {
     expect(await guide.runAction()).toBe(false);
     expect(guide.panel?.actionId).toBe("not-allowed");
   });
+
+  it("trims command context to the matching transcript command and its Operation", async () => {
+    const ask = vi
+      .spyOn(api, "guideAsk")
+      .mockResolvedValue(
+        '{"answer":"Update runs svn update to sync the working copy.","actionId":"update-workspace"}'
+      );
+    const { guide } = setup();
+
+    await guide.askGuide("这是什么命令？", {
+      view: "transcript",
+      command: "svn update --accept postpone -- /tmp/demo",
+    });
+
+    const [systemPrompt, userPrompt] = ask.mock.calls[0];
+    expect(systemPrompt).toContain("[command-svn-update]");
+    expect(systemPrompt).toContain("[op-update]");
+    expect(systemPrompt).toContain("[view-transcript]");
+    expect(systemPrompt).not.toContain("[command-git-status]");
+    expect(systemPrompt).not.toContain("[view-svn-changes]");
+    expect(userPrompt).toContain("Transcript command: svn update --accept postpone -- /tmp/demo");
+    expect(guide.panel?.answer).toContain("svn update");
+  });
+
+  it("keeps unknown transcript commands unanswered by the index (explicit I don't know rule)", async () => {
+    const ask = vi
+      .spyOn(api, "guideAsk")
+      .mockResolvedValue('{"answer":"I don\'t know."}');
+    const { guide } = setup();
+
+    await guide.askGuide("这是什么命令？", {
+      view: "transcript",
+      command: "svn frobnicate",
+    });
+
+    const [systemPrompt] = ask.mock.calls[0];
+    expect(systemPrompt).toContain("I don't know");
+    expect(systemPrompt).not.toContain("[command-svn-status]");
+    expect(guide.panel?.actionId).toBeNull();
+  });
 });
