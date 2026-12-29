@@ -137,6 +137,83 @@ pub fn search_in_repo(wc_path: &Path, query: &str, max_results: usize) -> Result
     }
 }
 
+
+/// Split a user-configured command line into program + args, honoring single/double quotes.
+pub fn split_command_line(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut has_token = false;
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if let Some(q) = quote {
+            if ch == q {
+                quote = None;
+            } else if ch == '\\' && q == '"' {
+                if let Some(&next) = chars.peek() {
+                    if next == '"' || next == '\\' {
+                        cur.push(chars.next().unwrap());
+                        continue;
+                    }
+                }
+                cur.push(ch);
+            } else {
+                cur.push(ch);
+            }
+        } else if ch == '\'' || ch == '"' {
+            quote = Some(ch);
+            has_token = true;
+        } else if ch == '\\' {
+            if let Some(&next) = chars.peek() {
+                if next.is_whitespace() || next == '\'' || next == '"' {
+                    cur.push(chars.next().unwrap());
+                    has_token = true;
+                    continue;
+                }
+            }
+            cur.push(ch);
+            has_token = true;
+        } else if ch.is_whitespace() {
+            if has_token {
+                out.push(std::mem::take(&mut cur));
+                has_token = false;
+            }
+        } else {
+            cur.push(ch);
+            has_token = true;
+        }
+    }
+    if has_token {
+        out.push(cur);
+    }
+    out
+}
+
+/// Removes stale per-invocation external-diff temp directories (older than 24h).
+pub fn cleanup_old_diff_dirs(root: &Path) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let max_age = std::time::Duration::from_secs(24 * 60 * 60);
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else { continue };
+        if !meta.is_dir() {
+            continue;
+        }
+        let old = meta
+            .modified()
+            .ok()
+            .and_then(|m| m.elapsed().ok())
+            .map(|age| age > max_age)
+            .unwrap_or(false);
+        if old {
+            let _ = std::fs::remove_dir_all(path);
+        }
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +239,23 @@ mod tests {
         assert!(found.contains("src/app.ts:2: const targetSym = 42;"));
         assert!(!found.contains(".git/config"));
         assert!(!found.contains("bin.dat"));
+    }
+
+    #[test]
+    fn split_command_line_honors_quotes_and_escapes() {
+        assert_eq!(
+            split_command_line(r#"code --wait "my file.txt" 'single quoted' a\ b"#),
+            vec!["code", "--wait", "my file.txt", "single quoted", "a b"]
+        );
+        assert!(split_command_line("   ").is_empty());
+    }
+
+    #[test]
+    fn cleanup_old_diff_dirs_keeps_fresh_dirs() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let fresh = dir.path().join("recent");
+        std::fs::create_dir(&fresh).unwrap();
+        cleanup_old_diff_dirs(dir.path());
+        assert!(fresh.exists());
     }
 }
