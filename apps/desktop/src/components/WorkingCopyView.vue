@@ -31,6 +31,7 @@ import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from "reka-ui";
 import { splitFilePath } from "@/lib/gitRefs";
 import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { buildStatusTreeRows, statusBadge, type StatusTreeRow } from "@/lib/statusTree";
+import { contextMenuOpenSource, type ContextMenuAnchor } from "@/lib/contextMenu";
 import { resolveChangesListKey, type KeyboardTargetLike } from "@/lib/changesKeyboard";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
@@ -38,6 +39,8 @@ import { api } from "@/lib/tauri";
 import type { StatusEntry } from "@/types/svn";
 import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
+import ContextMenu from "./ContextMenu.vue";
+import ContextMenuItem from "./ContextMenuItem.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -67,15 +70,12 @@ function commitChangelist(name: string) {
 }
 
 // Context menu
-const ctxMenu = ref<{ x: number; y: number; entry: StatusEntry } | null>(null);
+const ctxMenu = ref<{ anchor: ContextMenuAnchor; keyboard: boolean; entry: StatusEntry } | null>(null);
 function openContextMenu(e: MouseEvent, entry: StatusEntry) {
   e.preventDefault();
   store.selectFile(entry.path);
-  ctxMenu.value = {
-    x: Math.min(e.clientX, window.innerWidth - 230),
-    y: Math.max(8, Math.min(e.clientY, window.innerHeight - 540)),
-    entry,
-  };
+  const { anchor, keyboard } = contextMenuOpenSource(e);
+  ctxMenu.value = { anchor, keyboard, entry };
 }
 function closeCtx() {
   ctxMenu.value = null;
@@ -323,7 +323,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col h-full overflow-hidden" @click="closeCtx">
+  <div class="flex flex-col h-full overflow-hidden">
     <!-- Filter & Search Bar -->
     <div
       class="h-10 shrink-0 px-3 border-b flex items-center justify-between gap-2"
@@ -803,153 +803,127 @@ onUnmounted(() => {
       </SplitterPanel>
     </SplitterGroup>
 
-    <!-- Native-style Right-Click Context Menu -->
-    <div v-if="ctxMenu" class="fixed inset-0 z-40" @click="closeCtx" @contextmenu.prevent="closeCtx" />
-    <div
-      v-if="ctxMenu"
-      @contextmenu.prevent
-      class="fixed z-50 w-52 rounded-xl border py-1.5 text-xs max-h-[85vh] overflow-y-auto backdrop-blur-md"
-      :style="{
-        left: ctxMenu.x + 'px',
-        top: ctxMenu.y + 'px',
-        background: 'var(--bg-elevated)',
-        borderColor: 'var(--border)',
-        boxShadow: 'var(--shadow-lg)',
-      }"
-      @click.stop="closeCtx"
+    <!-- Context Menu -->
+    <ContextMenu
+      :open="!!ctxMenu"
+      :anchor="ctxMenu?.anchor ?? null"
+      :keyboard="ctxMenu?.keyboard ?? false"
+      @close="closeCtx"
     >
-      <button
-        v-if="ctxMenu.entry.itemStatus === 'unversioned'"
-        class="ctx-item"
-        @click="store.addFiles([ctxMenu.entry.path])"
-      >
-        <Plus class="w-3.5 h-3.5 shrink-0 text-success" />
-        <span>{{ t("addToSvn") }}</span>
-      </button>
-      <button
-        v-if="ctxMenu.entry.itemStatus === 'unversioned'"
-        class="ctx-item"
-        @click="store.addIgnore(ctxMenu.entry.path, false)"
-      >
-        <EyeOff class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-        <span>{{ t("ignoreFile") }}</span>
-      </button>
-      <button
-        v-if="ctxMenu.entry.itemStatus === 'unversioned'"
-        class="ctx-item"
-        @click="store.addIgnore(ctxMenu.entry.path, true)"
-      >
-        <EyeOff class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-        <span>{{ t("ignoreExt") }}</span>
-      </button>
+      <template v-if="ctxMenu">
+        <ContextMenuItem
+          v-if="ctxMenu.entry.itemStatus === 'unversioned'"
+          @click="store.addFiles([ctxMenu.entry.path])"
+        >
+          <Plus class="w-3.5 h-3.5 shrink-0 text-success" />
+          <span>{{ t("addToSvn") }}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="ctxMenu.entry.itemStatus === 'unversioned'"
+          @click="store.addIgnore(ctxMenu.entry.path, false)"
+        >
+          <EyeOff class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span>{{ t("ignoreFile") }}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="ctxMenu.entry.itemStatus === 'unversioned'"
+          @click="store.addIgnore(ctxMenu.entry.path, true)"
+        >
+          <EyeOff class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span>{{ t("ignoreExt") }}</span>
+        </ContextMenuItem>
 
-      <template v-if="ctxMenu.entry.itemStatus !== 'unversioned'">
-        <button
-          v-if="ctxMenu.entry.itemStatus !== 'normal'"
-          class="ctx-item text-warning"
-          @click="confirmRevert([ctxMenu.entry.path])"
+        <template v-if="ctxMenu.entry.itemStatus !== 'unversioned'">
+          <ContextMenuItem
+            v-if="ctxMenu.entry.itemStatus !== 'normal'"
+            class="text-warning"
+            @click="confirmRevert([ctxMenu.entry.path])"
+          >
+            <RotateCcw class="w-3.5 h-3.5 shrink-0" />
+            <span>{{ t("revert") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem @click="store.openFileHistory(ctxMenu.entry.path)">
+            <History class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ t("viewHistory") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem
+            v-if="!ctxMenu.entry.isDir"
+            @click="store.openBlame(ctxMenu.entry.path)"
+          >
+            <FileCode2 class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ t("tabBlame") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem @click="store.openProps(ctxMenu.entry.path)">
+            <FileCog class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ t("viewProps") }}</span>
+          </ContextMenuItem>
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem
+            v-if="!ctxMenu.entry.isDir"
+            @click="
+              ctxMenu.entry.lock
+                ? store.unlockFiles([ctxMenu.entry.path])
+                : store.lockFiles([ctxMenu.entry.path])
+            "
+          >
+            <Unlock v-if="ctxMenu.entry.lock" class="w-3.5 h-3.5 shrink-0 text-warning" />
+            <Lock v-else class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ ctxMenu.entry.lock ? t("unlock") : t("lock") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem @click="changelistTarget = ctxMenu.entry.path">
+            <Tag class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ t("assignChangelist") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem
+            v-if="ctxMenu.entry.changelist"
+            @click="store.removeChangelist([ctxMenu.entry.path])"
+          >
+            <X class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ t("removeChangelist") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem @click="exportPatch([ctxMenu.entry.path])">
+            <FileDiff class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ t("createPatch") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem
+            v-if="ctxMenu.entry.itemStatus !== 'unversioned' && !ctxMenu.entry.isDir"
+            @click="store.openInEditor(ctxMenu.entry.path)"
+          >
+            <FileCode2 class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ t("openInEditor") }}</span>
+          </ContextMenuItem>
+          <ContextMenuItem
+            v-if="store.config.settings.externalDiffTool"
+            @click="store.openExternalDiff(ctxMenu.entry.path)"
+          >
+            <FileDiff class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span>{{ t("openExternalDiff") }}</span>
+          </ContextMenuItem>
+        </template>
+
+        <div style="border-color: var(--border-subtle)" class="my-1 border-t" role="separator" />
+        <ContextMenuItem @click="copyPath(ctxMenu.entry.path)">
+          <Copy class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span>{{ t("copyRelPath") }}</span>
+        </ContextMenuItem>
+        <ContextMenuItem @click="revealFile(ctxMenu.entry.path)">
+          <FolderOpen class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span>{{ t("revealInFinder") }}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="ctxMenu.entry.itemStatus !== 'unversioned'"
+          class="text-danger"
+          @click="confirmDelete([ctxMenu.entry.path])"
         >
-          <RotateCcw class="w-3.5 h-3.5 shrink-0" />
-          <span>{{ t("revert") }}</span>
-        </button>
-        <button class="ctx-item" @click="store.openFileHistory(ctxMenu.entry.path)">
-          <History class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("viewHistory") }}</span>
-        </button>
-        <button v-if="!ctxMenu.entry.isDir" class="ctx-item" @click="store.openBlame(ctxMenu.entry.path)">
-          <FileCode2 class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("tabBlame") }}</span>
-        </button>
-        <button class="ctx-item" @click="store.openProps(ctxMenu.entry.path)">
-          <FileCog class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("viewProps") }}</span>
-        </button>
-        <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-        <button
-          v-if="!ctxMenu.entry.isDir"
-          class="ctx-item"
-          @click="
-            ctxMenu.entry.lock
-              ? store.unlockFiles([ctxMenu.entry.path])
-              : store.lockFiles([ctxMenu.entry.path])
-          "
-        >
-          <Unlock v-if="ctxMenu.entry.lock" class="w-3.5 h-3.5 shrink-0 text-warning" />
-          <Lock v-else class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ ctxMenu.entry.lock ? t("unlock") : t("lock") }}</span>
-        </button>
-        <button class="ctx-item" @click="changelistTarget = ctxMenu.entry.path">
-          <Tag class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("assignChangelist") }}</span>
-        </button>
-        <button
-          v-if="ctxMenu.entry.changelist"
-          class="ctx-item"
-          @click="store.removeChangelist([ctxMenu.entry.path])"
-        >
-          <X class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("removeChangelist") }}</span>
-        </button>
-        <button
-          class="ctx-item"
-          @click="exportPatch([ctxMenu.entry.path])"
-        >
-          <FileDiff class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("createPatch") }}</span>
-        </button>
-        <button
-          v-if="ctxMenu.entry.itemStatus !== 'unversioned' && !ctxMenu.entry.isDir"
-          class="ctx-item"
-          @click="store.openInEditor(ctxMenu.entry.path)"
-        >
-          <FileCode2 class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("openInEditor") }}</span>
-        </button>
-        <button
-          v-if="store.config.settings.externalDiffTool"
-          class="ctx-item"
-          @click="store.openExternalDiff(ctxMenu.entry.path)"
-        >
-          <FileDiff class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("openExternalDiff") }}</span>
-        </button>
+          <Trash2 class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ t("svnDelete") }}</span>
+        </ContextMenuItem>
       </template>
-
-      <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-      <button class="ctx-item" @click="copyPath(ctxMenu.entry.path)">
-        <Copy class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-        <span>{{ t("copyRelPath") }}</span>
-      </button>
-      <button class="ctx-item" @click="revealFile(ctxMenu.entry.path)">
-        <FolderOpen class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-        <span>{{ t("revealInFinder") }}</span>
-      </button>
-      <button
-        v-if="ctxMenu.entry.itemStatus !== 'unversioned'"
-        class="ctx-item text-danger"
-        @click="confirmDelete([ctxMenu.entry.path])"
-      >
-        <Trash2 class="w-3.5 h-3.5 shrink-0" />
-        <span>{{ t("svnDelete") }}</span>
-      </button>
-    </div>
+    </ContextMenu>
   </div>
 </template>
 
 <style scoped>
-.ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  text-align: left;
-  padding: 6px 12px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.ctx-item:hover {
-  background: var(--bg-hover);
-}
 .svn-handle {
   flex-shrink: 0;
   background: var(--border-subtle);

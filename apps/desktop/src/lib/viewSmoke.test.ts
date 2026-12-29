@@ -1,9 +1,11 @@
 import { createPinia } from "pinia";
-import { createSSRApp } from "vue";
-import { renderToString } from "vue/server-renderer";
+import { createSSRApp, h } from "vue";
+import { renderToString, type SSRContext } from "vue/server-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AiResultModal from "@/components/AiResultModal.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
+import ContextMenu from "@/components/ContextMenu.vue";
+import ContextMenuItem from "@/components/ContextMenuItem.vue";
 import DiffViewer from "@/components/DiffViewer.vue";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -79,5 +81,27 @@ describe("core view SSR mount smoke tests", () => {
       const html = await renderToString(app);
       expect(typeof html).toBe("string");
     }
+  });
+
+  it("renders the shared ContextMenu primitive with menu semantics", async () => {
+    const context: SSRContext = {};
+    const app = createSSRApp({
+      render: () =>
+        h(
+          ContextMenu,
+          { open: true, anchor: { x: 40, y: 50 }, label: "Actions" },
+          {
+            default: () =>
+              h(ContextMenuItem, null, { default: () => "Alpha" }),
+          }
+        ),
+    });
+    app.use(createPinia());
+    const html = await renderToString(app, context);
+    const combined = `${html}${context.teleports?.body ?? ""}`;
+    expect(combined).toContain('role="menu"');
+    expect(combined).toContain('aria-label="Actions"');
+    expect(combined).toContain('role="menuitem"');
+    expect(combined).toContain("Alpha");
   });
 });

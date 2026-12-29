@@ -25,8 +25,11 @@ import {
 } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
+import { contextMenuOpenSource, type ContextMenuAnchor } from "@/lib/contextMenu";
 import { api } from "@/lib/tauri";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
+import ContextMenu from "./ContextMenu.vue";
+import ContextMenuItem from "./ContextMenuItem.vue";
 import kestrelLogo from "@/assets/kestrel-logo.svg";
 
 defineProps<{ width: number }>();
@@ -211,7 +214,6 @@ onUnmounted(() => {
 });
 
 async function openItemTerminal(id: string) {
-  itemMenu.value = null;
   const wc = store.config.workingCopies.find((w) => w.id === id);
   if (!wc) return;
   try {
@@ -230,7 +232,6 @@ async function revealPath(path: string) {
 }
 
 function openRelocate(url: string, wcPath: string) {
-  itemMenu.value = null;
   relocateModal.value = { wcPath, fromUrl: url, toUrl: url };
 }
 
@@ -242,8 +243,8 @@ async function submitRelocate() {
 }
 
 const itemMenu = ref<{
-  x: number;
-  y: number;
+  anchor: ContextMenuAnchor;
+  keyboard: boolean;
   kind: "wc" | "repo";
   id: string;
   currentGroup?: string | null;
@@ -267,6 +268,12 @@ const repoGroups = computed(() => {
 
 const ungroupedWcs = computed(() => store.config.workingCopies.filter((w) => !w.group));
 const ungroupedRepos = computed(() => store.config.repositories.filter((r) => !r.group));
+
+const itemMenuGroups = computed(() => {
+  const menu = itemMenu.value;
+  if (!menu) return [];
+  return menu.kind === "wc" ? wcGroups.value : repoGroups.value;
+});
 
 function wcsInGroup(g: string) {
   return store.config.workingCopies.filter((w) => w.group === g);
@@ -359,21 +366,23 @@ function confirmRemoveRepo(id: string, name: string) {
 
 function openItemMenu(e: MouseEvent, kind: "wc" | "repo", id: string, currentGroup?: string | null) {
   e.preventDefault();
-  itemMenu.value = {
-    x: Math.min(e.clientX, window.innerWidth - 200),
-    y: Math.min(e.clientY, window.innerHeight - 220),
-    kind,
-    id,
-    currentGroup,
-  };
+  const { anchor, keyboard } = contextMenuOpenSource(e);
+  itemMenu.value = { anchor, keyboard, kind, id, currentGroup };
+}
+
+function confirmRemoveRepoFromMenu() {
+  const menu = itemMenu.value;
+  if (!menu || menu.kind !== "repo") return;
+  const repo = store.config.repositories.find((r) => r.id === menu.id);
+  if (!repo) return;
+  confirmRemoveRepo(repo.id, repo.name);
 }
 
 async function moveItemToGroup(group: string | null) {
-  if (!itemMenu.value) return;
-  const { kind, id } = itemMenu.value;
-  itemMenu.value = null;
-  if (kind === "wc") await store.setWorkingCopyGroup(id, group);
-  else await store.setRepositoryGroup(id, group);
+  const menu = itemMenu.value;
+  if (!menu) return;
+  if (menu.kind === "wc") await store.setWorkingCopyGroup(menu.id, group);
+  else await store.setRepositoryGroup(menu.id, group);
 }
 
 function currentItemUrl(kind: "wc" | "repo", id: string): string {
@@ -401,7 +410,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
   <aside
     class="shrink-0 flex flex-col border-r h-full overflow-hidden"
     :style="{ width: width + 'px', background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }"
-    @click="itemMenu = null; showBatchMenu = false"
+    @click="showBatchMenu = false"
   >
     <!-- Clean macOS Traffic Light Top Region -->
     <div data-tauri-drag-region class="h-12 shrink-0" />
@@ -447,7 +456,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
               <div v-if="showBatchMenu" class="fixed inset-0 z-40" @click="showBatchMenu = false" />
               <div
                 v-if="showBatchMenu"
-                class="absolute right-0 top-full mt-1 z-50 w-48 rounded-xl border py-1.5 text-xs overflow-hidden backdrop-blur-md"
+                class="batch-menu absolute right-0 top-full mt-1 z-50 w-48 rounded-xl border py-1.5 text-xs overflow-hidden backdrop-blur-md"
                 style="background: var(--bg-elevated); border-color: var(--border); box-shadow: var(--shadow-lg)"
                 @click.stop
               >
@@ -1003,70 +1012,72 @@ onUnmounted(() => store.setLocalModal("relocate", false));
       <span class="truncate">{{ dragGhostLabel }}</span>
     </div>
 
-    <!-- Sidebar Item Context Menu (Move to Group) -->
-    <div v-if="itemMenu" class="fixed inset-0 z-40" @click="itemMenu = null" @contextmenu.prevent="itemMenu = null" />
-    <div
-      v-if="itemMenu"
-      class="fixed z-50 w-48 rounded-xl border py-1.5 text-xs overflow-hidden backdrop-blur-md"
-      :style="{
-        left: itemMenu.x + 'px',
-        top: itemMenu.y + 'px',
-        background: 'var(--bg-elevated)',
-        borderColor: 'var(--border)',
-        boxShadow: 'var(--shadow-lg)',
-      }"
-      @click.stop
+    <!-- Sidebar Item Context Menu -->
+    <ContextMenu
+      :open="!!itemMenu"
+      :anchor="itemMenu?.anchor ?? null"
+      :keyboard="itemMenu?.keyboard ?? false"
+      @close="itemMenu = null"
     >
-      <div class="ctx-label">{{ t("moveToGroup") }}</div>
-      <button
-        v-for="g in itemMenu.kind === 'wc' ? wcGroups : repoGroups"
-        :key="g"
-        class="ctx-item"
-        @click="moveItemToGroup(g)"
-      >
-        <FolderInput class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-        <span class="truncate flex-1">{{ g }}</span>
-        <Check v-if="itemMenu.currentGroup === g" class="w-3.5 h-3.5 shrink-0" style="color: var(--accent)" />
-      </button>
-      <div
-        v-if="itemMenu.kind === 'wc' || itemMenu.currentGroup"
-        class="my-1 border-t"
-        style="border-color: var(--border-subtle)"
-      />
-      <button
-        v-if="itemMenu.currentGroup"
-        class="ctx-item"
-        style="color: var(--text-secondary)"
-        @click="moveItemToGroup(null)"
-      >
-        <FolderMinus class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-        <span class="truncate flex-1">{{ t("removeFromGroup") }}</span>
-      </button>
-      <button
-        v-if="itemMenu.kind === 'wc'"
-        class="ctx-item"
-        style="color: var(--text-secondary)"
-        @click="openItemTerminal(itemMenu.id)"
-      >
-        <TerminalSquare class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-        <span class="truncate flex-1">{{ t("openInTerminal") }}</span>
-      </button>
-      <button
-        v-if="itemMenu.kind === 'wc' && store.svnCopies.some(w => w.id === itemMenu!.id)"
-        class="ctx-item"
-        style="color: var(--text-secondary)"
-        @click="
-          store.config.workingCopies.find((w) => w.id === itemMenu!.id) &&
-            openRelocate(
-              store.config.workingCopies.find((w) => w.id === itemMenu!.id)!.url,
-              store.config.workingCopies.find((w) => w.id === itemMenu!.id)!.path
-            )
-        "
-      >
-        <FolderSync class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-        <span class="truncate flex-1">{{ t("relocateTitle") }}…</span>
-      </button>
-    </div>
+      <template v-if="itemMenu">
+        <template v-if="itemMenuGroups.length > 0">
+          <div class="ctx-label">{{ t("moveToGroup") }}</div>
+          <ContextMenuItem
+            v-for="g in itemMenuGroups"
+            :key="g"
+            @click="moveItemToGroup(g)"
+          >
+            <FolderInput class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <span class="truncate flex-1">{{ g }}</span>
+            <Check v-if="itemMenu.currentGroup === g" class="w-3.5 h-3.5 shrink-0" style="color: var(--accent)" />
+          </ContextMenuItem>
+        </template>
+        <div
+          v-if="itemMenuGroups.length > 0"
+          class="my-1 border-t"
+          role="separator"
+          style="border-color: var(--border-subtle)"
+        />
+        <ContextMenuItem
+          v-if="itemMenu.currentGroup"
+          style="color: var(--text-secondary)"
+          @click="moveItemToGroup(null)"
+        >
+          <FolderMinus class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span class="truncate flex-1">{{ t("removeFromGroup") }}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="itemMenu.kind === 'wc'"
+          style="color: var(--text-secondary)"
+          @click="openItemTerminal(itemMenu.id)"
+        >
+          <TerminalSquare class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span class="truncate flex-1">{{ t("openInTerminal") }}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="itemMenu.kind === 'wc' && store.svnCopies.some(w => w.id === itemMenu!.id)"
+          style="color: var(--text-secondary)"
+          @click="
+            store.config.workingCopies.find((w) => w.id === itemMenu!.id) &&
+              openRelocate(
+                store.config.workingCopies.find((w) => w.id === itemMenu!.id)!.url,
+                store.config.workingCopies.find((w) => w.id === itemMenu!.id)!.path
+              )
+          "
+        >
+          <FolderSync class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+          <span class="truncate flex-1">{{ t("relocateTitle") }}…</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="itemMenu.kind === 'repo'"
+          style="color: var(--danger)"
+          @click="confirmRemoveRepoFromMenu()"
+        >
+          <Trash2 class="w-3.5 h-3.5 shrink-0" />
+          <span class="truncate flex-1">{{ t("removeBookmark") }}</span>
+        </ContextMenuItem>
+      </template>
+    </ContextMenu>
 
     <!-- Relocate modal -->
     <div
@@ -1166,7 +1177,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
   text-transform: uppercase;
   color: var(--text-muted);
 }
-.ctx-item {
+.batch-menu .ctx-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1178,10 +1189,10 @@ onUnmounted(() => store.setLocalModal("relocate", false));
   cursor: pointer;
   transition: background-color 0.1s ease;
 }
-.ctx-item:hover {
+.batch-menu .ctx-item:hover {
   background: var(--bg-hover);
 }
-.ctx-item:active {
+.batch-menu .ctx-item:active {
   background: var(--bg-selected);
 }
 .sidebar-split-y {

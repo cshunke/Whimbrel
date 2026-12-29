@@ -18,8 +18,11 @@ import {
 import { open } from "@tauri-apps/plugin-dialog";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
+import { contextMenuOpenSource, type ContextMenuAnchor } from "@/lib/contextMenu";
 import type { RepoListEntry } from "@/types/svn";
 import FileTypeIcon from "./FileTypeIcon.vue";
+import ContextMenu from "./ContextMenu.vue";
+import ContextMenuItem from "./ContextMenuItem.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -68,7 +71,7 @@ function onNewFolderBlur() {
     creatingFolder.value = false;
   }
 }
-const ctxMenu = ref<{ x: number; y: number; entry: RepoListEntry } | null>(null);
+const ctxMenu = ref<{ anchor: ContextMenuAnchor; keyboard: boolean; entry: RepoListEntry } | null>(null);
 
 function parentUrl(url: string): string | null {
   const trimmed = url.replace(/\/+$/, "");
@@ -198,11 +201,8 @@ async function bookmarkSubpath(entry: RepoListEntry) {
 
 function openCtx(e: MouseEvent, entry: RepoListEntry) {
   e.preventDefault();
-  ctxMenu.value = {
-    x: Math.min(e.clientX, window.innerWidth - 220),
-    y: Math.min(e.clientY, window.innerHeight - 320),
-    entry,
-  };
+  const { anchor, keyboard } = contextMenuOpenSource(e);
+  ctxMenu.value = { anchor, keyboard, entry };
 }
 
 function formatSize(bytes?: number | null): string {
@@ -217,7 +217,6 @@ function formatSize(bytes?: number | null): string {
   <div
     class="flex flex-col h-full overflow-hidden"
     style="background: var(--bg-surface)"
-    @click="ctxMenu = null"
   >
     <!-- Top URL + Actions Bar -->
     <div
@@ -454,62 +453,43 @@ function formatSize(bytes?: number | null): string {
     </div>
 
     <!-- Context Menu -->
-    <div v-if="ctxMenu" class="fixed inset-0 z-40" @click="ctxMenu = null" @contextmenu.prevent="ctxMenu = null" />
-    <div
-      v-if="ctxMenu"
-      @contextmenu.prevent
-      class="fixed z-50 w-44 rounded-lg border shadow-xl py-1 text-xs"
-      :style="{
-        left: ctxMenu.x + 'px',
-        top: ctxMenu.y + 'px',
-        background: 'var(--bg-surface)',
-        borderColor: 'var(--border)',
-      }"
-      @click.stop="ctxMenu = null"
+    <ContextMenu
+      :open="!!ctxMenu"
+      :anchor="ctxMenu?.anchor ?? null"
+      :keyboard="ctxMenu?.keyboard ?? false"
+      @close="ctxMenu = null"
     >
-      <button
-        v-if="ctxMenu.entry.kind === 'dir'"
-        class="ctx-item font-medium"
-        style="color: var(--accent)"
-        @click="checkoutUrl(ctxMenu.entry.url)"
-      >
-        <Download class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("checkoutThis") }}
-      </button>
-      <button class="ctx-item" @click="store.openRemoteLog(ctxMenu.entry.url)">
-        <History class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("viewRemoteLog") }}
-      </button>
-      <button
-        v-if="ctxMenu.entry.kind === 'dir'"
-        class="ctx-item"
-        @click="bookmarkSubpath(ctxMenu.entry)"
-      >
-        <BookmarkPlus class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("bookmarkSubpath") }}
-      </button>
-      <button class="ctx-item" @click="copyUrl(ctxMenu.entry.url)">
-        <Copy class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("copyUrl") }}
-      </button>
-      <button class="ctx-item" @click="exportEntry(ctxMenu.entry.url)">
-        <FolderDown class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("exportTo") }}
-      </button>
-      <button class="ctx-item" @click="startRename(ctxMenu.entry)">
-        <Pencil class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("renameRemote") }}
-      </button>
-      <button class="ctx-item text-danger" @click="confirmDeleteRemote(ctxMenu.entry)">
-        <Trash2 class="w-3.5 h-3.5 inline mr-1.5" /> {{ t("svnDelete") }}
-      </button>
-    </div>
+      <template v-if="ctxMenu">
+        <ContextMenuItem
+          v-if="ctxMenu.entry.kind === 'dir'"
+          class="font-medium"
+          style="color: var(--accent)"
+          @click="checkoutUrl(ctxMenu.entry.url)"
+        >
+          <Download class="w-3.5 h-3.5 shrink-0" /> {{ t("checkoutThis") }}
+        </ContextMenuItem>
+        <ContextMenuItem @click="store.openRemoteLog(ctxMenu.entry.url)">
+          <History class="w-3.5 h-3.5 shrink-0" /> {{ t("viewRemoteLog") }}
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="ctxMenu.entry.kind === 'dir'"
+          @click="bookmarkSubpath(ctxMenu.entry)"
+        >
+          <BookmarkPlus class="w-3.5 h-3.5 shrink-0" /> {{ t("bookmarkSubpath") }}
+        </ContextMenuItem>
+        <ContextMenuItem @click="copyUrl(ctxMenu.entry.url)">
+          <Copy class="w-3.5 h-3.5 shrink-0" /> {{ t("copyUrl") }}
+        </ContextMenuItem>
+        <ContextMenuItem @click="exportEntry(ctxMenu.entry.url)">
+          <FolderDown class="w-3.5 h-3.5 shrink-0" /> {{ t("exportTo") }}
+        </ContextMenuItem>
+        <ContextMenuItem @click="startRename(ctxMenu.entry)">
+          <Pencil class="w-3.5 h-3.5 shrink-0" /> {{ t("renameRemote") }}
+        </ContextMenuItem>
+        <ContextMenuItem class="text-danger" @click="confirmDeleteRemote(ctxMenu.entry)">
+          <Trash2 class="w-3.5 h-3.5 shrink-0" /> {{ t("svnDelete") }}
+        </ContextMenuItem>
+      </template>
+    </ContextMenu>
   </div>
 </template>
-
-<style scoped>
-.ctx-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 5px 12px;
-  cursor: pointer;
-}
-.ctx-item:hover {
-  background: var(--bg-hover);
-}
-</style>
