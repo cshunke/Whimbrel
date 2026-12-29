@@ -132,13 +132,19 @@ export function computeInlineDiff(
 ): { left: InlineSegment[]; right: InlineSegment[] } {
   if (oldStr.length > 600 || newStr.length > 600) {
     return {
-      left: [{ text: oldStr, changed: true }],
-      right: [{ text: newStr, changed: true }],
+      left: [{ text: oldStr, changed: false }],
+      right: [{ text: newStr, changed: false }],
     };
   }
 
-  const a = oldStr.match(/\w+|\s+|[^\w\s]/g) ?? [];
-  const b = newStr.match(/\w+|\s+|[^\w\s]/g) ?? [];
+  // Keep leading indentation unhighlighted so re-indented lines don't show noisy margin blocks.
+  const oldIndent = /^\s*/.exec(oldStr)?.[0] ?? "";
+  const newIndent = /^\s*/.exec(newStr)?.[0] ?? "";
+  const oldBody = oldStr.slice(oldIndent.length);
+  const newBody = newStr.slice(newIndent.length);
+
+  const a = oldBody.match(/\w+|\s+|[^\w\s]/g) ?? [];
+  const b = newBody.match(/\w+|\s+|[^\w\s]/g) ?? [];
   const n = a.length;
   const m = b.length;
 
@@ -160,6 +166,9 @@ export function computeInlineDiff(
     else arr.push({ text, changed });
   };
 
+  if (oldIndent) pushSeg(left, oldIndent, false);
+  if (newIndent) pushSeg(right, newIndent, false);
+
   let i = 0;
   let j = 0;
   while (i < n && j < m) {
@@ -178,6 +187,27 @@ export function computeInlineDiff(
   while (j < m) pushSeg(right, b[j++], true);
 
   return { left, right };
+}
+
+function nonWsLength(segments: InlineSegment[], onlyUnchanged = false): number {
+  let len = 0;
+  for (const seg of segments) {
+    if (onlyUnchanged && seg.changed) continue;
+    len += seg.text.replace(/\s+/g, "").length;
+  }
+  return len;
+}
+
+function shouldShowInlineDiff(
+  left: InlineSegment[],
+  right: InlineSegment[]
+): boolean {
+  const hasChange = left.some((s) => s.changed) || right.some((s) => s.changed);
+  if (!hasChange) return false;
+  const totalNonWs = nonWsLength(left) + nonWsLength(right);
+  if (totalNonWs === 0) return false;
+  const unchangedNonWs = nonWsLength(left, true) + nonWsLength(right, true);
+  return unchangedNonWs / totalNonWs >= 0.35;
 }
 
 export function buildSplitRows(unified: UnifiedDiffLine[]): SplitDiffRow[] {
@@ -234,8 +264,10 @@ export function buildSplitRows(unified: UnifiedDiffLine[]): SplitDiffRow[] {
       let rightSegments: InlineSegment[] | undefined;
       if (d && a) {
         const inline = computeInlineDiff(d.text, a.text);
-        leftSegments = inline.left;
-        rightSegments = inline.right;
+        if (shouldShowInlineDiff(inline.left, inline.right)) {
+          leftSegments = inline.left;
+          rightSegments = inline.right;
+        }
       }
       rows.push({
         kind: "change",

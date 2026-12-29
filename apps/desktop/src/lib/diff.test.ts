@@ -85,9 +85,28 @@ describe("diff parser", () => {
     expect(html).toContain('tok-comment">// note</span>');
   });
 
-  it("computes inline diff segments", () => {
-    const res = computeInlineDiff("foo(a, b)", "foo(a, c)");
+  it("computes inline diff segments and keeps leading indentation unhighlighted", () => {
+    const res = computeInlineDiff("    foo(a, b)", "  foo(a, c)");
+    expect(res.left[0]).toEqual({ text: "    foo(a, ", changed: false });
+    expect(res.right[0]).toEqual({ text: "  foo(a, ", changed: false });
     expect(res.left.some((s) => s.changed && s.text === "b")).toBe(true);
     expect(res.right.some((s) => s.changed && s.text === "c")).toBe(true);
+  });
+
+  it("omits noisy inline highlights when paired lines are unrelated", () => {
+    const unified = parseUnifiedDiff(
+      [
+        "@@ -1,2 +1,2 @@",
+        "-    // some unrelated comment about loginName",
+        "-    const loginName = typeof data.loginName === 'string' ? data.loginName.trim() : '';",
+        "+    {",
+        "+      const count = preCount;",
+      ].join("\n")
+    );
+    const split = buildSplitRows(unified);
+    expect(split[1].leftSegments).toBeUndefined();
+    expect(split[1].rightSegments).toBeUndefined();
+    expect(split[2].leftSegments).toBeUndefined();
+    expect(split[2].rightSegments).toBeUndefined();
   });
 });
