@@ -3,7 +3,9 @@ use crate::models::{
     BlameLine, Credentials, DiffResult, LogEntry, RepoListEntry, StatusEntry, SvnInfo, SvnProperty,
     WcHealth,
 };
-use crate::path_safety::{escape_svn_target, join_svn_url, safe_wc_join, svn_peg_target};
+use crate::path_safety::{
+    escape_svn_target, join_svn_url, percent_decode, safe_wc_join, svn_peg_target,
+};
 use crate::runner::{CancelFlag, OutputCallback, SvnRunner};
 use crate::xml::{
     parse_blame_xml, parse_info_xml, parse_list_xml, parse_log_xml, parse_proplist_xml,
@@ -286,45 +288,80 @@ impl<'a> SvnOps<'a> {
             }
         });
         let target_is_file = local_path.map(|p| p.is_file()).unwrap_or(false);
-        let (cwd, target_arg, url_hint) = if is_url {
-            (None, escape_svn_target(target), Some(target))
-        } else if target_is_file {
-            (
-                local_cwd,
+        let mut cwd = local_cwd;
+        let mut url_hint: Option<String> = if is_url { Some(target.to_string()) } else { None };
+
+        let mut args: Vec<String> = vec!["diff".into(), "-c".into(), rev_arg];
+        if let Some(p) = path_filter {
+            let cli_target = if is_url {
+                if p.starts_with('/') {
+                    // `svn log -v` paths are repository-root-relative, while the log target
+                    // may point at a subdirectory URL.
+                    let info = self.info(target, creds).await?;
+                    join_svn_url(&info.repo_root, p)
+                } else {
+                    join_svn_url(target, p)
+                }
+            } else if p.starts_with('/') {
+                let base = local_cwd.unwrap_or_else(|| Path::new("."));
+                let info = self.info(&base.to_string_lossy(), creds).await?;
+                let base_rel = info
+                    .url
+                    .strip_prefix(info.repo_root.trim_end_matches('/'))
+                    .map(percent_decode)
+                    .unwrap_or_default();
+                let base_rel = base_rel.trim_end_matches('/');
+                let inside = base_rel.is_empty()
+                    || p == base_rel
+                    || p
+                        .strip_prefix(base_rel)
+                        .is_some_and(|rest| rest.starts_with('/'));
+                if inside {
+                    let rel = if base_rel.is_empty() {
+                        p.trim_start_matches('/')
+                    } else {
+                        p[base_rel.len()..].trim_start_matches('/')
+                    };
+                    let rel = if rel.is_empty() { "." } else { rel };
+                    safe_wc_join(base, rel)?;
+                    rel.to_string()
+                } else {
+                    // Pre-copy history can reference paths outside a subdirectory checkout;
+                    // diff them against the repository URL instead of the local working copy.
+                    let full_target = join_svn_url(&info.repo_root, p);
+                    cwd = None;
+                    url_hint = Some(full_target.clone());
+                    full_target
+                }
+            } else {
+                let base = local_cwd.unwrap_or_else(|| Path::new("."));
+                let rel = p.trim_start_matches('/');
+                safe_wc_join(base, rel)?;
+                rel.to_string()
+            };
+            args.push("--".into());
+            args.push(escape_svn_target(&cli_target));
+        } else {
+            let cli_target = if is_url {
+                escape_svn_target(target)
+            } else if target_is_file {
                 escape_svn_target(
                     local_path
                         .and_then(|p| p.file_name())
                         .and_then(|n| n.to_str())
                         .unwrap_or("."),
-                ),
-                None,
-            )
-        } else {
-            (Some(Path::new(target)), ".".to_string(), None)
-        };
-
-        let mut args: Vec<String> = vec!["diff".into(), "-c".into(), rev_arg];
-        if let Some(p) = path_filter {
-            if is_url {
-                let full_target = join_svn_url(target, p);
-                args.push("--".into());
-                args.push(escape_svn_target(&full_target));
+                )
             } else {
-                let base = local_cwd.unwrap_or_else(|| Path::new("."));
-                let rel = p.trim_start_matches('/');
-                safe_wc_join(base, rel)?;
-                args.push("--".into());
-                args.push(escape_svn_target(rel));
-            }
-        } else {
+                ".".to_string()
+            };
             args.push("--".into());
-            args.push(target_arg);
+            args.push(cli_target);
         }
         let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
 
         let unified_diff = self
             .runner
-            .run_text(&arg_refs, cwd, creds, url_hint)
+            .run_text(&arg_refs, cwd, creds, url_hint.as_deref())
             .await?;
         let is_binary = unified_diff.contains("Cannot display: file marked as a binary type.");
 
@@ -1405,5 +1442,122 @@ mod tests {
 
         // Exporting into an existing target must not overwrite it implicitly.
         assert!(ops.export(&repo_url, &wc_dir, None, None).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn diff_revision_maps_log_paths_for_subdirectory_checkout() {
+        if StdCommand::new("svnadmin").arg("--version").output().is_err() {
+            return;
+        }
+        let tmp = TempDir::new().unwrap();
+        let repo_dir = tmp.path().join("repo");
+        let trunk_wc = tmp.path().join("trunk-wc");
+        let tag_wc = tmp.path().join("tag-wc");
+        assert!(StdCommand::new("svnadmin")
+            .args(["create", repo_dir.to_str().unwrap()])
+            .status()
+            .unwrap()
+            .success());
+        let repo_url = reqwest::Url::from_file_path(&repo_dir).unwrap().to_string();
+
+        let svn = |args: &[&str]| -> String {
+            let out = StdCommand::new("svn").args(args).output().unwrap();
+            assert!(
+                out.status.success(),
+                "svn {:?} failed: {}",
+                args,
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let rev = |url: &str| -> i64 {
+            svn(&["info", "--show-item", "revision", "--", url])
+                .trim()
+                .parse()
+                .unwrap()
+        };
+
+        let trunk_url = format!("{repo_url}/im/proj/trunk");
+        svn(&["mkdir", "-q", "-m", "layout", "--parents", &trunk_url]);
+        svn(&["checkout", "-q", "--", &trunk_url, trunk_wc.to_str().unwrap()]);
+        let config_rel = "node_modules/appConfig/lib/config.js";
+        let config_path = trunk_wc.join(config_rel);
+        std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+        std::fs::write(&config_path, "v1\n").unwrap();
+        svn(&["add", "-q", "--parents", "--", config_path.to_str().unwrap()]);
+        svn(&["commit", "-q", "-m", "add config", "--", trunk_wc.to_str().unwrap()]);
+        let add_rev = rev(&repo_url);
+
+        let tag_url = format!("{repo_url}/im/proj/tags/proj-tag");
+        svn(&["copy", "-q", "-m", "tag", "--parents", "--", &trunk_url, &tag_url]);
+        svn(&["checkout", "-q", "--", &tag_url, tag_wc.to_str().unwrap()]);
+        let tag_rev = rev(&repo_url);
+
+        std::fs::write(tag_wc.join(config_rel), "v2\n").unwrap();
+        svn(&["commit", "-q", "-m", "update config", "--", tag_wc.to_str().unwrap()]);
+        let mod_rev = rev(&repo_url);
+
+        let runner = SvnRunner::default();
+        let ops = SvnOps::new(&runner);
+
+        // `svn log -v` reports repository-root-relative paths, but this working copy
+        // was checked out at a subdirectory (the tag). Clicking a changed file in LogView
+        // used to pass the whole repository path to a local svn command.
+        let local = ops
+            .diff_revision(
+                tag_wc.to_str().unwrap(),
+                mod_rev,
+                Some("/im/proj/tags/proj-tag/node_modules/appConfig/lib/config.js"),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(
+            local.unified_diff.contains("+v2"),
+            "local diff: {}",
+            local.unified_diff
+        );
+
+        // History before the copy lives on trunk, outside the working-copy subdirectory.
+        let trunk_history = ops
+            .diff_revision(
+                tag_wc.to_str().unwrap(),
+                add_rev,
+                Some("/im/proj/trunk/node_modules/appConfig/lib/config.js"),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(
+            trunk_history.unified_diff.contains("+v1"),
+            "trunk history diff: {}",
+            trunk_history.unified_diff
+        );
+
+        // The working-copy root itself is a changed path in the copy revision.
+        ops.diff_revision(
+            tag_wc.to_str().unwrap(),
+            tag_rev,
+            Some("/im/proj/tags/proj-tag"),
+            None,
+        )
+        .await
+        .unwrap();
+
+        // Remote log targets also receive repository-root-relative changed paths.
+        let remote = ops
+            .diff_revision(
+                &tag_url,
+                mod_rev,
+                Some("/im/proj/tags/proj-tag/node_modules/appConfig/lib/config.js"),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(
+            remote.unified_diff.contains("+v2"),
+            "remote diff: {}",
+            remote.unified_diff
+        );
     }
 }

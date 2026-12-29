@@ -119,6 +119,34 @@ fn encode_segment(segment: &str) -> String {
     out
 }
 
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Decode percent-encoded bytes in a SVN URL path back to raw path text.
+pub fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Join a repository URL with a raw relative path, percent-encoding each segment.
 pub fn join_svn_url(base: &str, rel: &str) -> String {
     let base = base.trim_end_matches('/');
@@ -146,6 +174,13 @@ mod tests {
         assert!(safe_wc_join(&root, "/etc/passwd").is_err());
         assert!(safe_wc_join(&root, "a/b.txt").unwrap().ends_with("a/b.txt"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn decodes_percent_encoded_url_paths() {
+        assert_eq!(percent_decode("/a%20b/c%20d"), "/a b/c d");
+        assert_eq!(percent_decode("/a%402.txt"), "/a@2.txt");
+        assert_eq!(percent_decode("/plain"), "/plain");
     }
 
     #[test]
