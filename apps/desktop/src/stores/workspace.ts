@@ -1237,6 +1237,57 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     );
   }
 
+  async function requestResolveFiles(
+    paths: string[],
+    accept: "mine-full" | "theirs-full" | "working"
+  ): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return false;
+    const pathList = paths.join(", ");
+
+    if (accept === "mine-full" || accept === "theirs-full") {
+      const isMine = accept === "mine-full";
+      askConfirm({
+        title: t(isMine ? "confirmTitleResolveMine" : "confirmTitleResolveTheirs"),
+        description: t(isMine ? "confirmDescResolveMine" : "confirmDescResolveTheirs", {
+          paths: pathList,
+        }),
+        confirmLabel: t(isMine ? "confirmResolveMine" : "confirmResolveTheirs"),
+        danger: true,
+        onConfirm: () => {
+          void resolveFiles(paths, accept);
+        },
+      });
+      return false;
+    }
+
+    let markerIssues: Array<{ path: string; line?: number | null }> = [];
+    try {
+      const issues = await api.checkCommitHygiene(wc.path, paths);
+      markerIssues = issues.filter((issue) => issue.rule === "conflict-marker");
+    } catch {
+      // Non-fatal: fall through to resolve when hygiene scan is unavailable
+    }
+
+    if (markerIssues.length > 0) {
+      const formatted = markerIssues
+        .map((issue) => (issue.line ? `${issue.path}:${issue.line}` : issue.path))
+        .join("\n");
+      askConfirm({
+        title: t("confirmTitleResolveWorkingMarkers"),
+        description: t("confirmDescResolveWorkingMarkers", { paths: formatted }),
+        confirmLabel: t("confirmResolveWorkingAnyway"),
+        danger: true,
+        onConfirm: () => {
+          void resolveFiles(paths, "working");
+        },
+      });
+      return false;
+    }
+
+    return await resolveFiles(paths, "working");
+  }
+
   async function lockFiles(paths: string[], steal = false): Promise<boolean> {
     const wc = activeWc.value;
     if (!wc || paths.length === 0) return false;
@@ -2217,6 +2268,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     addFiles,
     deleteFiles,
     resolveFiles,
+    requestResolveFiles,
     lockFiles,
     unlockFiles,
     assignChangelist,

@@ -254,6 +254,18 @@ const messages = {
     confirmRemove: "Remove",
     confirmDelete: "Delete",
     confirmRevert: "Revert",
+    confirmTitleResolveMine: "Use Pre-Conflict Local Version?",
+    confirmDescResolveMine:
+      "Replace {paths} with the pre-conflict local version (.mine)? Any manual edits made after the conflict and conflict backup files will be overwritten.",
+    confirmResolveMine: "Use Mine",
+    confirmTitleResolveTheirs: "Use Remote Version?",
+    confirmDescResolveTheirs:
+      "Replace {paths} with the remote version? Your local edits and manual merge changes will be overwritten and conflict backup files removed.",
+    confirmResolveTheirs: "Use Theirs",
+    confirmTitleResolveWorkingMarkers: "Unresolved Conflict Markers Remain",
+    confirmDescResolveWorkingMarkers:
+      "Conflict markers (<<<<<<< / ======= / >>>>>>>) are still present in:\n{paths}\n\nMarking as resolved will clear SVN's conflict state and delete backup files, allowing these markers to be committed.",
+    confirmResolveWorkingAnyway: "Mark Resolved Anyway",
     // Context menu & Deep SVN
     ignoreFile: "Add to svn:ignore (exact name)",
     ignoreExt: "Add to svn:ignore (*.ext)",
@@ -860,6 +872,18 @@ const messages = {
     confirmRemove: "移除",
     confirmDelete: "删除",
     confirmRevert: "还原",
+    confirmTitleResolveMine: "使用冲突前的本地版本？",
+    confirmDescResolveMine:
+      "将用冲突前的本地版本（.mine）覆盖 {paths}，冲突后手工编辑的内容将被覆盖，且冲突备份文件会被清除。",
+    confirmResolveMine: "仍用本地版本",
+    confirmTitleResolveTheirs: "使用远程版本覆盖？",
+    confirmDescResolveTheirs:
+      "将用远程版本覆盖 {paths}，本地修改与手工合并结果将被覆盖且无法从 SVN 恢复，冲突备份文件也会被清除。",
+    confirmResolveTheirs: "仍用远程版本",
+    confirmTitleResolveWorkingMarkers: "仍存在未清理的冲突标记",
+    confirmDescResolveWorkingMarkers:
+      "以下文件仍包含未处理的冲突标记（<<<<<<< / ======= / >>>>>>>）：\n{paths}\n\n继续标记为已解决将清除 SVN 冲突状态与备份文件，并允许把冲突标记直接提交到仓库。",
+    confirmResolveWorkingAnyway: "仍标记为已解决",
     // Context menu & Deep SVN
     ignoreFile: "加入 svn:ignore（精确文件名）",
     ignoreExt: "加入 svn:ignore（按扩展名）",

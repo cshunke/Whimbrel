@@ -619,19 +619,19 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                   <AlertTriangle class="w-3 h-3 text-danger shrink-0" />
                   <button
                     class="px-1.5 py-0.2 rounded text-[10px] bg-danger/15 text-danger hover:bg-danger/25"
-                    @click="store.resolveFiles([entry.path], 'mine-full')"
+                    @click="store.requestResolveFiles([entry.path], 'mine-full')"
                   >
                     {{ t("resolveMine") }}
                   </button>
                   <button
                     class="px-1.5 py-0.2 rounded text-[10px] bg-danger/15 text-danger hover:bg-danger/25"
-                    @click="store.resolveFiles([entry.path], 'theirs-full')"
+                    @click="store.requestResolveFiles([entry.path], 'theirs-full')"
                   >
                     {{ t("resolveTheirs") }}
                   </button>
                   <button
                     class="px-1.5 py-0.2 rounded text-[10px] bg-success/15 text-success hover:bg-success/25"
-                    @click="store.resolveFiles([entry.path], 'working')"
+                    @click="store.requestResolveFiles([entry.path], 'working')"
                   >
                     {{ t("resolveWorking") }}
                   </button>

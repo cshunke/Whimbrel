@@ -1,10 +1,21 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from "vue";
 import { AlertTriangle, Info } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
+const cancelBtn = ref<HTMLButtonElement | null>(null);
+
+watch(
+  () => store.confirmDialog,
+  async (dlg) => {
+    if (!dlg) return;
+    await nextTick();
+    cancelBtn.value?.focus();
+  }
+);
 
 async function confirm() {
   const dlg = store.confirmDialog;
@@ -58,6 +69,7 @@ async function cancel() {
         style="background: var(--bg-window); border-color: var(--border)"
       >
         <button
+          ref="cancelBtn"
           class="px-3 py-1.5 rounded-md text-xs font-medium border"
           style="border-color: var(--border)"
           @click="cancel"

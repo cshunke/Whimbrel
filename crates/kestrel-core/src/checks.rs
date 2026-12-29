@@ -40,6 +40,31 @@ pub fn analyze_paths(wc_path: &Path, paths: &[String]) -> Vec<HygieneIssue> {
     issues
 }
 
+fn is_conflict_marker_line(line: &str, prefix: &str) -> bool {
+    match line.strip_prefix(prefix) {
+        Some("") => true,
+        Some(rest) => rest.starts_with(' ') || rest.starts_with('\t'),
+        None => false,
+    }
+}
+
+fn first_conflict_block_line(text: &str) -> Option<usize> {
+    let mut open_line: Option<usize> = None;
+    let mut saw_divider = false;
+    for (idx, line) in text.lines().enumerate() {
+        let n = idx + 1;
+        if is_conflict_marker_line(line, "<<<<<<<") {
+            open_line = Some(n);
+            saw_divider = false;
+        } else if open_line.is_some() && !saw_divider && line == "=======" {
+            saw_divider = true;
+        } else if open_line.is_some() && saw_divider && is_conflict_marker_line(line, ">>>>>>>") {
+            return open_line;
+        }
+    }
+    None
+}
+
 pub fn analyze_text(rel: &str, text: &str, issues: &mut Vec<HygieneIssue>) {
     if text.is_empty() {
         return;
@@ -47,7 +72,7 @@ pub fn analyze_text(rel: &str, text: &str, issues: &mut Vec<HygieneIssue>) {
 
     let mut trailing_count = 0usize;
     let mut trailing_first: Option<usize> = None;
-    let mut conflict_first: Option<usize> = None;
+    let conflict_first = first_conflict_block_line(text);
     let mut secret_first: Option<usize> = None;
     let mut secret_detail: Option<String> = None;
     let mut debug_first: Option<usize> = None;
@@ -62,13 +87,6 @@ pub fn analyze_text(rel: &str, text: &str, issues: &mut Vec<HygieneIssue>) {
             }
         }
         let trimmed = line.trim_start();
-        if conflict_first.is_none()
-            && (trimmed.starts_with("<<<<<<< ")
-                || trimmed.starts_with(">>>>>>> ")
-                || (trimmed == "=======" && text.contains("<<<<<<<")))
-        {
-            conflict_first = Some(n);
-        }
         let lower = trimmed.to_ascii_lowercase();
         if secret_first.is_none() {
             let marker = if lower.contains("-----begin") && lower.contains("private key-----") {
@@ -186,5 +204,53 @@ mod tests {
         let mut out = Vec::new();
         analyze_text("ok.rs", "fn main() {\n    println!(\"hi\");\n}\n", &mut out);
         assert!(out.is_empty(), "unexpected issues: {out:?}");
+    }
+
+    #[test]
+    fn conflict_block_detection_handles_svn_diff3_and_avoids_false_positives() {
+        // Real SVN diff3 conflict block
+        let mut out = Vec::new();
+        analyze_text(
+            "merge.txt",
+            "ok\n<<<<<<< .mine\nlocal\n||||||| .r1\nbase\n=======\nincoming\n>>>>>>> .r2\n",
+            &mut out,
+        );
+        assert!(out.iter().any(|i| i.rule == "conflict-marker" && i.line == Some(2)));
+
+        // Lone markers, markdown underlines, and indented examples must not trigger
+        for benign in [
+            "<<<<<<< HEAD only opening\n",
+            ">>>>>>> other only closing\n",
+            "Title\n=======\n",
+            "  <<<<<<< .mine\n  =======\n  >>>>>>> .r2\n",
+            "<<<<<<<no-space\n=======\n>>>>>>>no-space\n",
+        ] {
+            let mut issues = Vec::new();
+            analyze_text("doc.md", benign, &mut issues);
+            assert!(
+                !issues.iter().any(|i| i.rule == "conflict-marker"),
+                "unexpected conflict-marker for {benign:?}: {issues:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn analyze_paths_skips_binary_and_missing_or_directory_tree_conflicts() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join("bin.dat"),
+            b"\0<<<<<<< .mine\n=======\n>>>>>>> .r2\n",
+        )
+        .unwrap();
+        std::fs::create_dir(dir.path().join("tree-dir")).unwrap();
+        let issues = analyze_paths(
+            dir.path(),
+            &[
+                "bin.dat".into(),
+                "tree-dir".into(),
+                "missing-tree-conflict.txt".into(),
+            ],
+        );
+        assert!(issues.is_empty(), "unexpected issues: {issues:?}");
     }
 }
