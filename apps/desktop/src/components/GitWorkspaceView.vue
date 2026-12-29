@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { usePreview } from "@/lib/useGitPreview";
 import { splitFilePath } from "@/lib/gitRefs";
-import { computeVirtualWindow } from "@/lib/virtualWindow";
+import { computeVirtualWindow, scrollTopToRevealRow } from "@/lib/virtualWindow";
+import {
+  resolveGitChangeSelection,
+  type GitChangeEntry,
+  type GitChangeSource,
+} from "@/lib/changesKeyboard";
 import {
   AlertTriangle, ArrowDown, ArrowUp, Check, CheckCircle2, ChevronDown, Copy, Download,
   FileClock, FileCode2, FolderOpen, GitBranch, GitMerge, GitPullRequestArrow, History,
@@ -64,7 +69,7 @@ function onListKeyDown(e: KeyboardEvent) {
   if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
 
-  const flat: Array<{ source: "staged" | "working"; file: string; conflicted: boolean }> = [];
+  const flat: GitChangeEntry[] = [];
   for (const g of groups.value) {
     for (const f of g.entries) {
       flat.push({ source: g.source, file: f.path, conflicted: f.conflicted });
@@ -72,19 +77,14 @@ function onListKeyDown(e: KeyboardEvent) {
   }
   if (flat.length === 0) return;
   e.preventDefault();
-  const cur = selectedChange.value;
-  const idx = cur ? flat.findIndex((item) => item.source === cur.source && item.file === cur.file) : -1;
-  const nextIdx =
-    e.key === "ArrowDown"
-      ? idx < 0
-        ? 0
-        : Math.min(flat.length - 1, idx + 1)
-      : idx < 0
-        ? flat.length - 1
-        : Math.max(0, idx - 1);
-  const next = flat[nextIdx];
-  if (next && !next.conflicted) {
+  const next = resolveGitChangeSelection(
+    flat,
+    selectedChange.value,
+    e.key === "ArrowDown" ? "next" : "previous"
+  );
+  if (next) {
     selection.value = { source: next.source, file: next.file };
+    revealChangeRow(next.source, next.file);
   }
 }
 
@@ -249,6 +249,32 @@ const groupScroll = ref<Record<"working" | "staged", { top: number; height: numb
   staged: { top: 0, height: 320 },
 });
 const groupScrollRaf: Record<"working" | "staged", number> = { working: 0, staged: 0 };
+const groupScrollEls: Record<GitChangeSource, HTMLElement | null> = { working: null, staged: null };
+
+function setGroupScrollEl(source: GitChangeSource, el: unknown) {
+  groupScrollEls[source] = (el as HTMLElement | null) ?? null;
+}
+
+function revealChangeRow(source: GitChangeSource, file: string) {
+  const group = groups.value.find((g) => g.source === source);
+  const idx = group ? group.entries.findIndex((entry) => entry.path === file) : -1;
+  const el = groupScrollEls[source];
+  if (!group || idx < 0 || !el) return;
+  nextTick(() => {
+    for (const row of el.querySelectorAll<HTMLElement>("[data-git-change-row]")) {
+      if (row.dataset.gitChangeRow === `${source}:${file}`) {
+        row.scrollIntoView({ block: "nearest" });
+        return;
+      }
+    }
+    // The target row is outside the virtual window: jump the window to it.
+    const state = groupScroll.value[source];
+    const height = el.clientHeight > 0 ? el.clientHeight : state.height;
+    const top = scrollTopToRevealRow(idx, group.entries.length, el.scrollTop, height, FILE_ROW_HEIGHT);
+    el.scrollTop = top;
+    groupScroll.value[source] = { top, height };
+  });
+}
 
 function onGroupScroll(source: "working" | "staged", event: Event) {
   const el = event.target as HTMLElement | null;
@@ -757,6 +783,7 @@ async function revealGitFile(relPath: string) {
                     </button>
                   </div>
                   <div
+                    :ref="(el) => setGroupScrollEl(group.source, el)"
                     class="flex-1 overflow-y-auto min-h-0"
                     @scroll.passive="onGroupScroll(group.source, $event)"
                   >
@@ -774,6 +801,7 @@ async function revealGitFile(relPath: string) {
                         groupWindow(group.source, group.entries.length).end
                       )"
                       :key="file.path"
+                      :data-git-change-row="`${group.source}:${file.path}`"
                       class="group/row row flex items-center gap-1 px-2"
                       :class="{ selected: selectedChange?.source === group.source && selectedChange.file === file.path }"
                       @contextmenu="openFileCtx($event, group.source, file)"

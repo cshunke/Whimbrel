@@ -31,6 +31,7 @@ import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from "reka-ui";
 import { splitFilePath } from "@/lib/gitRefs";
 import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { buildStatusTreeRows, statusBadge, type StatusTreeRow } from "@/lib/statusTree";
+import { resolveChangesListKey, type KeyboardTargetLike } from "@/lib/changesKeyboard";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
@@ -281,38 +282,34 @@ function scrollPathIntoView(path: string) {
 }
 
 function onListKeyDown(e: KeyboardEvent) {
-  if (e.key === "Escape" && ctxMenu.value) {
+  const target = (
+    e.target instanceof HTMLElement ? e.target : document.activeElement
+  ) as KeyboardTargetLike | null;
+  const action = resolveChangesListKey(e.key, target, { contextMenuOpen: !!ctxMenu.value });
+  if (action === "close-context-menu") {
     closeCtx();
     return;
   }
   if (store.anyModalOpen) return;
-  if (
-    document.activeElement?.tagName === "INPUT" ||
-    document.activeElement?.tagName === "TEXTAREA" ||
-    document.activeElement?.tagName === "SELECT" ||
-    document.activeElement?.tagName === "BUTTON" ||
-    (document.activeElement as HTMLElement | null)?.isContentEditable
-  ) {
-    return;
-  }
+  if (!action) return;
   const items = store.filteredStatus;
   if (items.length === 0) return;
   const idx = items.findIndex((i) => i.path === store.selectedFilePath);
-  if (e.key === "ArrowDown") {
+  if (action === "next") {
     e.preventDefault();
     const next = items[Math.min(items.length - 1, idx + 1)];
     if (next) {
       store.selectFile(next.path);
       scrollPathIntoView(next.path);
     }
-  } else if (e.key === "ArrowUp") {
+  } else if (action === "previous") {
     e.preventDefault();
     const prev = items[Math.max(0, idx <= 0 ? 0 : idx - 1)];
     if (prev) {
       store.selectFile(prev.path);
       scrollPathIntoView(prev.path);
     }
-  } else if (e.key === " " && store.selectedFilePath) {
+  } else if (action === "toggle" && store.selectedFilePath) {
     e.preventDefault();
     store.toggleChecked(store.selectedFilePath);
   }

@@ -100,6 +100,32 @@ export function scrollOffsetForRow(
   return offset;
 }
 
+/**
+ * Computes the scroll offset that reveals a row in a fixed-height list without
+ * moving when the row is already fully visible. Used by keyboard navigation in
+ * the virtualized Git changes list.
+ */
+export function scrollTopToRevealRow(
+  rowIndex: number,
+  total: number,
+  scrollTop: number,
+  viewportHeight: number,
+  rowHeight: number
+): number {
+  const safeTotal = Math.max(0, Math.floor(total));
+  if (safeTotal === 0 || rowHeight <= 0) return 0;
+  const index = Math.min(safeTotal - 1, Math.max(0, Math.floor(rowIndex)));
+  const viewport = Math.max(0, viewportHeight);
+  const safeScroll = Math.max(0, scrollTop);
+  const rowTop = index * rowHeight;
+  const rowBottom = rowTop + rowHeight;
+  let target = safeScroll;
+  if (rowTop < safeScroll) target = rowTop;
+  else if (rowBottom > safeScroll + viewport) target = rowBottom - viewport;
+  const maxScroll = Math.max(0, safeTotal * rowHeight - viewport);
+  return Math.min(maxScroll, Math.max(0, target));
+}
+
 export interface ScrollAnchor {
   index: number;
   offset: number;

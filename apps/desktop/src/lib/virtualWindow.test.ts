@@ -5,6 +5,7 @@ import {
   computeVirtualWindow,
   scrollOffsetForAnchor,
   scrollOffsetForRow,
+  scrollTopToRevealRow,
 } from "./virtualWindow";
 
 describe("computeVirtualWindow", () => {
@@ -153,5 +154,40 @@ describe("scroll anchors", () => {
     expect(scrollOffsetForAnchor(anchor, 3, [10, 10, 10], 20)).toBe(30);
     expect(scrollOffsetForAnchor({ index: 1, offset: 999 }, 3, [10, 10, 10], 20)).toBe(20);
     expect(scrollOffsetForAnchor({ index: 5, offset: 5 }, 2, [15, 15], 20)).toBe(20);
+  });
+});
+
+describe("scrollTopToRevealRow", () => {
+  it("leaves the scroll position unchanged when the row is already visible", () => {
+    // 100 rows of 36px, viewport 360px. Row 4 spans 144-180 and is fully inside [108, 468).
+    expect(scrollTopToRevealRow(4, 100, 108, 360, 36)).toBe(108);
+  });
+
+  it("scrolls down just enough to align an offscreen row's bottom with the viewport", () => {
+    // Row 11 spans 396-432; viewport [0, 360) does not contain it.
+    expect(scrollTopToRevealRow(11, 100, 0, 360, 36)).toBe(72);
+  });
+
+  it("scrolls up just enough to align an offscreen row's top with the viewport", () => {
+    // Row 5 spans 180-216; viewport [720, 1080) is below it.
+    expect(scrollTopToRevealRow(5, 100, 720, 360, 36)).toBe(180);
+  });
+
+  it("clamps scroll to zero when the list is shorter than the viewport", () => {
+    // Two rows total 72px, viewport 360px, stale scrollTop 10 from before the list shrank.
+    expect(scrollTopToRevealRow(0, 2, 10, 360, 36)).toBe(0);
+    expect(scrollTopToRevealRow(1, 2, 10, 360, 36)).toBe(0);
+  });
+
+  it("clamps out-of-range row indices to the list bounds", () => {
+    // Negative index behaves like the first row.
+    expect(scrollTopToRevealRow(-3, 10, 360, 360, 36)).toBe(0);
+    // Index beyond the end behaves like the last row (top 324, bottom 360) with a 200px viewport.
+    expect(scrollTopToRevealRow(999, 10, 0, 200, 36)).toBe(160);
+  });
+
+  it("returns zero for an empty list or invalid row height", () => {
+    expect(scrollTopToRevealRow(0, 0, 50, 360, 36)).toBe(0);
+    expect(scrollTopToRevealRow(2, 10, 50, 360, 0)).toBe(0);
   });
 });
