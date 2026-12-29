@@ -1,21 +1,32 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { Copy, Loader2, Sparkles, X } from "lucide-vue-next";
 import { linkifyRepoPaths, renderAssistantMarkdown } from "@/lib/aiMarkdown";
+import { splitAiAnswer } from "@/lib/aiAnswerDetail";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
+const detailExpanded = ref(false);
 
-const renderedHtml = computed(() => {
-  const content = store.aiResultModal?.content ?? "";
-  if (!content) return "";
-  const knownPaths = store.isGit
-    ? store.gitChangedPaths
-    : store.statusEntries.map((e) => e.path);
-  return linkifyRepoPaths(renderAssistantMarkdown(content), knownPaths);
-});
+const knownPaths = computed(() =>
+  store.isGit ? store.gitChangedPaths : store.statusEntries.map((e) => e.path)
+);
+const answerParts = computed(() => splitAiAnswer(store.aiResultModal?.content ?? ""));
+const renderedSummary = computed(() =>
+  linkifyRepoPaths(renderAssistantMarkdown(answerParts.value.summary), knownPaths.value)
+);
+const renderedDetail = computed(() =>
+  linkifyRepoPaths(renderAssistantMarkdown(answerParts.value.detail), knownPaths.value)
+);
+
+watch(
+  () => store.aiResultModal?.content,
+  () => {
+    detailExpanded.value = false;
+  }
+);
 
 function onContentClick(event: MouseEvent) {
   const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-jump-file]");
@@ -103,9 +114,25 @@ async function copyContent() {
           v-else
           class="ai-result-markdown text-[13px] leading-relaxed break-words font-sans"
           style="color: var(--text-primary)"
-          @click="onContentClick"
-          v-html="renderedHtml"
-        />
+        >
+          <div @click="onContentClick" v-html="renderedSummary" />
+          <div v-if="answerParts.detail" class="mt-2">
+            <button
+              type="button"
+              class="px-2 py-1 rounded-md border text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5"
+              style="border-color: var(--border); color: var(--accent)"
+              @click="detailExpanded = !detailExpanded"
+            >
+              {{ detailExpanded ? t("aiHideDetail") : t("aiShowDetail") }}
+            </button>
+            <div
+              v-if="detailExpanded"
+              class="mt-2"
+              @click="onContentClick"
+              v-html="renderedDetail"
+            />
+          </div>
+        </div>
       </div>
 
       <div

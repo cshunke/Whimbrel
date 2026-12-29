@@ -15,6 +15,7 @@ import { useAssistantStore } from "@/stores/assistant";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { renderAssistantMarkdown } from "@/lib/aiMarkdown";
+import { splitAiAnswer } from "@/lib/aiAnswerDetail";
 import { isNearBottom } from "@/lib/assistantScroll";
 
 const assistant = useAssistantStore();
@@ -22,6 +23,22 @@ const ws = useWorkspaceStore();
 const { t } = useI18n();
 
 const input = ref("");
+const expandedDetails = ref<Record<string, boolean>>({});
+
+function answerParts(text: string) {
+  return splitAiAnswer(text);
+}
+
+function isDetailExpanded(id: string): boolean {
+  return Boolean(expandedDetails.value[id]);
+}
+
+function toggleDetail(id: string) {
+  expandedDetails.value = {
+    ...expandedDetails.value,
+    [id]: !expandedDetails.value[id],
+  };
+}
 const scrollRef = ref<HTMLElement | null>(null);
 const showJumpToLatest = computed(() => !assistant.nearBottom);
 
@@ -303,8 +320,24 @@ function visibleTextForAssistant(m: {
               v-else
               class="ai-markdown text-xs leading-relaxed break-words"
               style="color: var(--text-primary)"
-              v-html="renderRich(m.content)"
-            />
+            >
+              <div v-html="renderRich(answerParts(m.content).summary)" />
+              <template v-if="answerParts(m.content).detail">
+                <button
+                  type="button"
+                  class="mt-1 px-2 py-0.5 rounded-md border text-[10.5px] font-medium hover:bg-black/5 dark:hover:bg-white/5"
+                  style="border-color: var(--border); color: var(--accent)"
+                  @click="toggleDetail(m.id)"
+                >
+                  {{ isDetailExpanded(m.id) ? t("aiHideDetail") : t("aiShowDetail") }}
+                </button>
+                <div
+                  v-if="isDetailExpanded(m.id)"
+                  class="mt-1"
+                  v-html="renderRich(answerParts(m.content).detail)"
+                />
+              </template>
+            </div>
           </template>
 
           <template v-if="m.role === 'tool'">

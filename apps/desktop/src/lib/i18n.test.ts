@@ -10,7 +10,7 @@ it("substitutes parameters in one pass without interpreting replacement patterns
   expect(t("completed", { action: "done", extra: "x" })).toBe("done completed");
 });
 
-it.each(["wcNoMatches", "wcClearFilters", "aiAssistantJumpToLatest", "checkout", "gitSignInWith", "gitOAuthFailed"] as const)(
+it.each(["wcNoMatches", "wcClearFilters", "aiAssistantJumpToLatest", "aiShowDetail", "aiHideDetail", "checkout", "gitSignInWith", "gitOAuthFailed"] as const)(
   "provides distinct en-US and zh-CN copy for %s",
   (key) => {
     setAppLocale("en-US");

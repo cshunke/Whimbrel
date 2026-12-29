@@ -3,6 +3,12 @@ use crate::error::{Result, SvnError};
 use crate::models::AiSettings;
 use serde::{Deserialize, Serialize};
 
+pub const AI_OUTPUT_CONTRACT: &str = "Output contract: conclusion first; default to at most 5 bullets or 150 characters; one sentence per item; cite file:line (or revision/commit) where relevant; no greetings, apologies, or restating the question; no filler.";
+
+fn with_output_contract(prompt: String) -> String {
+    format!("{prompt}\n\n{AI_OUTPUT_CONTRACT}")
+}
+
 fn language_hint(settings: &AiSettings, locale: &str) -> &'static str {
     match settings.language.as_str() {
         "zh-CN" => "Reply in concise Simplified Chinese.",
@@ -101,7 +107,11 @@ pub async fn review_diff(
          If the diff looks clean, reply with a single short sentence saying no obvious issues were found. \
          Do not restate the whole diff."
     );
-    let system_prompt = resolve_prompt(&settings.prompt_review, &default_prompt, lang);
+    let system_prompt = with_output_contract(resolve_prompt(
+        &settings.prompt_review,
+        &default_prompt,
+        lang,
+    ));
 
     chat_completion(
         settings,
@@ -144,7 +154,7 @@ pub async fn summarize_changes(
          3) Risks / follow-ups: only real issues, or write 'None apparent'.\n\
          Ground every claim in the provided metadata and diff. If the diff is truncated or missing for some files, summarize what is visible and explicitly note the limitation; never invent details. Do not merely repeat the commit message verbatim. Keep it information-dense and short."
     );
-    let system_prompt = if settings.prompt_summary.trim().is_empty() {
+    let system_prompt = with_output_contract(if settings.prompt_summary.trim().is_empty() {
         default_prompt
     } else {
         format!(
@@ -152,7 +162,7 @@ pub async fn summarize_changes(
             resolve_prompt(&settings.prompt_summary, "", lang),
             perspective_hint
         )
-    };
+    });
 
     chat_completion(
         settings,
@@ -185,7 +195,11 @@ pub async fn suggest_conflict_resolution(
          and, when feasible, show the merged code snippet for the conflicted hunk. \
          Keep it practical and concise."
     );
-    let system_prompt = resolve_prompt(&settings.prompt_conflict, &default_prompt, lang);
+    let system_prompt = with_output_contract(resolve_prompt(
+        &settings.prompt_conflict,
+        &default_prompt,
+        lang,
+    ));
 
     chat_completion(
         settings,
@@ -376,6 +390,9 @@ pub async fn plan_commit_split(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn strip_code_fences_unwraps_markdown_block() {
@@ -391,5 +408,216 @@ mod tests {
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].files, vec!["src/a.ts", "src/b.ts"]);
         assert_eq!(groups[1].files, vec!["README.md"]);
+    }
+
+    struct FakeChatServer {
+        addr: std::net::SocketAddr,
+        requests: Arc<Mutex<Vec<String>>>,
+        stop: Arc<AtomicBool>,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl FakeChatServer {
+        fn start() -> Self {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let addr = listener.local_addr().unwrap();
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let requests_thread = requests.clone();
+            let stop = Arc::new(AtomicBool::new(false));
+            let stop_thread = stop.clone();
+            let handle = std::thread::spawn(move || {
+                while !stop_thread.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((mut stream, _)) => {
+                            let _ = stream.set_nonblocking(false);
+                            let mut buf = Vec::new();
+                            let mut tmp = [0u8; 4096];
+                            let header_end = loop {
+                                match stream.read(&mut tmp) {
+                                    Ok(0) | Err(_) => break None,
+                                    Ok(n) => {
+                                        buf.extend_from_slice(&tmp[..n]);
+                                        if let Some(pos) =
+                                            buf.windows(4).position(|w| w == b"\r\n\r\n")
+                                        {
+                                            break Some(pos + 4);
+                                        }
+                                    }
+                                }
+                            };
+                            if let Some(pos) = header_end {
+                                let headers = String::from_utf8_lossy(&buf[..pos]).to_string();
+                                let content_length = headers
+                                    .lines()
+                                    .find_map(|line| {
+                                        let lower = line.to_lowercase();
+                                        lower
+                                            .strip_prefix("content-length:")
+                                            .and_then(|v| v.trim().parse::<usize>().ok())
+                                    })
+                                    .unwrap_or(0);
+                                while buf.len() < pos + content_length {
+                                    match stream.read(&mut tmp) {
+                                        Ok(0) | Err(_) => break,
+                                        Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                                    }
+                                }
+                                let end = (pos + content_length).min(buf.len());
+                                let body = String::from_utf8_lossy(&buf[pos..end]).to_string();
+                                requests_thread.lock().unwrap().push(body);
+                            }
+                            let response_body = r#"{"choices":[{"message":{"content":"ok"}}]}"#;
+                            let response = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                response_body.len(),
+                                response_body
+                            );
+                            let _ = stream.write_all(response.as_bytes());
+                            let _ = stream.flush();
+                        }
+                        Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+            Self {
+                addr,
+                requests,
+                stop,
+                handle: Some(handle),
+            }
+        }
+
+        fn settings(&self) -> AiSettings {
+            AiSettings {
+                endpoint: format!("http://{}/v1", self.addr),
+                model: "test-model".into(),
+                ..Default::default()
+            }
+        }
+
+        fn system_prompts(&self) -> Vec<String> {
+            let requests = self.requests.lock().unwrap().clone();
+            requests
+                .iter()
+                .map(|body| {
+                    let value: serde_json::Value = serde_json::from_str(body).unwrap();
+                    value["messages"][0]["content"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string()
+                })
+                .collect()
+        }
+    }
+
+    impl Drop for FakeChatServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Relaxed);
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+
+    fn assert_shared_output_contract(prompt: &str) {
+        let lower = prompt.to_lowercase();
+        for required in [
+            "conclusion first",
+            "5 bullets",
+            "150 characters",
+            "one sentence per item",
+            "file:line",
+            "no greetings",
+            "no filler",
+        ] {
+            assert!(
+                lower.contains(required),
+                "expected `{required}` in prompt: {prompt}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn natural_language_task_prompts_carry_the_shared_output_contract() {
+        let server = FakeChatServer::start();
+        let settings = server.settings();
+
+        review_diff(&settings, None, None, "diff", "en-US").await.unwrap();
+        summarize_changes(&settings, None, None, "r1", "diff", "en-US", None)
+            .await
+            .unwrap();
+        suggest_conflict_resolution(&settings, None, None, "a.txt", "conflict", "zh-CN")
+            .await
+            .unwrap();
+
+        let prompts = server.system_prompts();
+        assert_eq!(prompts.len(), 3);
+        for prompt in &prompts {
+            assert_shared_output_contract(prompt);
+        }
+    }
+
+    #[tokio::test]
+    async fn custom_natural_language_prompts_also_carry_the_shared_output_contract() {
+        let server = FakeChatServer::start();
+        let mut settings = server.settings();
+        settings.prompt_review = "Custom review instructions.".into();
+        settings.prompt_summary = "Custom summary instructions.".into();
+        settings.prompt_conflict = "Custom conflict instructions.".into();
+
+        review_diff(&settings, None, None, "diff", "en-US").await.unwrap();
+        summarize_changes(&settings, None, None, "r1", "diff", "en-US", None)
+            .await
+            .unwrap();
+        suggest_conflict_resolution(&settings, None, None, "a.txt", "conflict", "en-US")
+            .await
+            .unwrap();
+
+        let prompts = server.system_prompts();
+        assert_eq!(prompts.len(), 3);
+        for prompt in &prompts {
+            assert!(prompt.contains("Custom"));
+            assert_shared_output_contract(prompt);
+        }
+    }
+
+    #[tokio::test]
+    async fn format_only_task_prompts_keep_their_format_contracts_without_the_prose_contract() {
+        let server = FakeChatServer::start();
+        let settings = server.settings();
+
+        generate_commit_message(&settings, None, None, "diff", None, "en-US")
+            .await
+            .unwrap();
+        merge_conflict_code(
+            &settings,
+            None,
+            None,
+            "a.txt",
+            Some("base"),
+            Some("ours"),
+            Some("theirs"),
+            Some("working"),
+            "en-US",
+        )
+        .await
+        .unwrap();
+        let _ = plan_commit_split(&settings, None, None, &["a.txt".into()], "diff", "en-US").await;
+
+        let prompts = server.system_prompts();
+        assert_eq!(prompts.len(), 3);
+        for prompt in &prompts {
+            assert!(
+                !prompt.to_lowercase().contains("conclusion first"),
+                "format-only prompt must not carry the prose contract: {prompt}"
+            );
+        }
+        assert!(prompts[0].contains("Return ONLY the commit message text"));
+        assert!(prompts[1].contains("Return ONLY the complete, cleanly merged file content"));
+        assert!(prompts[2].contains("Return ONLY a raw JSON array"));
     }
 }

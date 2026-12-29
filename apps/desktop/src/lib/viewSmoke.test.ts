@@ -119,6 +119,37 @@ describe("core view SSR mount smoke tests", () => {
     }
   });
 
+  it("folds long AI answers behind a Show details toggle in the result modal and assistant panel", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const content = "Findings:\n- one\n- two\n- three\n- four\n- five\n- hidden-sixth";
+      const pinia = createPinia();
+      const ws = useWorkspaceStore(pinia);
+      ws.aiResultModal = { title: "AI 变更总结", loading: false, content, error: null };
+
+      const modalApp = createSSRApp(AiResultModal);
+      modalApp.use(pinia);
+      const modalHtml = await renderToString(modalApp);
+      expect(modalHtml).toContain("Findings:");
+      expect(modalHtml).toContain("five");
+      expect(modalHtml).not.toContain("hidden-sixth");
+      expect(modalHtml).toContain("Show details");
+
+      const assistant = useAssistantStore(pinia);
+      assistant.showPanel = true;
+      assistant.messages = [{ id: "a1", role: "assistant", content }];
+      const panelApp = createSSRApp(AiAssistantPanel);
+      panelApp.use(pinia);
+      const panelHtml = await renderToString(panelApp);
+      expect(panelHtml).toContain("Findings:");
+      expect(panelHtml).not.toContain("hidden-sixth");
+      expect(panelHtml).toContain("Show details");
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
   it("renders Git refs rows as focusable keyboard context-menu targets", async () => {
     const previousLocale = getAppLocale();
     setAppLocale("en-US");
