@@ -255,6 +255,10 @@ export const gitMessages = {
 
     // Git AI, File History & Pagination
     gitAiReview: "AI Review",
+    gitSmartSplit: "AI Split",
+    gitSmartSplitLoading: "Splitting…",
+    gitSmartSplitApply: "Stage Group",
+    gitSmartSplitHint: "Stage one group at a time to make clean, atomic commits.",
     gitAiSummarize: "AI Summarize",
     gitFileHistory: "File history",
     gitClearFileFilter: "Clear file filter",
@@ -548,6 +552,10 @@ export const gitMessages = {
 
     // Git AI, File History & Pagination
     gitAiReview: "AI 审查",
+    gitSmartSplit: "AI 拆提交",
+    gitSmartSplitLoading: "拆分中…",
+    gitSmartSplitApply: "暂存此组",
+    gitSmartSplitHint: "按主题逐组暂存，拆成多个干净的原子提交。",
     gitAiSummarize: "AI 总结",
     gitFileHistory: "查看文件历史",
     gitClearFileFilter: "清除文件筛选",

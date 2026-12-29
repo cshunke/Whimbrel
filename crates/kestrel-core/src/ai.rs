@@ -971,6 +971,103 @@ pub fn search_in_repo(wc_path: &Path, query: &str, max_results: usize) -> Result
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitSplitGroup {
+    pub title: String,
+    pub message: String,
+    pub files: Vec<String>,
+}
+
+fn parse_split_groups(raw: &str, allowed_files: &[String]) -> Result<Vec<CommitSplitGroup>> {
+    let cleaned = strip_code_fences(raw);
+    let trimmed = cleaned.trim();
+    let json_slice = match (trimmed.find('['), trimmed.rfind(']')) {
+        (Some(start), Some(end)) if end >= start => &trimmed[start..=end],
+        _ => {
+            return Err(SvnError::CommandFailed {
+                code: None,
+                stderr: "AI did not return a valid JSON array of commit groups".into(),
+            });
+        }
+    };
+    let parsed: Vec<CommitSplitGroup> =
+        serde_json::from_str(json_slice).map_err(|e| SvnError::CommandFailed {
+            code: None,
+            stderr: format!("Failed to parse commit split plan: {e}"),
+        })?;
+    let allowed: std::collections::HashSet<&str> =
+        allowed_files.iter().map(String::as_str).collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut groups = Vec::new();
+    for g in parsed {
+        let files: Vec<String> = g
+            .files
+            .into_iter()
+            .filter(|f| allowed.contains(f.as_str()) && seen.insert(f.clone()))
+            .collect();
+        if files.is_empty() {
+            continue;
+        }
+        let message = g.message.trim().to_string();
+        let title = if g.title.trim().is_empty() {
+            message.lines().next().unwrap_or("Group").to_string()
+        } else {
+            g.title.trim().to_string()
+        };
+        groups.push(CommitSplitGroup {
+            title,
+            message: if message.is_empty() { title.clone() } else { message },
+            files,
+        });
+    }
+    if groups.is_empty() {
+        return Err(SvnError::CommandFailed {
+            code: None,
+            stderr: "AI split plan matched none of the changed files".into(),
+        });
+    }
+    Ok(groups)
+}
+
+pub async fn plan_commit_split(
+    settings: &AiSettings,
+    api_key: Option<&str>,
+    http_proxy: Option<&str>,
+    changed_files: &[String],
+    diff_text: &str,
+    locale: &str,
+) -> Result<Vec<CommitSplitGroup>> {
+    let lang = language_hint(settings, locale);
+    let truncated_diff = truncate_utf8(diff_text, 16_000);
+    let file_list = changed_files
+        .iter()
+        .map(|f| format!("- {f}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let system_prompt = format!(
+        "You are a senior software engineer organizing pending changes into clean, atomic commits. \
+         {lang} Group the provided file paths into 2 to 6 logical commits (or 1 if truly indivisible). \
+         Return ONLY a raw JSON array (no markdown fences, no prose) of objects with keys: \
+         \"title\" (short 3-8 word label), \"message\" (concise commit message), and \"files\" (array of exact paths from the provided list). \
+         Every file should appear in at most one group; never invent paths."
+    );
+    let user_prompt = format!(
+        "Changed files:\n{file_list}\n\nDiff excerpt:\n{truncated_diff}"
+    );
+    let raw = chat_completion(
+        settings,
+        api_key,
+        http_proxy,
+        &system_prompt,
+        &user_prompt,
+        0.2,
+        60,
+    )
+    .await?;
+    parse_split_groups(&raw, changed_files)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1009,6 +1106,16 @@ mod tests {
     fn strip_code_fences_unwraps_markdown_block() {
         assert_eq!(strip_code_fences("```ts\nconst x = 1;\n```"), "const x = 1;\n");
         assert_eq!(strip_code_fences("plain text"), "plain text");
+    }
+
+    #[test]
+    fn parse_split_groups_filters_hallucinated_and_duplicate_paths() {
+        let allowed = vec!["src/a.ts".into(), "src/b.ts".into(), "README.md".into()];
+        let raw = "```json\n[\n  {\"title\":\"Core\",\"message\":\"feat: update core\",\"files\":[\"src/a.ts\",\"fake.ts\",\"src/b.ts\"]},\n  {\"title\":\"Docs\",\"message\":\"docs: update readme\",\"files\":[\"src/a.ts\",\"README.md\"]},\n  {\"title\":\"Empty\",\"message\":\"chore: none\",\"files\":[\"nope.txt\"]}\n]\n```";
+        let groups = parse_split_groups(raw, &allowed).unwrap();
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].files, vec!["src/a.ts", "src/b.ts"]);
+        assert_eq!(groups[1].files, vec!["README.md"]);
     }
 
     #[test]

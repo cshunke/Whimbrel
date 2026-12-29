@@ -30,3 +30,26 @@ export function renderAssistantMarkdown(text: string): string {
     })
     .join("");
 }
+
+/**
+ * Turns inline code tokens matching a repository file path (e.g. `src/app.ts` or
+ * `src/app.ts:42`) into clickable buttons carrying `data-jump-file="<path>"`.
+ */
+export function linkifyRepoPaths(html: string, knownPaths: readonly string[]): string {
+  if (!knownPaths.length) return html;
+  const exact = new Set(knownPaths);
+  const byBase = new Map<string, string | null>();
+  for (const p of knownPaths) {
+    const base = p.includes("/") ? p.slice(p.lastIndexOf("/") + 1) : p;
+    byBase.set(base, byBase.has(base) ? null : p);
+  }
+  return html.replace(/<code class="ai-inline">([^<]+)<\/code>/g, (full, raw: string) => {
+    const trimmed = raw.trim();
+    const withoutLine = trimmed.replace(/:\d+(?:-\d+)?$/, "");
+    const target = exact.has(withoutLine)
+      ? withoutLine
+      : byBase.get(withoutLine) ?? null;
+    if (!target) return full;
+    return `<button type="button" class="ai-file-jump" data-jump-file="${escapeAssistantHtml(target)}">${raw}</button>`;
+  });
+}

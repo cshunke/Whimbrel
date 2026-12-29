@@ -2287,6 +2287,40 @@ pub async fn ai_merge_git_conflict(
 }
 
 #[tauri::command]
+pub async fn ai_plan_git_split(
+    state: State<'_, AppState>,
+    wc_path: String,
+    locale: String,
+) -> CmdResult<Vec<ai::CommitSplitGroup>> {
+    let cfg = state.store.load()?;
+    let api_key = load_ai_key().await?;
+    let root = Path::new(&wc_path);
+    let status = git::status(root).await?;
+    let files: Vec<String> = status
+        .files
+        .into_iter()
+        .filter(|f| !f.conflicted)
+        .map(|f| f.path)
+        .collect();
+    if files.is_empty() {
+        return Err(SvnError::Git("No changed files to split".into()).into());
+    }
+    let staged = git::staged_patch(root).await.unwrap_or_default();
+    let working = git::working_patch(root, &files).await.unwrap_or_default();
+    let combined = format!("{staged}\n{working}");
+    ai::plan_commit_split(
+        &cfg.settings.ai,
+        api_key.as_deref(),
+        cfg.settings.http_proxy.as_deref(),
+        &files,
+        &combined,
+        &locale,
+    )
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
 pub fn read_repo_file(
     wc_path: String,
     rel_path: String,

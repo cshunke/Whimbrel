@@ -1,10 +1,29 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { Copy, Loader2, Sparkles, X } from "lucide-vue-next";
+import { linkifyRepoPaths, renderAssistantMarkdown } from "@/lib/aiMarkdown";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
+
+const renderedHtml = computed(() => {
+  const content = store.aiResultModal?.content ?? "";
+  if (!content) return "";
+  const knownPaths = store.isGit
+    ? store.gitChangedPaths
+    : store.statusEntries.map((e) => e.path);
+  return linkifyRepoPaths(renderAssistantMarkdown(content), knownPaths);
+});
+
+function onContentClick(event: MouseEvent) {
+  const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-jump-file]");
+  const path = target?.dataset.jumpFile;
+  if (!path) return;
+  store.closeAiResult();
+  store.jumpToChangedFile(path);
+}
 
 async function copyContent() {
   if (!store.aiResultModal?.content) return;
@@ -80,11 +99,13 @@ async function copyContent() {
             {{ t("aiOpenSettings") }}
           </button>
         </div>
-        <pre
+        <div
           v-else
-          class="text-[13px] leading-relaxed whitespace-pre-wrap break-words font-sans"
+          class="ai-result-markdown text-[13px] leading-relaxed break-words font-sans"
           style="color: var(--text-primary)"
-        >{{ store.aiResultModal.content }}</pre>
+          @click="onContentClick"
+          v-html="renderedHtml"
+        />
       </div>
 
       <div
@@ -102,3 +123,38 @@ async function copyContent() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.ai-result-markdown :deep(.ai-inline) {
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+}
+.ai-result-markdown :deep(.ai-file-jump) {
+  display: inline;
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-selected);
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ai-result-markdown :deep(.ai-file-jump:hover) {
+  opacity: 0.85;
+}
+.ai-result-markdown :deep(.ai-code) {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-window);
+  border: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+</style>

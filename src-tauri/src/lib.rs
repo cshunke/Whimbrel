@@ -148,6 +148,7 @@ pub fn run() {
             commands::ai_chat_with_tools,
             commands::ai_chat_with_tools_stream,
             commands::ai_merge_git_conflict,
+            commands::ai_plan_git_split,
             commands::read_repo_file,
             commands::search_in_repo,
             commands::open_in_editor,

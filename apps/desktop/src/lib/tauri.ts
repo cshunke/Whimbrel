@@ -289,6 +289,11 @@ export const api = {
       working,
       locale,
     }),
+  aiPlanGitSplit: (wcPath: string, locale: string) =>
+    invoke<Array<{ title: string; message: string; files: string[] }>>("ai_plan_git_split", {
+      wcPath,
+      locale,
+    }),
   readRepoFile: (wcPath: string, relPath: string, startLine?: number, endLine?: number) =>
     invoke<string>("read_repo_file", {
       wcPath,

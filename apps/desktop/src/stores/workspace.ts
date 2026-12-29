@@ -317,6 +317,21 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     workspaceSummaries.value = { ...workspaceSummaries.value, [id]: summary };
   }
   const gitRefreshKey = ref(0);
+  const gitChangedPaths = ref<string[]>([]);
+  const gitSelectFileRequest = ref<{ path: string; seq: number } | null>(null);
+  let gitSelectFileSeq = 0;
+
+  function jumpToChangedFile(path: string) {
+    if (!path) return;
+    if (isGit.value) {
+      gitTab.value = "changes";
+      gitTabSeq.value++;
+      gitSelectFileRequest.value = { path, seq: ++gitSelectFileSeq };
+    } else {
+      activeTab.value = "changes";
+      void selectFile(path);
+    }
+  }
   const gitTab = ref<"changes" | "history" | "blame">("changes");
   const gitTabSeq = ref(0);
   const gitCommitDraftMessage = ref("");
@@ -2158,6 +2173,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     updateWorkspaceSummary,
     refreshAllSummaries,
     gitRefreshKey,
+    gitChangedPaths,
+    gitSelectFileRequest,
+    jumpToChangedFile,
     gitTab,
     gitTabSeq,
     gitCommitDraftMessage,

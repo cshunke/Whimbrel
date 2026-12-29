@@ -22,5 +22,16 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, "dist"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (id.includes("@codemirror")) return "codemirror";
+          if (id.includes("lucide-vue-next")) return "icons";
+          if (id.includes("reka-ui") || id.includes("@floating-ui")) return "ui-kit";
+          if (id.includes("vue") || id.includes("pinia")) return "vue-core";
+        },
+      },
+    },
   },
 });

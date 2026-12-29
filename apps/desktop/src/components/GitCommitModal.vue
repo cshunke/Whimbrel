@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { AlertTriangle, CheckCircle2, History, ShieldCheck, Sparkles, X } from "lucide-vue-next";
-import type { GitFile } from "@/lib/git";
+import { AlertTriangle, CheckCircle2, History, Layers, Loader2, ShieldCheck, Sparkles, X } from "lucide-vue-next";
+import { git, type GitFile } from "@/lib/git";
 import type { HygieneIssue } from "@/types/svn";
 import { api } from "@/lib/tauri";
-import { useI18n } from "@/lib/i18n";
+import { effectiveLocale, useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
 import FileTypeIcon from "./FileTypeIcon.vue";
 
@@ -30,6 +30,9 @@ const { t } = useI18n();
 
 const message = ref("");
 const generating = ref(false);
+const splitting = ref(false);
+const applyingSplit = ref(false);
+const splitGroups = ref<Array<{ title: string; message: string; files: string[] }>>([]);
 const showHistory = ref(false);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const hygiene = ref<HygieneIssue[]>([]);
@@ -77,6 +80,7 @@ watch(
   (isOpen) => {
     if (isOpen) {
       showHistory.value = false;
+      splitGroups.value = [];
       if (store.gitCommitDraftMessage) {
         message.value = store.gitCommitDraftMessage;
         store.gitCommitDraftMessage = "";
@@ -124,6 +128,47 @@ async function generateMessage() {
     if (result) message.value = result;
   } finally {
     generating.value = false;
+  }
+}
+
+const totalChangedCount = computed(() => {
+  const paths = new Set<string>();
+  for (const f of props.staged) if (!f.conflicted) paths.add(f.path);
+  for (const f of props.working) if (!f.conflicted) paths.add(f.path);
+  return paths.size;
+});
+
+async function planSmartSplit() {
+  const wc = store.activeWc;
+  if (!wc || props.disabled || splitting.value || totalChangedCount.value < 2) return;
+  if (!store.ensureAiConfigured()) return;
+  splitting.value = true;
+  try {
+    splitGroups.value = await api.aiPlanGitSplit(wc.path, effectiveLocale.value);
+  } catch (e) {
+    store.handleError(e);
+  } finally {
+    splitting.value = false;
+  }
+}
+
+async function applySplitGroup(group: { title: string; message: string; files: string[] }) {
+  const wc = store.activeWc;
+  if (!wc || props.disabled || applyingSplit.value) return;
+  applyingSplit.value = true;
+  try {
+    const groupSet = new Set(group.files);
+    const toUnstage = props.staged.map((f) => f.path).filter((p) => !groupSet.has(p));
+    if (toUnstage.length > 0) {
+      await git.action(wc.path, { action: "unstage", files: toUnstage });
+    }
+    await git.action(wc.path, { action: "stage", files: group.files });
+    message.value = group.message;
+    store.gitRefreshKey++;
+  } catch (e) {
+    store.handleError(e);
+  } finally {
+    applyingSplit.value = false;
   }
 }
 
@@ -186,6 +231,18 @@ function close() {
               {{ t("commitMessage") }}
             </label>
             <div class="flex items-center gap-3">
+              <button
+                v-if="totalChangedCount >= 2 && !hasConflicts"
+                type="button"
+                class="text-xs flex items-center gap-1 hover:underline disabled:opacity-45"
+                style="color: var(--accent)"
+                :disabled="disabled || generating || splitting || applyingSplit"
+                @click="planSmartSplit"
+              >
+                <Loader2 v-if="splitting" class="w-3.5 h-3.5 animate-spin" />
+                <Layers v-else class="w-3.5 h-3.5" />
+                <span>{{ splitting ? t("gitSmartSplitLoading") : t("gitSmartSplit") }}</span>
+              </button>
               <button
                 type="button"
                 class="text-xs flex items-center gap-1 hover:underline disabled:opacity-45"
@@ -254,6 +311,59 @@ function close() {
         <p v-if="hasConflicts" class="text-xs text-danger">
           {{ t("gitResolveBeforeCommit") }}
         </p>
+
+        <!-- Smart Split Groups -->
+        <div
+          v-if="splitGroups.length > 0"
+          class="rounded-lg border p-2.5 flex flex-col gap-2"
+          style="background: var(--bg-window); border-color: var(--border)"
+        >
+          <div class="flex items-center justify-between gap-2 text-[11px]" style="color: var(--text-secondary)">
+            <span class="font-medium flex items-center gap-1">
+              <Layers class="w-3.5 h-3.5" style="color: var(--accent)" />
+              {{ t("gitSmartSplit") }} ({{ splitGroups.length }}) · {{ t("gitSmartSplitHint") }}
+            </span>
+            <button
+              type="button"
+              class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
+              @click="splitGroups = []"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div class="max-h-40 overflow-y-auto flex flex-col gap-1.5">
+            <div
+              v-for="(g, idx) in splitGroups"
+              :key="idx"
+              class="rounded-md border px-2.5 py-2 flex items-start justify-between gap-2 text-xs"
+              style="background: var(--bg-surface); border-color: var(--border-subtle)"
+            >
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="font-medium truncate">{{ g.title }} ({{ g.files.length }})</div>
+                <div class="text-[11px] truncate" style="color: var(--text-secondary)">{{ g.message }}</div>
+                <div class="flex flex-wrap gap-1">
+                  <span
+                    v-for="file in g.files"
+                    :key="file"
+                    class="px-1.5 py-0.5 rounded text-[10px] font-mono-code"
+                    style="background: var(--bg-subtle); color: var(--text-muted)"
+                  >
+                    {{ file }}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="shrink-0 px-2 py-1 rounded-md border text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-45"
+                style="border-color: var(--border); color: var(--accent)"
+                :disabled="disabled || applyingSplit"
+                @click="applySplitGroup(g)"
+              >
+                {{ t("gitSmartSplitApply") }}
+              </button>
+            </div>
+          </div>
+        </div>
 
         <!-- Staged files -->
         <div class="flex flex-col gap-1.5">

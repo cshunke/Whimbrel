@@ -29,6 +29,7 @@ import {
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from "reka-ui";
 import { splitFilePath } from "@/lib/gitRefs";
+import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { buildStatusTreeRows, statusBadge, type StatusTreeRow } from "@/lib/statusTree";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
@@ -224,6 +225,38 @@ async function copyPath(relPath: string) {
   }
 }
 
+const listScrollEl = ref<HTMLElement | null>(null);
+const listScrollTop = ref(0);
+const listViewportHeight = ref(560);
+let listScrollRaf = 0;
+
+function onListScroll(event: Event) {
+  const el = event.target as HTMLElement | null;
+  if (!el || listScrollRaf) return;
+  listScrollRaf = requestAnimationFrame(() => {
+    listScrollRaf = 0;
+    listScrollTop.value = el.scrollTop;
+    if (el.clientHeight > 0) listViewportHeight.value = el.clientHeight;
+  });
+}
+
+const isSingleFlatGroup = computed(
+  () => store.statusViewMode !== "tree" && groupedEntries.value.length === 1 && !groupedEntries.value[0].name
+);
+
+const flatWindow = computed(() =>
+  isSingleFlatGroup.value
+    ? computeVirtualWindow(
+        groupedEntries.value[0].entries.length,
+        listScrollTop.value,
+        listViewportHeight.value,
+        38,
+        15,
+        120
+      )
+    : null
+);
+
 // Keyboard navigation (↑/↓ to navigate, Space to check)
 function scrollPathIntoView(path: string) {
   nextTick(() => {
@@ -231,8 +264,12 @@ function scrollPathIntoView(path: string) {
     for (const node of nodes) {
       if (node.dataset.wcPath === path) {
         node.scrollIntoView({ block: "nearest" });
-        break;
+        return;
       }
+    }
+    if (isSingleFlatGroup.value && listScrollEl.value) {
+      const idx = groupedEntries.value[0].entries.findIndex((e) => e.path === path);
+      if (idx >= 0) listScrollEl.value.scrollTop = Math.max(0, idx * 38 - 100);
     }
   });
 }
@@ -429,7 +466,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto">
+        <div ref="listScrollEl" class="flex-1 overflow-y-auto" @scroll.passive="onListScroll">
           <div
             v-if="store.filteredStatus.length === 0"
             class="p-6 text-center text-xs"
@@ -560,7 +597,12 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
             </div>
 
             <div
-              v-for="entry in group.entries"
+              v-if="flatWindow && flatWindow.topPad > 0"
+              aria-hidden="true"
+              :style="{ height: flatWindow.topPad + 'px' }"
+            />
+            <div
+              v-for="entry in flatWindow ? group.entries.slice(flatWindow.start, flatWindow.end) : group.entries"
               :key="entry.path"
               class="group px-2.5 py-1.5 border-b flex items-center gap-2 cursor-pointer transition-colors"
               :data-wc-path="entry.path"
@@ -703,6 +745,11 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
                 </button>
               </div>
             </div>
+            <div
+              v-if="flatWindow && flatWindow.bottomPad > 0"
+              aria-hidden="true"
+              :style="{ height: flatWindow.bottomPad + 'px' }"
+            />
           </template>
         </div>
       </SplitterPanel>

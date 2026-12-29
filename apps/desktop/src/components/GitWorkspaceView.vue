@@ -65,6 +65,20 @@ const refFilter = ref("");
 const fileFilter = ref("");
 const stashId = ref("");
 const stash = computed(() => refs.value.stashes.find((item) => item.id === stashId.value));
+watch(
+  () => store.gitSelectFileRequest,
+  (req) => {
+    if (!req) return;
+    const match = files.value.find((f) => f.path === req.path);
+    if (!match) return;
+    const source: "staged" | "working" =
+      staged.value.some((f) => f.path === req.path) && !working.value.some((f) => f.path === req.path)
+        ? "staged"
+        : "working";
+    selection.value = { source, file: req.path };
+  }
+);
+
 watch([() => store.gitTab, () => store.gitTabSeq], () => {
   stashId.value = "";
 });
@@ -124,6 +138,7 @@ watch([() => store.gitRefreshKey, action], async ([refreshKey, curAction], [prev
       statusJson = nextStatusJson;
       status.value = nextStatus;
     }
+    store.gitChangedPaths = nextStatus.files.map((f) => f.path);
     store.updateWorkspaceSummary(wcId, {
       changed: nextStatus.files.length,
       conflicted: nextStatus.files.filter((f) => f.conflicted).length,

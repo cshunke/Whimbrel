@@ -60,7 +60,7 @@ function toggleRemote(remote: string) {
   collapsedRemotes.value = { ...collapsedRemotes.value, [remote]: !collapsedRemotes.value[remote] };
 }
 const visibleList = <T>(key: string, list: readonly T[]) =>
-  expandedAll.value[key] || hasSearch.value ? list : list.slice(0, LIMIT);
+  expandedAll.value[key] ? list : list.slice(0, hasSearch.value ? 120 : LIMIT);
 
 const matches = (name: string) => name.toLowerCase().includes(search.value.trim().toLowerCase());
 
