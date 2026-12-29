@@ -398,14 +398,29 @@ impl UnauthorizedServer {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop_thread = stop.clone();
         let handle = std::thread::spawn(move || {
-            use std::io::Write;
+            use std::io::{Read, Write};
             while !stop_thread.load(std::sync::atomic::Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        // Drain the request headers before replying; closing a
+                        // socket with unread data sends RST on Windows, which
+                        // libcurl reports as "Connection was aborted".
+                        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                        let mut request = Vec::new();
+                        let mut buf = [0u8; 2048];
+                        while !request.windows(4).any(|w| w == b"\r\n\r\n")
+                            && request.len() < 8192
+                        {
+                            match stream.read(&mut buf) {
+                                Ok(0) | Err(_) => break,
+                                Ok(n) => request.extend_from_slice(&buf[..n]),
+                            }
+                        }
                         let _ = stream.write_all(
                             b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                         );
                         let _ = stream.flush();
+                        let _ = stream.shutdown(std::net::Shutdown::Write);
                     }
                     Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                         std::thread::sleep(std::time::Duration::from_millis(5));
