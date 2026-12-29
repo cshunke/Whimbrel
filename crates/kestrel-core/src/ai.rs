@@ -1015,9 +1015,10 @@ fn parse_split_groups(raw: &str, allowed_files: &[String]) -> Result<Vec<CommitS
         } else {
             g.title.trim().to_string()
         };
+        let final_message = if message.is_empty() { title.clone() } else { message };
         groups.push(CommitSplitGroup {
             title,
-            message: if message.is_empty() { title.clone() } else { message },
+            message: final_message,
             files,
         });
     }
