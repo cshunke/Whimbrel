@@ -406,12 +406,12 @@ onUnmounted(() => store.setLocalModal("relocate", false));
     >
       <!-- Working Copies Section -->
       <section>
-        <div class="flex items-center justify-between px-2 mb-1.5">
+        <div class="flex items-center justify-between px-2 mb-2">
           <span
-            class="text-[12.5px] font-semibold tracking-wide flex items-center gap-1.5"
-            style="color: var(--text-secondary)"
+            class="text-[11px] font-semibold uppercase tracking-[0.06em] flex items-center gap-1.5"
+            style="color: var(--text-muted)"
           >
-            <HardDrive class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
+            <HardDrive class="w-3.5 h-3.5 shrink-0 opacity-80" />
             <span>{{ t("workingCopies") }}</span>
           </span>
           <div class="flex items-center gap-0.5">
@@ -440,8 +440,8 @@ onUnmounted(() => store.setLocalModal("relocate", false));
               <div v-if="showBatchMenu" class="fixed inset-0 z-40" @click="showBatchMenu = false" />
               <div
                 v-if="showBatchMenu"
-                class="absolute right-0 top-full mt-1 z-50 w-48 rounded-xl border shadow-2xl py-1.5 text-xs overflow-hidden"
-                style="background: var(--bg-surface); border-color: var(--border)"
+                class="absolute right-0 top-full mt-1 z-50 w-48 rounded-xl border py-1.5 text-xs overflow-hidden backdrop-blur-md"
+                style="background: var(--bg-elevated); border-color: var(--border); box-shadow: var(--shadow-lg)"
                 @click.stop
               >
                 <button v-if="store.gitCopies.length" class="ctx-item" @click="runBatch('fetchAllGit')">
@@ -583,10 +583,10 @@ onUnmounted(() => store.setLocalModal("relocate", false));
             <li
               v-for="wc in wcsInGroup(g)"
               :key="wc.id"
-              class="group flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors"
+              class="group flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-all hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
               :style="
                 store.activeWcId === wc.id && store.activeTab !== 'repo'
-                  ? 'background: var(--bg-selected)'
+                  ? 'background: var(--bg-selected); box-shadow: inset 0 0 0 1px var(--border-accent)'
                   : ''
               "
               :class="{ 'opacity-40': dragItem?.kind === 'wc' && dragItem.id === wc.id }"
@@ -594,10 +594,13 @@ onUnmounted(() => store.setLocalModal("relocate", false));
               @click="store.selectWorkingCopy(wc.id)"
               @contextmenu="openItemMenu($event, 'wc', wc.id, wc.group)"
             >
-              <WorkspaceIcon :kind="wc.kind" class="size-[18px] shrink-0" />
+              <WorkspaceIcon :kind="wc.kind" class="size-[22px] shrink-0" />
               <div class="min-w-0 flex-1 leading-tight">
                 <div class="flex items-center justify-between gap-1.5">
-                  <span class="text-[13px] font-medium truncate">{{ wc.name }}</span>
+                  <span
+                    class="text-[12.5px] truncate"
+                    :class="store.activeWcId === wc.id && store.activeTab !== 'repo' ? 'font-semibold' : 'font-medium'"
+                  >{{ wc.name }}</span>
                   <span class="flex group-hover:hidden group-focus-within:hidden items-center gap-1 shrink-0">
                     <span
                       v-if="wc.kind === 'git' && store.workspaceSummaries[wc.id] && (store.workspaceSummaries[wc.id].ahead > 0 || store.workspaceSummaries[wc.id].behind > 0)"
@@ -671,10 +674,10 @@ onUnmounted(() => store.setLocalModal("relocate", false));
           <li
             v-for="wc in ungroupedWcs"
             :key="wc.id"
-            class="group flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors"
+            class="group flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-all hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
             :style="
               store.activeWcId === wc.id && store.activeTab !== 'repo'
-                ? 'background: var(--bg-selected)'
+                ? 'background: var(--bg-selected); box-shadow: inset 0 0 0 1px var(--border-accent)'
                 : ''
             "
             :class="{ 'opacity-40': dragItem?.kind === 'wc' && dragItem.id === wc.id }"
@@ -682,10 +685,13 @@ onUnmounted(() => store.setLocalModal("relocate", false));
             @click="store.selectWorkingCopy(wc.id)"
             @contextmenu="openItemMenu($event, 'wc', wc.id, wc.group)"
           >
-            <WorkspaceIcon :kind="wc.kind" class="size-[18px] shrink-0" />
+            <WorkspaceIcon :kind="wc.kind" class="size-[22px] shrink-0" />
             <div class="min-w-0 flex-1 leading-tight">
               <div class="flex items-center justify-between gap-1.5">
-                <span class="text-[13px] font-medium truncate">{{ wc.name }}</span>
+                <span
+                  class="text-[12.5px] truncate"
+                  :class="store.activeWcId === wc.id && store.activeTab !== 'repo' ? 'font-semibold' : 'font-medium'"
+                >{{ wc.name }}</span>
                 <span class="flex group-hover:hidden group-focus-within:hidden items-center gap-1 shrink-0">
                   <span
                     v-if="wc.kind === 'git' && store.workspaceSummaries[wc.id] && (store.workspaceSummaries[wc.id].ahead > 0 || store.workspaceSummaries[wc.id].behind > 0)"

@@ -252,33 +252,33 @@ function onKeydown(e: KeyboardEvent) {
 <template>
   <div
     v-if="store.showCommandPalette"
-    class="fixed inset-0 z-[80] flex items-start justify-center bg-black/35 backdrop-blur-[1px] pt-[12vh]"
+    class="fixed inset-0 z-[80] flex items-start justify-center bg-black/45 backdrop-blur-[2px] pt-[12vh]"
     @click.self="store.showCommandPalette = false"
   >
     <div
-      class="w-[560px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden"
-      style="background: var(--bg-surface); border-color: var(--border)"
+      class="w-[580px] max-w-[92vw] rounded-2xl border overflow-hidden"
+      style="background: var(--bg-elevated); border-color: var(--border); box-shadow: var(--shadow-lg)"
       @keydown="onKeydown"
     >
       <div
-        class="flex items-center gap-2 px-3.5 h-11 border-b"
-        style="border-color: var(--border)"
+        class="flex items-center gap-2.5 px-4 h-12 border-b"
+        style="border-color: var(--border-subtle)"
       >
-        <Search class="w-4 h-4 shrink-0" style="color: var(--text-muted)" />
+        <Search class="w-4 h-4 shrink-0" style="color: var(--accent)" />
         <input
           ref="inputRef"
           v-model="query"
           type="text"
           :placeholder="t('cpPlaceholder')"
-          class="flex-1 bg-transparent outline-none text-sm"
+          class="flex-1 bg-transparent outline-none text-[13.5px]"
         />
-        <Command class="w-3.5 h-3.5 opacity-40" />
+        <kbd class="kbd-chip">ESC</kbd>
       </div>
 
-      <div class="max-h-[52vh] overflow-y-auto py-1">
+      <div class="max-h-[50vh] overflow-y-auto py-1.5 px-1.5 space-y-0.5">
         <div
           v-if="filtered.length === 0"
-          class="py-8 text-center text-xs"
+          class="py-10 text-center text-xs"
           style="color: var(--text-muted)"
         >
           {{ t("cpEmpty") }}
@@ -286,14 +286,35 @@ function onKeydown(e: KeyboardEvent) {
         <button
           v-for="(item, i) in filtered"
           :key="item.id"
-          class="w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left text-xs"
-          :style="i === index ? 'background: var(--bg-selected); color: var(--accent)' : ''"
+          class="w-full px-3 py-2 rounded-lg flex items-center justify-between gap-3 text-left text-[12.5px] transition-colors"
+          :style="
+            i === index
+              ? 'background: var(--bg-selected); color: var(--accent); box-shadow: inset 0 0 0 1px var(--border-accent)'
+              : ''
+          "
           @mouseenter="index = i"
           @click="runItem(item)"
         >
-          <span class="truncate">{{ item.label }}</span>
-          <span class="text-[11px] shrink-0" style="color: var(--text-muted)">{{ item.hint }}</span>
+          <span class="truncate font-medium">{{ item.label }}</span>
+          <span
+            v-if="item.hint"
+            class="text-[11px] font-mono-code shrink-0 px-1.5 py-0.5 rounded"
+            :style="i === index ? 'color: var(--accent); opacity: 0.85' : 'color: var(--text-muted)'"
+          >{{ item.hint }}</span>
         </button>
+      </div>
+
+      <div
+        class="px-3.5 py-2 border-t flex items-center justify-between text-[10.5px]"
+        style="background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-muted)"
+      >
+        <div class="flex items-center gap-3">
+          <span class="flex items-center gap-1"><kbd class="kbd-chip">↑</kbd><kbd class="kbd-chip">↓</kbd></span>
+          <span class="flex items-center gap-1"><kbd class="kbd-chip">↵</kbd></span>
+        </div>
+        <span class="flex items-center gap-1 opacity-75">
+          <Command class="w-3 h-3" />K
+        </span>
       </div>
     </div>
   </div>

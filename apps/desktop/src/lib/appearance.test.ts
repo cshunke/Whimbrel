@@ -27,6 +27,7 @@ describe("appearance module", () => {
       target
     );
     expect(vars.get("--accent")).toBe("#10b981");
+    expect(vars.get("--border-accent")).toBe("rgba(16, 185, 129, 0.40)");
     expect(vars.get("--ui-root-size")).toBe("15px");
     expect(vars.get("--code-font-size")).toBe("11px");
     expect(vars.get("--code-line-height")).toBe("1.35");

@@ -171,8 +171,8 @@ function visibleTextForAssistant(m: {
         <template v-if="visibleTextForAssistant(m)">
           <div
             v-if="m.role === 'user'"
-            class="ml-8 px-3 py-2 rounded-xl text-xs leading-relaxed whitespace-pre-wrap break-words"
-            style="background: var(--bg-selected); color: var(--text-primary)"
+            class="ml-8 px-3 py-2 rounded-2xl rounded-br-md border text-xs leading-relaxed whitespace-pre-wrap break-words"
+            style="background: var(--bg-selected); border-color: var(--border-accent); color: var(--text-primary)"
           >
             {{ m.content }}
           </div>
@@ -186,16 +186,16 @@ function visibleTextForAssistant(m: {
 
         <template v-if="m.role === 'tool'">
           <div
-            class="flex items-start gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] leading-snug"
+            class="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] leading-snug"
             :style="
               m.toolOk
-                ? 'background: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-secondary)'
-                : 'background: rgba(239,68,68,0.06); border-color: rgba(239,68,68,0.25); color: inherit'
+                ? 'background: var(--bg-elevated); border-color: var(--border-subtle); color: var(--text-secondary)'
+                : 'background: rgba(239,68,68,0.08); border-color: rgba(239,68,68,0.28); color: inherit'
             "
           >
-            <Check v-if="m.toolOk" class="w-3 h-3 mt-0.5 shrink-0 text-success" />
-            <AlertCircle v-else class="w-3 h-3 mt-0.5 shrink-0 text-danger" />
-            <span class="break-words" :class="m.toolOk ? '' : 'text-danger'">
+            <Check v-if="m.toolOk" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-success" />
+            <AlertCircle v-else class="w-3.5 h-3.5 mt-0.5 shrink-0 text-danger" />
+            <span class="break-words font-mono-code text-[10.5px]" :class="m.toolOk ? '' : 'text-danger'">
               {{ m.toolSummary || m.name }}
             </span>
           </div>
@@ -250,9 +250,9 @@ function visibleTextForAssistant(m: {
     </div>
 
     <!-- Input -->
-    <div class="p-3 border-t shrink-0" style="border-color: var(--border)">
+    <div class="p-3 border-t shrink-0" style="border-color: var(--border-subtle)">
       <div
-        class="rounded-xl border flex flex-col overflow-hidden focus-within:ring-1"
+        class="rounded-xl border flex flex-col overflow-hidden transition-shadow focus-within:shadow-sm"
         style="border-color: var(--border); background: var(--bg-surface)"
       >
         <textarea
@@ -260,13 +260,13 @@ function visibleTextForAssistant(m: {
           rows="2"
           :placeholder="t('aiAssistantPlaceholder')"
           :disabled="assistant.busy || Boolean(assistant.pendingAction)"
-          class="w-full px-3 pt-2 pb-1 text-xs outline-none resize-none bg-transparent disabled:opacity-60"
+          class="w-full px-3 pt-2.5 pb-1 text-xs outline-none resize-none bg-transparent disabled:opacity-60"
           @keydown="onKeydown"
         />
-        <div class="px-2 pb-1.5 flex justify-end">
+        <div class="px-2 pb-2 flex justify-end">
           <button
             v-if="assistant.busy"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white flex items-center gap-1"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white flex items-center gap-1 transition-all hover:brightness-105 active:scale-[0.97]"
             style="background: var(--danger)"
             @click="assistant.stop()"
           >
@@ -275,8 +275,8 @@ function visibleTextForAssistant(m: {
           </button>
           <button
             v-else
-            class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white flex items-center gap-1 disabled:opacity-40"
-            style="background: var(--accent)"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white flex items-center gap-1 transition-all hover:brightness-105 active:scale-[0.97] disabled:opacity-40"
+            style="background: var(--accent); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18)"
             :disabled="!input.trim() || Boolean(assistant.pendingAction)"
             @click="submit"
           >

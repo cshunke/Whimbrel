@@ -2,63 +2,65 @@
 
 :root {
   color-scheme: light;
-  --bg-window: #f5f6f8;
-  --bg-sidebar: #eceef2;
+  --bg-window: #f4f5f8;
+  --bg-sidebar: #eceef3;
   --bg-surface: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-subtle: #f1f3f6;
+  --bg-subtle: #f1f3f7;
   --bg-hover: rgba(15, 23, 42, 0.048);
   --bg-selected: rgba(37, 99, 235, 0.11);
-  --border: #d9dce3;
-  --border-subtle: #e7e9ef;
-  --text-primary: #14171f;
-  --text-secondary: #4b5263;
-  --text-muted: #6c7486;
+  --border: #d6dae3;
+  --border-subtle: #e5e8f0;
+  --border-accent: rgba(37, 99, 235, 0.34);
+  --text-primary: #111827;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
   --accent: #2563eb;
   --accent-fg: #ffffff;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.09), 0 2px 5px rgba(15, 23, 42, 0.05);
-  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 8px 22px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.16), 0 6px 16px rgba(15, 23, 42, 0.06);
   --diff-add-bg: rgba(16, 185, 129, 0.11);
   --diff-add-word: rgba(16, 185, 129, 0.30);
-  --diff-add-gutter: rgba(16, 185, 129, 0.20);
+  --diff-add-gutter: rgba(16, 185, 129, 0.19);
   --diff-del-bg: rgba(239, 68, 68, 0.10);
   --diff-del-word: rgba(239, 68, 68, 0.28);
-  --diff-del-gutter: rgba(239, 68, 68, 0.19);
-  --diff-hunk-bg: rgba(37, 99, 235, 0.07);
-  --tok-keyword: #7c3aed;
+  --diff-del-gutter: rgba(239, 68, 68, 0.18);
+  --diff-hunk-bg: rgba(37, 99, 235, 0.065);
+  --tok-keyword: #6d28d9;
   --tok-string: #047857;
-  --tok-number: #c2410c;
-  --tok-comment: #8b93a6;
+  --tok-number: #b45309;
+  --tok-comment: #8590a2;
   --danger: #dc2626;
   --success: #059669;
   --warning: #b45309;
   --info: #2563eb;
-  --scrollbar-thumb: rgba(100, 110, 130, 0.38);
-  --scrollbar-thumb-hover: rgba(100, 110, 130, 0.58);
+  --scrollbar-thumb: rgba(100, 116, 139, 0.36);
+  --scrollbar-thumb-hover: rgba(100, 116, 139, 0.56);
   --scrollbar-track: transparent;
   accent-color: var(--accent);
 }
 
 .dark {
   color-scheme: dark;
-  --bg-window: #16181d;
-  --bg-sidebar: #1b1d23;
-  --bg-surface: #121418;
-  --bg-elevated: #22252d;
-  --bg-subtle: #1c1f26;
-  --bg-hover: rgba(255, 255, 255, 0.058);
-  --bg-selected: rgba(59, 130, 246, 0.19);
+  --bg-window: #14171f;
+  --bg-sidebar: #181c25;
+  --bg-surface: #0f1117;
+  --bg-elevated: #1e2330;
+  --bg-subtle: #171b24;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-selected: rgba(59, 130, 246, 0.20);
   --border: rgba(255, 255, 255, 0.10);
   --border-subtle: rgba(255, 255, 255, 0.06);
-  --text-primary: #eef0f4;
-  --text-secondary: #a1a8b8;
-  --text-muted: #757d90;
+  --border-accent: rgba(96, 165, 250, 0.38);
+  --text-primary: #edf0f7;
+  --text-secondary: #9ba3b4;
+  --text-muted: #6b7385;
   --accent: #3b82f6;
   --accent-fg: #ffffff;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 1px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.28);
-  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.56), 0 6px 16px rgba(0, 0, 0, 0.34);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.36), 0 1px 1px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.30);
+  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.62), 0 8px 20px rgba(0, 0, 0, 0.38);
   --diff-add-bg: rgba(16, 185, 129, 0.13);
   --diff-add-word: rgba(16, 185, 129, 0.34);
   --diff-add-gutter: rgba(16, 185, 129, 0.22);
@@ -69,13 +71,13 @@
   --tok-keyword: #c4b5fd;
   --tok-string: #34d399;
   --tok-number: #fbbf24;
-  --tok-comment: #6b7280;
+  --tok-comment: #64748b;
   --danger: #f87171;
   --success: #34d399;
   --warning: #fbbf24;
   --info: #60a5fa;
-  --scrollbar-thumb: rgba(160, 170, 190, 0.32);
-  --scrollbar-thumb-hover: rgba(160, 170, 190, 0.52);
+  --scrollbar-thumb: rgba(148, 163, 184, 0.30);
+  --scrollbar-thumb-hover: rgba(148, 163, 184, 0.50);
   --scrollbar-track: transparent;
 }
 
@@ -142,6 +144,25 @@ body,
 .tok-comment {
   color: var(--tok-comment);
   font-style: italic;
+}
+
+/* Keyboard keycap badge used in command palette, modals, and tooltips */
+.kbd-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.25rem;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--border);
 }
 
 /* Isolate layout/paint inside heavy scrollable panes to eliminate global reflows */

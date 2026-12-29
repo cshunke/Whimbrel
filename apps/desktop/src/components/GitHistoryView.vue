@@ -671,19 +671,22 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
 .pill-head {
   background: var(--accent);
   color: var(--accent-fg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 .pill-local {
   background: var(--bg-selected);
   color: var(--accent);
+  border: 1px solid var(--border-accent);
 }
 .pill-remote {
   background: var(--bg-subtle);
   color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border);
 }
 .pill-tag {
-  background: color-mix(in srgb, var(--warning) 15%, transparent);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
   color: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
 }
 .handle { flex-shrink: 0; background: var(--border-subtle); }
 .handle:hover, .handle:focus-visible, .handle[data-state=drag] { background: var(--accent); }

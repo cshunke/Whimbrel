@@ -98,29 +98,42 @@ async function clear() {
       </div>
     </div>
 
-    <div class="flex-1 overflow-y-auto p-2 space-y-1.5 font-mono-code text-[11px] select-text">
-      <div v-if="store.transcript.length === 0" class="p-3 text-center" style="color: var(--text-muted)">
+    <div class="flex-1 overflow-y-auto p-2.5 space-y-2 font-mono-code text-[11px] select-text pane-isolated">
+      <div v-if="store.transcript.length === 0" class="p-4 text-center" style="color: var(--text-muted)">
         {{ t("noCommandsYet") }}
       </div>
       <div
         v-for="item in [...store.transcript].reverse()"
         :key="item.id"
-        class="p-2 rounded border"
+        class="p-2.5 rounded-lg border"
         style="background: var(--bg-surface); border-color: var(--border-subtle)"
       >
         <div class="flex items-center justify-between gap-2">
-          <span class="font-medium truncate" :class="item.ok ? 'text-success' : 'text-danger'">
-            $ {{ item.command }}
+          <span class="font-medium truncate flex items-center gap-1.5 min-w-0">
+            <span
+              class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold shrink-0"
+              :style="
+                item.ok
+                  ? 'background: var(--diff-add-bg); color: var(--success)'
+                  : 'background: var(--diff-del-bg); color: var(--danger)'
+              "
+            >
+              {{ item.ok ? "OK" : `ERR ${item.exitCode ?? "?"}` }}
+            </span>
+            <span class="truncate" style="color: var(--text-primary)">$ {{ item.command }}</span>
           </span>
-          <span class="shrink-0 tabular-nums" style="color: var(--text-muted)">
-            {{ item.durationMs }}ms · exit {{ item.exitCode ?? "?" }}
+          <span
+            class="shrink-0 tabular-nums px-1.5 py-0.5 rounded text-[10px]"
+            style="background: var(--bg-subtle); color: var(--text-muted)"
+          >
+            {{ item.durationMs }}ms
           </span>
         </div>
-        <pre v-if="item.stderr" class="mt-1 text-danger whitespace-pre-wrap">{{ item.stderr }}</pre>
+        <pre v-if="item.stderr" class="mt-1.5 text-danger whitespace-pre-wrap">{{ item.stderr }}</pre>
         <pre
           v-if="item.stdout && (item.stdout.trim() || item.stdout.length > 0)"
-          class="mt-1 whitespace-pre-wrap"
-          style="color: var(--text-muted)"
+          class="mt-1.5 whitespace-pre-wrap"
+          style="color: var(--text-secondary)"
         >{{ item.stdout }}</pre>
       </div>
     </div>
