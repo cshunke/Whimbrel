@@ -102,18 +102,22 @@ async fn stage_and_unstage_second_hunk_at_index_offset_with_repeated_context() {
 
 #[tokio::test]
 async fn literal_paths_and_crlf_without_final_newline_round_trip() {
-    let file = "sub/-- space\t\n\"雪\\file ";
+    let (file, pattern) = if cfg!(windows) {
+        ("sub/-- space 雪", "[-]- space")
+    } else {
+        ("sub/-- space\t\n\"雪\\file ", ":(glob)*")
+    };
     let before = b"first\r\n--- old\r\n@@ last";
     let after = b"first\r\n+++ new  \r\n@@ changed";
     let dir = repo(&[
         (file, before),
         ("-- space", b"untouched\n"),
-        (":(glob)*", before),
+        (pattern, before),
     ]);
     let path = dir.path();
     git(path, &["config", "diff.noprefix", "true"]);
     git(path, &["config", "apply.whitespace", "fix"]);
-    for name in [file, ":(glob)*"] {
+    for name in [file, pattern] {
         fs::write(path.join(name), after).unwrap();
         for staged in [false, true] {
             let diff = patch(path, name, staged).await;

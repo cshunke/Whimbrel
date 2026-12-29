@@ -62,7 +62,7 @@ fn assert_resolved(path: &Path, file: &str, bytes: &[u8]) {
 
 #[tokio::test]
 async fn read_preserves_text_and_edited_stages_only_the_literal_file() {
-    let file = "dir/:(glob)*\t\n name";
+    let file = if cfg!(windows) { "dir/[o]ther 雪" } else { "dir/:(glob)*\t\n name" };
     let dir = text_conflict(file);
     let root = dir.path();
     let sub = root.join("dir");
@@ -156,18 +156,19 @@ async fn resolve_explicit_deleted_side_stages_deletion_only_for_its_path() {
     for choice in ["ours", "theirs"] {
         let modified = Some(b"modified".as_slice());
         let (ours, theirs) = if choice == "ours" { (None, modified) } else { (modified, None) };
-        let dir = conflict(":(glob)*", Some(b"base"), ours, theirs);
+        let file = if cfg!(windows) { "[o]ther" } else { ":(glob)*" };
+        let dir = conflict(file, Some(b"base"), ours, theirs);
         let path = dir.path();
         fs::write(path.join("other"), b"keep").unwrap();
-        let state = read(path, ":(glob)*").await.unwrap();
+        let state = read(path, file).await.unwrap();
         assert_eq!(state.ours.is_none(), ours.is_none());
         assert_eq!(state.theirs.is_none(), theirs.is_none());
-        fs::write(path.join(":(glob)*"), b"new work").unwrap();
-        assert!(resolve(path, ":(glob)*", &state.token, choice, None).await.is_err());
-        assert_eq!(fs::read(path.join(":(glob)*")).unwrap(), b"new work");
-        let current = read(path, ":(glob)*").await.unwrap();
-        resolve(path, ":(glob)*", &current.token, choice, None).await.unwrap();
-        assert!(!path.join(":(glob)*").exists());
+        fs::write(path.join(file), b"new work").unwrap();
+        assert!(resolve(path, file, &state.token, choice, None).await.is_err());
+        assert_eq!(fs::read(path.join(file)).unwrap(), b"new work");
+        let current = read(path, file).await.unwrap();
+        resolve(path, file, &current.token, choice, None).await.unwrap();
+        assert!(!path.join(file).exists());
         assert!(git(path, &["ls-files", "-s"]).is_empty());
         assert_eq!(fs::read(path.join("other")).unwrap(), b"keep");
     }

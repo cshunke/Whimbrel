@@ -31,7 +31,8 @@ impl<'a> SvnOps<'a> {
         let owned_target = if is_url {
             escape_svn_target(target)
         } else {
-            std::fs::canonicalize(target)
+            // SVN does not recognize the verbatim Windows paths returned by std::fs.
+            dunce::canonicalize(target)
                 .map_err(|e| crate::error::SvnError::Storage(e.to_string()))?
                 .to_string_lossy()
                 .into_owned()

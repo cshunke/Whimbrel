@@ -24,6 +24,7 @@ fn repo() -> TempDir {
     cli(dir.path(), &["config", "user.email", "test@example.com"]);
     cli(dir.path(), &["config", "commit.gpgSign", "false"]);
     cli(dir.path(), &["config", "core.hooksPath", ".no-hooks"]);
+    cli(dir.path(), &["config", "core.autocrlf", "false"]);
     dir
 }
 
@@ -85,20 +86,17 @@ async fn unborn_head_literal_pathspecs_and_staged_patch() {
     assert_eq!(status.branch.as_deref(), Some("main"));
     assert!(status.head.is_none());
     assert!(git::history(path, false).await.unwrap().is_empty());
-    for file in [
-        ":(glob)*",
-        "--force",
-        "-",
-        " space\tand\nnewline ",
-        "unrelated",
-    ] {
+    // Windows forbids ':' and '*', but Git also expands bracket expressions.
+    let pattern = if cfg!(windows) { "[u]nrelated" } else { ":(glob)*" };
+    let spaced = if cfg!(windows) { " space and 雪" } else { " space\tand\nnewline " };
+    for file in [pattern, "--force", "-", spaced, "unrelated"] {
         fs::write(path.join(file), "untracked\n").unwrap();
         let diff = git::diff(path, file, None, DiffSource::Working, None, false)
             .await
             .unwrap();
         assert!(diff.unified_diff.contains("+untracked"), "{file}: {diff:?}");
     }
-    let selected = [":(glob)*", " space\tand\nnewline ", "--force"];
+    let selected = [pattern, spaced, "--force"];
     apply(path, Action::Stage, &selected, None).await;
     let status = git::status(path).await.unwrap();
     assert_eq!(status.files.iter().filter(|f| f.index == "A").count(), 3);
@@ -106,13 +104,13 @@ async fn unborn_head_literal_pathspecs_and_staged_patch() {
         .files
         .iter()
         .any(|f| f.path == "unrelated" && f.index == "?"));
-    fs::write(path.join(":(glob)*"), "edited again\n").unwrap();
+    fs::write(path.join(pattern), "edited again\n").unwrap();
     let patch = git::staged_patch(path).await.unwrap();
     assert!(patch.contains("+untracked"));
     assert!(!patch.contains("edited again"));
-    apply(path, Action::Unstage, &[":(glob)*"], None).await;
+    apply(path, Action::Unstage, &[pattern], None).await;
     assert_eq!(
-        fs::read_to_string(path.join(":(glob)*")).unwrap(),
+        fs::read_to_string(path.join(pattern)).unwrap(),
         "edited again\n"
     );
     assert_eq!(
@@ -308,6 +306,9 @@ async fn linked_worktree_detached_head_and_conflicts() {
 async fn local_clone_first_push_fetch_and_fast_forward_pull() {
     let dir = repo();
     let path = dir.path();
+    // The clone checks out files before we can configure it locally.
+    fs::write(path.join(".gitattributes"), "file text eol=lf\n").unwrap();
+    cli(path, &["add", ".gitattributes"]);
     initial_commit(path);
     let outside = TempDir::new().unwrap();
     let bare = outside.path().join("bare");
