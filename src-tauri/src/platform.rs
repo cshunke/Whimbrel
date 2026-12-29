@@ -5,9 +5,11 @@ use std::process::Command;
 
 /// Spawn a child without leaving a zombie on Unix.
 pub fn spawn_detached(mut cmd: Command) -> std::io::Result<()> {
-    let mut child = cmd.spawn()?;
+    let child = cmd.spawn()?;
     #[cfg(unix)]
     {
+        // `wait` needs `&mut`; only the Unix reaper thread needs that binding.
+        let mut child = child;
         std::thread::spawn(move || {
             let _ = child.wait();
         });
