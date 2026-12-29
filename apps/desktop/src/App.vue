@@ -25,6 +25,7 @@ const AppUpdateModal = defineAsyncComponent(() => import("@/components/AppUpdate
 const ConfirmModal = defineAsyncComponent(() => import("@/components/ConfirmModal.vue"));
 const PropertiesModal = defineAsyncComponent(() => import("@/components/PropertiesModal.vue"));
 const AiResultModal = defineAsyncComponent(() => import("@/components/AiResultModal.vue"));
+const AiMergePreviewModal = defineAsyncComponent(() => import("@/components/AiMergePreviewModal.vue"));
 const ShelvesModal = defineAsyncComponent(() => import("@/components/ShelvesModal.vue"));
 const HealthModal = defineAsyncComponent(() => import("@/components/HealthModal.vue"));
 const RevisionGraphModal = defineAsyncComponent(() => import("@/components/RevisionGraphModal.vue"));
@@ -94,6 +95,10 @@ function closeTopModal(): boolean {
     const dlg = store.confirmDialog;
     store.confirmDialog = null;
     if (dlg.onCancel) void dlg.onCancel();
+    return true;
+  }
+  if (store.aiMergePreview) {
+    store.closeAiConflictMerge();
     return true;
   }
   if (store.gitConflictFile) {
@@ -327,6 +332,7 @@ onUnmounted(() => {
     <ConfirmModal />
     <PropertiesModal />
     <AiResultModal />
+    <AiMergePreviewModal />
     <ShelvesModal />
     <HealthModal />
     <RevisionGraphModal />

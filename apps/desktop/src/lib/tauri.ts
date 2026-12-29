@@ -165,6 +165,10 @@ export const api = {
   svnCleanup: (wcPath: string) => invoke<string>("svn_cleanup", { wcPath }),
   svnResolve: (wcPath: string, paths: string[], accept: string) =>
     invoke<string>("svn_resolve", { wcPath, paths, accept }),
+  svnApplyConflictMerge: (wcPath: string, relPath: string, content: string) =>
+    invoke<void>("svn_apply_conflict_merge", { wcPath, relPath, content }),
+  svnReadWorkingFile: (wcPath: string, relPath: string) =>
+    invoke<string>("svn_read_working_file", { wcPath, relPath }),
 
   svnLock: (
     wcPath: string,
@@ -377,6 +381,12 @@ export const api = {
 
   suggestAiConflict: (wcPath: string, relPath: string, locale: string) =>
     invoke<string>("suggest_ai_conflict", {
+      wcPath,
+      relPath,
+      locale,
+    }),
+  aiMergeSvnConflict: (wcPath: string, relPath: string, locale: string) =>
+    invoke<string>("ai_merge_svn_conflict", {
       wcPath,
       relPath,
       locale,

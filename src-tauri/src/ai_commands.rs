@@ -361,6 +361,27 @@ pub async fn suggest_ai_conflict(
 
 
 #[tauri::command]
+pub async fn ai_merge_svn_conflict(
+    state: State<'_, AppState>,
+    wc_path: String,
+    rel_path: String,
+    locale: String,
+) -> CmdResult<String> {
+    let cfg = state.store.load()?;
+    let api_key = load_ai_key().await?;
+    ai::merge_svn_conflict(
+        &cfg.settings.ai,
+        api_key.as_deref(),
+        cfg.settings.http_proxy.as_deref(),
+        Path::new(&wc_path),
+        &rel_path,
+        &locale,
+    )
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn ai_chat_with_tools(
     state: State<'_, AppState>,
     messages: Vec<serde_json::Value>,

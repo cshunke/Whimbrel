@@ -37,6 +37,7 @@ import {
   type ContextMenuOpenSource,
 } from "@/lib/contextMenu";
 import { resolveChangesListKey, type KeyboardTargetLike } from "@/lib/changesKeyboard";
+import { isSvnTextConflict } from "@/lib/svnConflict";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
@@ -716,10 +717,11 @@ onUnmounted(() => {
                     {{ t("resolveWorking") }}
                   </button>
                   <button
+                    v-if="isSvnTextConflict(entry)"
                     class="px-1.5 py-0.2 rounded text-[10px] bg-info/15 text-info hover:bg-info/25"
-                    @click="store.suggestAiConflict(entry.path)"
+                    @click="store.requestAiConflictMerge(entry.path)"
                   >
-                    {{ t("aiConflictBtn") }}
+                    {{ t("aiMergeBtn") }}
                   </button>
                   <button
                     v-if="store.config.settings.externalMergeTool"

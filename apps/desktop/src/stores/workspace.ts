@@ -147,6 +147,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   let logRangeRequestSeq = 0;
   let propsRequestSeq = 0;
   let aiResultSeq = 0;
+  let aiMergeSeq = 0;
   let healthRequestSeq = 0;
   let blameInfoRequestSeq = 0;
 
@@ -221,6 +222,13 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     content: string;
     error: string | null;
   } | null>(null);
+  const aiMergePreview = ref<{
+    path: string;
+    loading: boolean;
+    merged: string;
+    currentText: string;
+    error: string | null;
+  } | null>(null);
   const authPrompt = ref<{
     vcs: "svn" | "git";
     repoKey: string;
@@ -285,6 +293,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         confirmDialog.value ||
         propsModal.value ||
         aiResultModal.value ||
+        aiMergePreview.value ||
         authPrompt.value ||
         showShelvesModal.value ||
         showHealthModal.value ||
@@ -1762,6 +1771,62 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     );
   }
 
+  async function requestAiConflictMerge(relPath: string) {
+    if (!ensureAiConfigured()) return;
+    const wc = activeWc.value;
+    if (!wc) return;
+    const seq = ++aiMergeSeq;
+    aiMergePreview.value = { path: relPath, loading: true, merged: "", currentText: "", error: null };
+    try {
+      const [mergedResult, currentResult] = await Promise.allSettled([
+        api.aiMergeSvnConflict(wc.path, relPath, effectiveLocale.value),
+        api.svnReadWorkingFile(wc.path, relPath),
+      ]);
+      if (seq !== aiMergeSeq) return;
+      if (mergedResult.status === "rejected") throw mergedResult.reason;
+      const currentText = currentResult.status === "fulfilled" ? currentResult.value : "";
+      aiMergePreview.value = {
+        path: relPath,
+        loading: false,
+        merged: mergedResult.value,
+        currentText,
+        error: null,
+      };
+    } catch (e: unknown) {
+      if (seq !== aiMergeSeq) return;
+      const msg =
+        typeof e === "object" && e && "message" in e
+          ? String((e as { message: string }).message)
+          : String(e);
+      aiMergePreview.value = { path: relPath, loading: false, merged: "", currentText: "", error: msg };
+    }
+  }
+
+  function closeAiConflictMerge() {
+    aiMergeSeq += 1;
+    aiMergePreview.value = null;
+  }
+
+  function confirmAiConflictMerge() {
+    const preview = aiMergePreview.value;
+    const wc = activeWc.value;
+    if (!preview || preview.loading || preview.error || !wc) return;
+    askConfirm({
+      title: t("aiMergeConfirmTitle", { path: preview.path }),
+      description: t("aiMergeConfirmDesc", { path: preview.path }),
+      confirmLabel: t("aiMergeApply"),
+      danger: true,
+      onConfirm: async () => {
+        const ok = await runWcAction(
+          t("actionAiMerge"),
+          () => api.svnApplyConflictMerge(wc.path, preview.path, preview.merged),
+          t("aiMergeApplied", { path: preview.path })
+        );
+        if (ok) closeAiConflictMerge();
+      },
+    });
+  }
+
   async function generateAiCommitMessage(paths: string[]): Promise<string | null> {
     if (!ensureAiConfigured()) return null;
     const wc = activeWc.value;
@@ -2410,6 +2475,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     markGitCommitSucceeded,
     branchPreset,
     aiResultModal,
+    aiMergePreview,
     authPrompt,
     toasts,
     notify,
@@ -2495,6 +2561,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     reviewAiChanges,
     summarizeAiRevisions,
     suggestAiConflict,
+    requestAiConflictMerge,
+    closeAiConflictMerge,
+    confirmAiConflictMerge,
     askConfirm,
     selectLogRevision,
     openBlame,

@@ -653,6 +653,31 @@ pub async fn svn_resolve(
 }
 
 #[tauri::command]
+pub async fn svn_read_working_file(
+    state: State<'_, AppState>,
+    wc_path: String,
+    rel_path: String,
+) -> CmdResult<String> {
+    SvnOps::new(&state.runner)
+        .read_working_file_text(Path::new(&wc_path), &rel_path)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn svn_apply_conflict_merge(
+    state: State<'_, AppState>,
+    wc_path: String,
+    rel_path: String,
+    content: String,
+) -> CmdResult<()> {
+    SvnOps::new(&state.runner)
+        .apply_conflict_merge(Path::new(&wc_path), &rel_path, &content)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn svn_lock(
     state: State<'_, AppState>,
     wc_path: String,
