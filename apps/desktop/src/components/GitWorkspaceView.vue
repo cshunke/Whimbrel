@@ -162,15 +162,12 @@ let statusJson = "";
 let refsJson = "";
 let remotesJson = "";
 let worktreesJson = "";
-let inFlight = false;
 watch([() => store.gitRefreshKey, action], async ([refreshKey, curAction], [prevKey, prevAction], onCleanup) => {
   if (curAction) return;
-  // Avoid overlapping background refreshes triggered by rapid watcher events.
+  // Manual and watcher refreshes may overlap; the latest response wins.
   const isBackground = Boolean(status.value) && refreshKey !== prevKey && prevAction === curAction;
-  if (isBackground && inFlight) return;
   let stale = false;
   onCleanup(() => { stale = true; });
-  inFlight = true;
   if (!isBackground) loading.value = true;
   try {
     const [nextStatus, nextRefs, nextRemotes, nextWorktrees] = await Promise.all([
@@ -226,7 +223,6 @@ watch([() => store.gitRefreshKey, action], async ([refreshKey, curAction], [prev
       store.handleError(error);
     }
   } finally {
-    inFlight = false;
     if (!stale) loading.value = false;
   }
 }, { immediate: true });
@@ -511,9 +507,10 @@ function showBlame(file: string) {
   blameTarget.value = { file };
   tab.value = "blame";
 }
-const { data: lines, pending: blameLoading } = usePreview(() =>
-  tab.value === "blame" && blameTarget.value && status.value ? git.blame(path, blameTarget.value.file) : null
-);
+const { data: lines, pending: blameLoading } = usePreview(() => {
+  void store.gitRefreshKey;
+  return tab.value === "blame" && blameTarget.value && status.value ? git.blame(path, blameTarget.value.file) : null;
+});
 
 const fileCtx = ref<{ x: number; y: number; source: "working" | "staged"; file: GitFile } | null>(null);
 function openFileCtx(event: MouseEvent, source: "working" | "staged", file: GitFile) {

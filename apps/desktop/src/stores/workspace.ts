@@ -751,6 +751,16 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     await browseRepo(repo.url);
   }
 
+  async function refreshActiveView() {
+    if (isGit.value) {
+      await refreshStatus();
+      return;
+    }
+    if (activeTab.value === "log") await loadLog();
+    else if (activeTab.value === "repo" && repoBrowseUrl.value) await browseRepo(repoBrowseUrl.value);
+    else await refreshStatus();
+  }
+
   async function refreshStatus() {
     if (isGit.value) {
       gitRefreshKey.value++;
@@ -2223,6 +2233,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     deleteAuth,
     selectWorkingCopy,
     selectRepository,
+    refreshActiveView,
     refreshStatus,
     selectFile,
     loadDiff,

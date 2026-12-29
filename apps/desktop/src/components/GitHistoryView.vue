@@ -4,7 +4,7 @@ import { usePreview } from "@/lib/useGitPreview";
 import { parseCommitRefs, splitFilePath, type RefPill } from "@/lib/gitRefs";
 import {
   Cloud, Copy, Ellipsis, FileClock, GitBranch, GitCommitHorizontal, GitPullRequestArrow,
-  History, RotateCcw, Search, Sparkles, Tag, Undo2, X,
+  History, Loader2, RotateCcw, Search, Sparkles, Tag, Undo2, X,
 } from "lucide-vue-next";
 import {
   DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal,
@@ -84,6 +84,9 @@ const pageSize = computed(() => Math.max(20, Math.min(500, store.config.settings
 
 const selectedCommit = ref("");
 const selectedFile = ref("");
+const refsSignature = computed(() =>
+  JSON.stringify([props.refs?.local ?? [], props.refs?.remote ?? [], props.refs?.tags ?? []])
+);
 const history = shallowRef<GitCommit[]>([]);
 const historyLoading = ref(false);
 const loadingMore = ref(false);
@@ -107,6 +110,10 @@ async function fetchHistory(append = false) {
     );
     if (disposed || seq !== loadSeq) return;
     history.value = append ? [...history.value, ...batch] : batch;
+    if (!append && selectedCommit.value && !batch.some((commit) => commit.id === selectedCommit.value)) {
+      selectedCommit.value = "";
+      selectedFile.value = "";
+    }
     hasMore.value = batch.length >= limit;
   } catch (error) {
     if (!disposed && seq === loadSeq) store.handleError(error);
@@ -126,6 +133,8 @@ watch(
     allBranches,
     () => props.status.head,
     () => props.status.branch,
+    () => store.gitRefreshKey,
+    refsSignature,
   ],
   ([p, r, f, a], [prevP, prevR, prevF, prevA]) => {
     if (p !== prevP || r !== prevR || f !== prevF || a !== prevA) {
@@ -336,6 +345,10 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
         <button class="scope px-2 py-1" :aria-pressed="!allBranches" @click="allBranches = false">{{ t("gitCurrentBranch") }}</button>
         <button class="scope px-2 py-1" :aria-pressed="allBranches" @click="allBranches = true">{{ t("gitAllBranches") }}</button>
       </div>
+      <span v-if="historyLoading" class="flex items-center gap-1.5 muted" role="status">
+        <Loader2 class="size-3.5 animate-spin" />
+        <span>{{ t("gitHistoryLoading") }}</span>
+      </span>
     </div>
 
     <SplitterGroup direction="vertical" class="flex-1 min-h-0">

@@ -108,11 +108,6 @@ function confirmRevertChecked() {
   });
 }
 
-function refreshSvn() {
-  if (store.activeTab === "log") store.loadLog();
-  else if (store.activeTab === "repo" && store.repoBrowseUrl) store.browseRepo(store.repoBrowseUrl);
-  else store.refreshStatus();
-}
 </script>
 
 <template>
@@ -265,7 +260,7 @@ function refreshSvn() {
         <button class="toolbar-btn !px-2" :title="t('openInTerminal')" @click="store.openWcInTerminal()">
           <TerminalSquare class="w-3.5 h-3.5" />
         </button>
-        <button class="toolbar-btn !px-2" :title="t('refreshTip')" @click="store.refreshStatus()">
+        <button class="toolbar-btn !px-2" :title="t('refreshTip')" @click="store.refreshActiveView()">
           <RefreshCw class="w-3.5 h-3.5" />
         </button>
       </template>
@@ -311,7 +306,7 @@ function refreshSvn() {
           class="toolbar-btn !px-2"
           :disabled="store.statusLoading"
           :title="t('refreshTip')"
-          @click="refreshSvn"
+          @click="store.refreshActiveView()"
         >
           <RefreshCw
             class="w-3.5 h-3.5"

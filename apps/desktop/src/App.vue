@@ -185,9 +185,7 @@ function onKeyDown(e: KeyboardEvent) {
     store.toggleSidebar();
   } else if (e.key.toLowerCase() === "r") {
     e.preventDefault();
-    if (store.activeTab === "log") store.loadLog();
-    else if (store.activeTab === "repo" && store.repoBrowseUrl) store.browseRepo(store.repoBrowseUrl);
-    else store.refreshStatus();
+    store.refreshActiveView();
   } else if (e.key.toLowerCase() === "a" && e.shiftKey) {
     e.preventDefault();
     assistant.togglePanel();

@@ -156,6 +156,7 @@ export const gitMessages = {
 
     // Git history view
     gitHistorySearchPlaceholder: "Search author, hash or subject",
+    gitHistoryLoading: "Loading history…",
     gitCommitHashCopied: "Commit hash copied",
     gitClearRefFilter: "Clear ref filter",
     gitHistoryScope: "History scope",
@@ -455,6 +456,7 @@ export const gitMessages = {
 
     // Git history view
     gitHistorySearchPlaceholder: "搜索作者、哈希或提交说明",
+    gitHistoryLoading: "加载历史…",
     gitCommitHashCopied: "已复制提交哈希",
     gitClearRefFilter: "清除引用筛选",
     gitHistoryScope: "历史范围",
