@@ -80,12 +80,15 @@ watch(
     if (isOpen) {
       activeTab.value = store.settingsTab || "general";
       if (activeTab.value === "git") void loadGitIdentity();
+      if (activeTab.value === "ai") void store.refreshAiKeyState();
       void appUpdateStore.loadCurrentVersion();
     }
   }
 );
 watch(activeTab, (tab) => {
-  if (tab === "git" && store.showSettingsModal) void loadGitIdentity();
+  if (!store.showSettingsModal) return;
+  if (tab === "git") void loadGitIdentity();
+  if (tab === "ai") void store.refreshAiKeyState();
 });
 const aiKeyInput = ref("");
 const showAiKey = ref(false);

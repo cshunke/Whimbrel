@@ -590,19 +590,19 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   async function init() {
     try {
-      const [ver, bin, gVer, gBin, aiKeyExists, cfgPath] = await Promise.all([
+      // Do not read the credential store at startup: unsigned macOS builds prompt
+      // for the keychain password on every read. SettingsModal asks on demand.
+      const [ver, bin, gVer, gBin, cfgPath] = await Promise.all([
         api.svnVersion().catch(() => ""),
         api.getSvnBinaryPath().catch(() => ""),
         git.version().catch(() => ""),
         git.binaryPath().catch(() => ""),
-        api.hasAiApiKey().catch(() => false),
         api.getConfigPath().catch(() => ""),
       ]);
       svnVersion.value = ver;
       svnBinaryPath.value = bin;
       gitVersion.value = gVer;
       gitBinaryPath.value = gBin;
-      hasAiKey.value = aiKeyExists;
       configPath.value = cfgPath;
     } catch (e) {
       handleError(e);
@@ -1635,11 +1635,17 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function saveAiKey(apiKey: string) {
     try {
       await api.saveAiApiKey(apiKey);
-      hasAiKey.value = await api.hasAiApiKey().catch(() => Boolean(apiKey.trim()));
+      // The backend stores the trimmed key or deletes the entry when blank; mirror
+      // that here instead of reading the keychain back (which would prompt).
+      hasAiKey.value = apiKey.trim().length > 0;
       notify("success", t("aiKeySavedToast"));
     } catch (e) {
       handleError(e);
     }
+  }
+
+  async function refreshAiKeyState() {
+    hasAiKey.value = await api.hasAiApiKey().catch(() => hasAiKey.value);
   }
 
   function closeAiResult() {
@@ -2442,6 +2448,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     createPatch,
     applyPatch,
     saveAiKey,
+    refreshAiKeyState,
     generateAiCommitMessage,
     reviewAiChanges,
     summarizeAiRevisions,
