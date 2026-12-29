@@ -182,6 +182,8 @@ async fn replace(root: &Path, file: &str, bytes: &[u8], mode: &str) -> Result<()
                 .set_permissions(std::fs::Permissions::from_mode(bits))
                 .await?;
         }
+        #[cfg(not(unix))]
+        let _ = mode;
         fs::rename(&temp, target).await
     }
     .await;
