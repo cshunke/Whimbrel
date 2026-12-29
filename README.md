@@ -1,21 +1,52 @@
+<p align="center"><img src="src-tauri/icons/128x128.png" alt="" width="88"></p>
+
 # Kestrel
 
-English | [简体中文](README.zh-CN.md)
+**One desktop app for Git and Subversion (SVN).**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Keep code in Git and artwork in SVN? Open your existing projects in Kestrel and switch workspaces to stage individual hunks, compare images with a slider, or trace a line of code back to the revision that changed it.
 
-A native desktop Git and Subversion (SVN) client inspired by Cornerstone, built with **Tauri 2 + Rust + Vue 3 + Tailwind CSS v4** for macOS, Windows, and Linux.
+Free and open source · macOS, Windows, and Linux · English and Simplified Chinese
 
-## Architecture
+[**Run from source**](#development) · [Follow releases](https://github.com/cshunke/kestrel/releases) · [Report an issue](https://github.com/cshunke/kestrel/issues) · [简体中文](README.zh-CN.md)
 
-```text
-kestrel/
-├── crates/kestrel-core/   # Rust Git and SVN CLI engines, workspace detection, credential store, config
-├── src-tauri/             # Tauri 2 shell (Overlay titlebar on macOS, file watcher, OS integration)
-└── apps/desktop/          # Vue 3 + TypeScript + Pinia + Tailwind v4 Cornerstone UI
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/ui-preview/working-copy-dark.png">
+    <img src=".github/ui-preview/working-copy-light.png" alt="Kestrel showing an SVN working copy with changed files and a side-by-side diff" width="900">
+  </picture>
+</p>
 
-## Application
+## Everyday workflows
+
+- **Split a Git change into focused commits.** Fixed a bug and reformatted the same file? Stage just the hunks that fix the bug and leave the formatting edits in your working tree.
+- **Spot small changes in SVN artwork.** Compare images side by side or drag the overlay slider to check edges, spacing, and colors.
+- **Preview merges and resolve conflicts.** Preview an SVN merge with a dry run. For Git conflicts, compare both versions while editing the result in the center pane.
+- **Bring your own AI assistant.** Connect an OpenAI-compatible endpoint to review selected changes, draft commit messages, or summarize revisions.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Command palette](.github/ui-preview/command-palette.png)<br>**Command palette** — switch workspaces, tabs, and run actions from ⌘K | ![SVN revision log](.github/ui-preview/svn-log.png)<br>**SVN log** — browse revisions with a per-file diff preview |
+| ![Git history](.github/ui-preview/git-history.png)<br>**Git history** — follow the branch graph and inspect any commit | ![Git changes](.github/ui-preview/git-changes.png)<br>**Git changes** — stage or unstage files and individual hunks |
+
+## Open a project
+
+Install the command-line tool your project needs (`git` or `svn`), then [run Kestrel from source](#development).
+
+| Project | How to open it |
+| --- | --- |
+| Existing local project | Choose **Workspaces → + → Local Folder**. Selecting a Git subdirectory opens the repository root. |
+| Git repository | Choose **Git Clone**, enter a URL or local path, and select a new or empty destination. |
+| SVN repository | Select a directory in the remote repository browser and choose **Checkout**. |
+
+Git uses your system Git credential helper or SSH agent. Kestrel manages SVN bookmarks and credentials separately. Older workspaces without a version control type default to SVN.
+
+## Feature reference
+
+<details>
+<summary>Workspaces, settings, and AI</summary>
 
 - **Command Palette** (⌘K): switch workspace, repository, or tab, and run common actions such as update, commit, branch/merge, shelves, health check, Show in File Manager, Open in Terminal, or the working-copy graph.
 - **Settings** (⌘,): Light / Dark / System theme, accent color, app icon, language (English, 简体中文, System), font sizes, default view and diff modes, global ignore patterns, external diff / merge / editor / terminal tools, SVN binary path, HTTP proxy, and the AI endpoint, model, and prompt templates.
@@ -23,13 +54,10 @@ kestrel/
 - **Live file watching** refreshes the active workspace when files change outside Kestrel.
 - **AI assistant** (optional): talks to an OpenAI-compatible endpoint with the API key held in the OS credential store (macOS Keychain, Windows Credential Manager, Secret Service on Linux). It generates commit messages, reviews selected changes, summarizes revisions, suggests conflict resolutions, and answers questions with tool access to the workspace (status, diffs, log, blame, properties, health, shelves, remote listing).
 
-## Open a project
+</details>
 
-Choose **Workspaces → + → Local Folder** to add a Git working tree or SVN working copy. A Git subdirectory opens at its repository root. Existing workspace entries without a version control type are treated as SVN.
-
-Use **Git Clone** with a repository URL or local path and a new or empty destination. Git uses the credentials available to the system Git CLI. Configure the credential helper or SSH agent in advance. SVN bookmarks and stored credentials remain separate.
-
-### Git
+<details>
+<summary>Git branches, history, and conflicts</summary>
 
 - Review staged and unstaged text and image changes separately. Stage and unstage files or individual hunks without touching the working tree. Discard restores a tracked file from the index and preserves staged edits.
 - Commit the index with **⌘ Enter** in the message field. Amend replaces the last commit and keeps its message if the field is empty.
@@ -40,17 +68,22 @@ Use **Git Clone** with a repository URL or local path and a new or empty destina
 - Right-click a commit or open its **…** menu to copy the full hash, check out a detached HEAD, cherry-pick, revert, or reset. Commit or stash tracked edits before changing history. Soft reset preserves the index, while mixed reset restores the index to the selected commit. Both keep working files.
 - Resolve merge, rebase, cherry-pick, or revert conflicts in the three-pane conflict editor (Ours / Result / Theirs + Base inspection, per-conflict and whole-file choices, binary and delete-conflict handling), then choose **Continue** or **Abort**. Cherry-picking and reverting merge commits are unsupported.
 
-### SVN
+</details>
 
-- **Cornerstone 3-Pane Workspace**: Working Copies + Repositories dual sidebar, macOS Overlay titlebar, Light & Dark theme toggle.
+<details>
+<summary>SVN working copies, image comparison, and merges</summary>
+
+- **3-Pane Workspace**: Working Copies + Repositories dual sidebar, macOS Overlay titlebar, Light & Dark theme toggle.
 - **Working Copy**: Flat / Directory Tree modes, status filters (`Changed`, `Conflicted`, `Unversioned`, `Locked`, `All`), real-time search, **Changelist** grouping, **Lock / Unlock**, **Cleanup**, and inline conflict resolution (`Mine` / `Theirs` / `Resolved`).
 - **Shelves**: save the selected files, or every changed versioned file, as a local patch, then restore or delete it later.
 - **Health**: working copy summary with revision, mixed-revision and last-changed details, and counts for modified, added, deleted, conflicted, missing, unversioned, and locked items.
 - **Commit checks**: the commit dialog flags advisory issues before committing — large files, conflict markers, trailing whitespace, mixed line endings, missing final newline, secret-looking strings, and debug prints. Warnings never block the commit.
 - **Diff Viewer**: Side-by-side & Unified text diff, plus **Image Side-by-Side & Overlay Slider** comparison for PNG/JPG/WebP/GIF/SVG assets.
-- **Commit / Log / Blame / Repo Browser**: Checked-file commit dialog with recent message history, searchable revision log with per-file diff, line-by-line blame, and remote repository browser with checkout.
+- **Commit / Log / Blame / Repo Browser**: Checked-file commit dialog with recent message history, searchable revision log with per-file diff, line-by-line blame, and a remote repository browser for checking out directories.
 - **Branch / Switch / Merge**: Switch URL, Merge (with Dry Run preview), and Branch/Tag creation (`svn copy`).
 - **Native Integration**: Credentials stored in the OS credential store, Show in File Manager, Open in Terminal, and a live **SVN Transcript** console.
+
+</details>
 
 ## Development
 
@@ -69,6 +102,15 @@ make build      # Build the native bundle for the host OS
 ```
 
 `make build` (or `bun run tauri build`) bundles for the host platform: `.app` / `.dmg` on macOS, MSI / NSIS on Windows, `.deb` / `.rpm` / AppImage on Linux. On Windows use the `bun run` scripts directly, or `make` from Git Bash / WSL.
+
+### Architecture
+
+```text
+kestrel/
+├── crates/kestrel-core/   # Rust Git and SVN CLI engines, workspace detection, credential store, config
+├── src-tauri/             # Tauri 2 shell (Overlay titlebar on macOS, file watcher, OS integration)
+└── apps/desktop/          # Vue 3 + TypeScript + Pinia + Tailwind v4 UI
+```
 
 ### Releasing
 
