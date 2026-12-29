@@ -24,6 +24,16 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version v$VERSION"
             exit 1
           fi
+          # Keep Cargo.toml the only version: the app crate inherits it and the
+          # Tauri config must not override it with its own key.
+          if ! grep -q '^version\.workspace = true' src-tauri/Cargo.toml; then
+            echo "::error::src-tauri/Cargo.toml must keep version.workspace = true"
+            exit 1
+          fi
+          if grep -q '"version"' src-tauri/tauri.conf.json; then
+            echo "::error::src-tauri/tauri.conf.json declares its own version; remove it so the bundle keeps inheriting Cargo.toml"
+            exit 1
+          fi
 
   gates:
     name: Release gates

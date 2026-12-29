@@ -128,7 +128,7 @@ kestrel/
 
 ### Releasing
 
-1. Bump `version` in the root `Cargo.toml` (`[workspace.package]`) — it is the single source of version truth.
+1. Bump `version` in the root `Cargo.toml` (`[workspace.package]`) — it is the single source of version truth. `src-tauri/Cargo.toml` inherits it via `version.workspace = true` and `tauri.conf.json` declares no `version`, so nothing else needs bumping; the release workflow fails if either of those stops being true.
 2. Commit, then push the matching tag: `git tag v0.2.0 && git push origin v0.2.0`.
 3. The `Release` workflow aborts if the tag does not match `Cargo.toml` or if the release gates fail. It then builds macOS (arm64 + x86_64), Windows x64, and Linux x64 AppImage bundles, publishes the GitHub Release, and uploads `latest.json` for the Application Update endpoint. Tags containing a hyphen (for example `v0.2.0-rc.1`) are published as prereleases.
 
