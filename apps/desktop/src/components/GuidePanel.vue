@@ -6,6 +6,7 @@ import { splitAiAnswer } from "@/lib/aiAnswerDetail";
 import { useGuideStore } from "@/stores/guide";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
+import { canRunGuideAction, isGuideActionAllowed } from "@/lib/guideActions";
 
 const guide = useGuideStore();
 const ws = useWorkspaceStore();
@@ -15,6 +16,10 @@ const detailExpanded = ref(false);
 const answerParts = computed(() => splitAiAnswer(guide.panel?.answer ?? ""));
 const renderedSummary = computed(() => renderAssistantMarkdown(answerParts.value.summary));
 const renderedDetail = computed(() => renderAssistantMarkdown(answerParts.value.detail));
+const canDoIt = computed(() => {
+  const id = guide.panel?.actionId;
+  return Boolean(id && isGuideActionAllowed(id) && canRunGuideAction(ws, id));
+});
 
 watch(
   () => guide.panel?.answer,
@@ -104,9 +109,18 @@ watch(
       </div>
 
       <div
-        class="px-4 py-2.5 border-t flex justify-end"
+        class="px-4 py-2.5 border-t flex items-center justify-end gap-2"
         style="background: var(--bg-window); border-color: var(--border)"
       >
+        <button
+          v-if="canDoIt"
+          type="button"
+          class="px-3 py-1.5 rounded-md text-xs font-medium text-white"
+          style="background: var(--accent)"
+          @click="void guide.runAction()"
+        >
+          {{ t("guideDoIt") }}
+        </button>
         <button
           class="px-3 py-1.5 rounded-md text-xs font-medium border"
           style="border-color: var(--border)"

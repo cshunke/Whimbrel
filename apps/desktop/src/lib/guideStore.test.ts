@@ -136,4 +136,32 @@ describe("Guide store contract", () => {
     expect(guide.panel).toBeNull();
     expect(ws.showSettingsModal).toBe(true);
   });
+
+  it("runs a whitelisted action from the panel and ignores unknown/absent ids", async () => {
+    vi.spyOn(api, "guideAsk").mockResolvedValue(
+      '{"answer":"Open AI settings.","actionId":"open-ai-settings"}'
+    );
+    const { ws, guide } = setup();
+
+    await guide.askGuide("AI 没配置怎么办？");
+    expect(guide.panel?.actionId).toBe("open-ai-settings");
+
+    const ran = await guide.runAction();
+    expect(ran).toBe(true);
+    expect(guide.panel).toBeNull();
+    expect(ws.showSettingsModal).toBe(true);
+    expect(ws.settingsTab).toBe("ai");
+
+    // Absent or non-whitelisted action ids cannot trigger anything.
+    expect(await guide.runAction()).toBe(false);
+    guide.panel = {
+      loading: false,
+      question: "q",
+      answer: "a",
+      actionId: "not-allowed",
+      error: null,
+    };
+    expect(await guide.runAction()).toBe(false);
+    expect(guide.panel?.actionId).toBe("not-allowed");
+  });
 });

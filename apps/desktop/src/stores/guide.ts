@@ -9,7 +9,12 @@ import {
   parseGuideResponse,
   type GuidePromptContext,
 } from "@/lib/guidePrompt";
-import { GUIDE_ACTION_IDS, isGuideActionAllowed } from "@/lib/guideActions";
+import {
+  GUIDE_ACTION_IDS,
+  canRunGuideAction,
+  executeGuideAction,
+  isGuideActionAllowed,
+} from "@/lib/guideActions";
 import { useWorkspaceStore } from "@/stores/workspace";
 
 export interface GuidePanelState {
@@ -95,10 +100,20 @@ export const useGuideStore = defineStore("guide", () => {
     }
   }
 
+  /** Run the panel's whitelisted "去做" action through existing Operations/Tools. */
+  async function runAction(): Promise<boolean> {
+    const id = panel.value?.actionId;
+    const ws = useWorkspaceStore();
+    if (!id || !isGuideActionAllowed(id) || !canRunGuideAction(ws, id)) return false;
+    close();
+    return await executeGuideAction(ws, id);
+  }
+
   return {
     panel,
     isOpen,
     askGuide,
+    runAction,
     close,
   };
 });

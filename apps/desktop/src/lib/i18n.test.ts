@@ -40,6 +40,7 @@ it.each([
   "guideThinking",
   "guideUnknown",
   "guideDoIt",
+  "guideActionConfirmDesc",
   "guideQuestionView",
   "guideQuestionOperation",
   "guideQuestionError",
