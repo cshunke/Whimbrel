@@ -18,7 +18,12 @@ import {
 import { open } from "@tauri-apps/plugin-dialog";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
-import { contextMenuOpenSource, type ContextMenuAnchor } from "@/lib/contextMenu";
+import {
+  contextMenuOpenSource,
+  isContextMenuKeyEvent,
+  type ContextMenuOpenSource,
+} from "@/lib/contextMenu";
+import { deriveCheckoutFolderName } from "@/lib/repoUrl";
 import type { RepoListEntry } from "@/types/svn";
 import FileTypeIcon from "./FileTypeIcon.vue";
 import ContextMenu from "./ContextMenu.vue";
@@ -71,7 +76,7 @@ function onNewFolderBlur() {
     creatingFolder.value = false;
   }
 }
-const ctxMenu = ref<{ anchor: ContextMenuAnchor; keyboard: boolean; entry: RepoListEntry } | null>(null);
+const ctxMenu = ref<(ContextMenuOpenSource & { entry: RepoListEntry }) | null>(null);
 
 function parentUrl(url: string): string | null {
   const trimmed = url.replace(/\/+$/, "");
@@ -123,7 +128,7 @@ async function checkoutUrl(url: string) {
     title: t("selectCheckoutDest"),
   });
   if (typeof selected === "string" && selected) {
-    const folderName = url.split("/").filter(Boolean).pop() || "checkout";
+    const folderName = deriveCheckoutFolderName(url);
     await store.checkoutRepo(url, `${selected}/${folderName}`, store.activeRepo?.username || undefined);
   }
 }
@@ -199,10 +204,11 @@ async function bookmarkSubpath(entry: RepoListEntry) {
   await store.addRepository(entry.name, entry.url, store.activeRepo?.username || undefined);
 }
 
-function openCtx(e: MouseEvent, entry: RepoListEntry) {
+function openCtx(e: MouseEvent | KeyboardEvent, entry: RepoListEntry) {
+  if (e instanceof KeyboardEvent && !isContextMenuKeyEvent(e)) return;
   e.preventDefault();
-  const { anchor, keyboard } = contextMenuOpenSource(e);
-  ctxMenu.value = { anchor, keyboard, entry };
+  if (e instanceof KeyboardEvent) e.stopPropagation();
+  ctxMenu.value = { ...contextMenuOpenSource(e), entry };
 }
 
 function formatSize(bytes?: number | null): string {
@@ -373,8 +379,10 @@ function formatSize(bytes?: number | null): string {
             :key="entry.url"
             class="group border-b hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
             style="border-color: var(--border-subtle)"
+            tabindex="0"
             @dblclick="entry.kind === 'dir' ? store.browseRepo(entry.url) : store.openRemoteLog(entry.url)"
             @contextmenu="openCtx($event, entry)"
+            @keydown="openCtx($event, entry)"
           >
             <td class="px-3 py-2 flex items-center gap-2">
               <Folder v-if="entry.kind === 'dir'" class="w-4 h-4 text-info shrink-0" />
@@ -457,6 +465,7 @@ function formatSize(bytes?: number | null): string {
       :open="!!ctxMenu"
       :anchor="ctxMenu?.anchor ?? null"
       :keyboard="ctxMenu?.keyboard ?? false"
+      :label="t('contextMenuLabel')"
       @close="ctxMenu = null"
     >
       <template v-if="ctxMenu">

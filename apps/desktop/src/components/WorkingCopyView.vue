@@ -31,7 +31,11 @@ import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from "reka-ui";
 import { splitFilePath } from "@/lib/gitRefs";
 import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { buildStatusTreeRows, statusBadge, type StatusTreeRow } from "@/lib/statusTree";
-import { contextMenuOpenSource, type ContextMenuAnchor } from "@/lib/contextMenu";
+import {
+  contextMenuOpenSource,
+  isContextMenuKeyEvent,
+  type ContextMenuOpenSource,
+} from "@/lib/contextMenu";
 import { resolveChangesListKey, type KeyboardTargetLike } from "@/lib/changesKeyboard";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
@@ -70,15 +74,13 @@ function commitChangelist(name: string) {
 }
 
 // Context menu
-const ctxMenu = ref<{ anchor: ContextMenuAnchor; keyboard: boolean; entry: StatusEntry } | null>(null);
-function openContextMenu(e: MouseEvent, entry: StatusEntry) {
+const ctxMenu = ref<(ContextMenuOpenSource & { entry: StatusEntry }) | null>(null);
+function openContextMenu(e: MouseEvent | KeyboardEvent, entry: StatusEntry) {
+  if (e instanceof KeyboardEvent && !isContextMenuKeyEvent(e)) return;
   e.preventDefault();
+  if (e instanceof KeyboardEvent) e.stopPropagation();
   store.selectFile(entry.path);
-  const { anchor, keyboard } = contextMenuOpenSource(e);
-  ctxMenu.value = { anchor, keyboard, entry };
-}
-function closeCtx() {
-  ctxMenu.value = null;
+  ctxMenu.value = { ...contextMenuOpenSource(e), entry };
 }
 
 const filters = computed<{ id: StatusFilter; label: string }[]>(() => [
@@ -285,11 +287,7 @@ function onListKeyDown(e: KeyboardEvent) {
   const target = (
     e.target instanceof HTMLElement ? e.target : document.activeElement
   ) as KeyboardTargetLike | null;
-  const action = resolveChangesListKey(e.key, target, { contextMenuOpen: !!ctxMenu.value });
-  if (action === "close-context-menu") {
-    closeCtx();
-    return;
-  }
+  const action = resolveChangesListKey(e.key, target);
   if (store.anyModalOpen) return;
   if (!action) return;
   const items = store.filteredStatus;
@@ -524,7 +522,9 @@ onUnmounted(() => {
                   store.selectedFilePath === row.path ? 'var(--bg-selected)' : 'transparent',
                 paddingLeft: `${8 + row.depth * 16}px`,
               }"
+              tabindex="0"
               @click="handleTreeRowClick(row)"
+              @keydown="row.entry && openContextMenu($event, row.entry)"
               @contextmenu="row.entry && openContextMenu($event, row.entry)"
             >
               <button
@@ -648,7 +648,9 @@ onUnmounted(() => {
                   store.selectedFilePath === entry.path ? 'var(--bg-selected)' : 'transparent',
                 paddingLeft: `${10 + depthIndent(entry.path)}px`,
               }"
+              tabindex="0"
               @click="store.selectFile(entry.path)"
+              @keydown="openContextMenu($event, entry)"
               @contextmenu="openContextMenu($event, entry)"
             >
               <input
@@ -808,7 +810,8 @@ onUnmounted(() => {
       :open="!!ctxMenu"
       :anchor="ctxMenu?.anchor ?? null"
       :keyboard="ctxMenu?.keyboard ?? false"
-      @close="closeCtx"
+      :label="t('contextMenuLabel')"
+      @close="ctxMenu = null"
     >
       <template v-if="ctxMenu">
         <ContextMenuItem

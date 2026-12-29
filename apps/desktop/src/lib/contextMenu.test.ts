@@ -3,6 +3,7 @@ import {
   clampContextMenuPosition,
   contextMenuAnchorPoint,
   contextMenuOpenSource,
+  isContextMenuKeyEvent,
   isKeyboardContextMenu,
   isMenuNavigationKey,
   nextMenuItemIndex,
@@ -24,6 +25,11 @@ describe("contextMenuAnchorPoint", () => {
 
   it("falls back to the rect top when bottom is missing", () => {
     expect(contextMenuAnchorPoint({ left: 12, top: 30 })).toEqual({ x: 12, y: 30 });
+  });
+
+  it("treats a DOMRect-like anchor as a rect even though it exposes x/y aliases", () => {
+    const domRectLike = { x: 70, y: 10, left: 20, top: 40, right: 120, bottom: 110, width: 100, height: 70 };
+    expect(contextMenuAnchorPoint(domRectLike)).toEqual({ x: 20, y: 110 });
   });
 });
 
@@ -110,6 +116,18 @@ describe("isMenuNavigationKey", () => {
   });
 });
 
+describe("isContextMenuKeyEvent", () => {
+  it("recognizes the ContextMenu key and Shift+F10", () => {
+    expect(isContextMenuKeyEvent({ key: "ContextMenu", shiftKey: false })).toBe(true);
+    expect(isContextMenuKeyEvent({ key: "F10", shiftKey: true })).toBe(true);
+  });
+
+  it("ignores F10 without Shift and ordinary keys", () => {
+    expect(isContextMenuKeyEvent({ key: "F10", shiftKey: false })).toBe(false);
+    expect(isContextMenuKeyEvent({ key: "Enter", shiftKey: true })).toBe(false);
+  });
+});
+
 describe("context menu open source", () => {
   it("treats a pointer right-click as a point anchor", () => {
     const event = { button: 2, clientX: 320, clientY: 240 };
@@ -130,6 +148,20 @@ describe("context menu open source", () => {
       anchor: { left: 40, top: 60, right: 140, bottom: 90 },
       keyboard: true,
     });
+  });
+
+  it("keeps macOS ctrl+click anchored at the pointer instead of treating it as keyboard", () => {
+    const event = { button: 0, clientX: 140, clientY: 220 };
+    expect(isKeyboardContextMenu(event)).toBe(false);
+    expect(contextMenuOpenSource(event)).toEqual({
+      anchor: { x: 140, y: 220 },
+      keyboard: false,
+    });
+  });
+
+  it("treats a right-click at the origin as a pointer open", () => {
+    const event = { button: 2, clientX: 0, clientY: 0 };
+    expect(isKeyboardContextMenu(event)).toBe(false);
   });
 
   it("falls back to the event point when a keyboard open has no rect", () => {

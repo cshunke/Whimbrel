@@ -25,7 +25,11 @@ import {
 } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
-import { contextMenuOpenSource, type ContextMenuAnchor } from "@/lib/contextMenu";
+import {
+  contextMenuOpenSource,
+  isContextMenuKeyEvent,
+  type ContextMenuOpenSource,
+} from "@/lib/contextMenu";
 import { api } from "@/lib/tauri";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
 import ContextMenu from "./ContextMenu.vue";
@@ -242,13 +246,13 @@ async function submitRelocate() {
   await store.relocateWorkingCopy(m.wcPath, m.fromUrl.trim(), m.toUrl.trim());
 }
 
-const itemMenu = ref<{
-  anchor: ContextMenuAnchor;
-  keyboard: boolean;
-  kind: "wc" | "repo";
-  id: string;
-  currentGroup?: string | null;
-} | null>(null);
+const itemMenu = ref<
+  (ContextMenuOpenSource & {
+    kind: "wc" | "repo";
+    id: string;
+    currentGroup?: string | null;
+  }) | null
+>(null);
 
 const wcGroups = computed(() => {
   const set = new Set<string>(store.config.wcGroups || []);
@@ -364,10 +368,16 @@ function confirmRemoveRepo(id: string, name: string) {
   });
 }
 
-function openItemMenu(e: MouseEvent, kind: "wc" | "repo", id: string, currentGroup?: string | null) {
+function openItemMenu(
+  e: MouseEvent | KeyboardEvent,
+  kind: "wc" | "repo",
+  id: string,
+  currentGroup?: string | null
+) {
+  if (e instanceof KeyboardEvent && !isContextMenuKeyEvent(e)) return;
   e.preventDefault();
-  const { anchor, keyboard } = contextMenuOpenSource(e);
-  itemMenu.value = { anchor, keyboard, kind, id, currentGroup };
+  if (e instanceof KeyboardEvent) e.stopPropagation();
+  itemMenu.value = { ...contextMenuOpenSource(e), kind, id, currentGroup };
 }
 
 function confirmRemoveRepoFromMenu() {
@@ -600,9 +610,11 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                 'sidebar-item-active': store.activeWcId === wc.id && store.activeTab !== 'repo',
                 'opacity-40': dragItem?.kind === 'wc' && dragItem.id === wc.id,
               }"
+              tabindex="0"
               @pointerdown="onItemPointerDown($event, 'wc', wc.id, wc.name)"
               @click="store.selectWorkingCopy(wc.id)"
               @contextmenu="openItemMenu($event, 'wc', wc.id, wc.group)"
+              @keydown="openItemMenu($event, 'wc', wc.id, wc.group)"
             >
               <WorkspaceIcon :kind="wc.kind" class="size-[22px] shrink-0" />
               <div class="min-w-0 flex-1 leading-tight">
@@ -689,9 +701,11 @@ onUnmounted(() => store.setLocalModal("relocate", false));
               'sidebar-item-active': store.activeWcId === wc.id && store.activeTab !== 'repo',
               'opacity-40': dragItem?.kind === 'wc' && dragItem.id === wc.id,
             }"
+            tabindex="0"
             @pointerdown="onItemPointerDown($event, 'wc', wc.id, wc.name)"
             @click="store.selectWorkingCopy(wc.id)"
             @contextmenu="openItemMenu($event, 'wc', wc.id, wc.group)"
+            @keydown="openItemMenu($event, 'wc', wc.id, wc.group)"
           >
             <WorkspaceIcon :kind="wc.kind" class="size-[22px] shrink-0" />
             <div class="min-w-0 flex-1 leading-tight">
@@ -904,9 +918,11 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                   ? 'background: var(--bg-selected)'
                   : ''
               "
+              tabindex="0"
               @pointerdown="onItemPointerDown($event, 'repo', repo.id, repo.name)"
               @click="store.selectRepository(repo.id)"
               @contextmenu="openItemMenu($event, 'repo', repo.id, repo.group)"
+              @keydown="openItemMenu($event, 'repo', repo.id, repo.group)"
             >
               <Globe class="w-4 h-4 shrink-0" style="color: var(--text-secondary)" />
               <div class="min-w-0 flex-1">
@@ -950,9 +966,11 @@ onUnmounted(() => store.setLocalModal("relocate", false));
                 : ''
             "
             :class="{ 'opacity-40': dragItem?.kind === 'repo' && dragItem.id === repo.id }"
+            tabindex="0"
             @pointerdown="onItemPointerDown($event, 'repo', repo.id, repo.name)"
             @click="store.selectRepository(repo.id)"
             @contextmenu="openItemMenu($event, 'repo', repo.id, repo.group)"
+            @keydown="openItemMenu($event, 'repo', repo.id, repo.group)"
           >
             <Globe class="w-4 h-4 shrink-0" style="color: var(--text-secondary)" />
             <div class="min-w-0 flex-1">
@@ -1017,11 +1035,12 @@ onUnmounted(() => store.setLocalModal("relocate", false));
       :open="!!itemMenu"
       :anchor="itemMenu?.anchor ?? null"
       :keyboard="itemMenu?.keyboard ?? false"
+      :label="t('contextMenuLabel')"
       @close="itemMenu = null"
     >
       <template v-if="itemMenu">
         <template v-if="itemMenuGroups.length > 0">
-          <div class="ctx-label">{{ t("moveToGroup") }}</div>
+          <div class="ctx-label" role="presentation">{{ t("moveToGroup") }}</div>
           <ContextMenuItem
             v-for="g in itemMenuGroups"
             :key="g"

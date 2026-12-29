@@ -32,7 +32,7 @@ export interface ContextMenuViewport {
 export const CONTEXT_MENU_MARGIN = 8;
 
 export function isContextMenuPoint(anchor: ContextMenuAnchor): anchor is ContextMenuPoint {
-  return "x" in anchor;
+  return !("left" in anchor);
 }
 
 /**
@@ -41,11 +41,9 @@ export function isContextMenuPoint(anchor: ContextMenuAnchor): anchor is Context
  */
 export function contextMenuAnchorPoint(anchor: ContextMenuAnchor): ContextMenuPoint {
   if (isContextMenuPoint(anchor)) return { x: anchor.x, y: anchor.y };
-  const height =
-    anchor.height ?? (anchor.bottom !== undefined ? anchor.bottom - anchor.top : 0);
   return {
     x: anchor.left,
-    y: anchor.bottom ?? anchor.top + height,
+    y: anchor.bottom ?? anchor.top + (anchor.height ?? 0),
   };
 }
 
@@ -75,6 +73,13 @@ export type MenuNavigationKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
 
 export function isMenuNavigationKey(key: string): key is MenuNavigationKey {
   return key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End";
+}
+
+/** Keyboard shortcuts that open a context menu on the focused element. */
+export function isContextMenuKeyEvent(
+  event: Pick<KeyboardEvent, "key" | "shiftKey">
+): boolean {
+  return event.key === "ContextMenu" || (event.shiftKey && event.key === "F10");
 }
 
 /**
@@ -124,14 +129,14 @@ function rectFromTarget(target: unknown): ContextMenuRect | null {
 
 /**
  * A contextmenu event comes from the keyboard (Menu key / Shift+F10) when it
- * has no right mouse button and either reports no pointer coordinates or was
- * re-targeted to (0, 0). Pointer right-clicks keep their cursor point.
+ * carries no pointer coordinates and was not the right mouse button. Pointer
+ * gestures such as a right-click or macOS ctrl+click keep their cursor point.
  */
 export function isKeyboardContextMenu(event: ContextMenuEventLike): boolean {
   const button = event.button ?? 0;
   const x = event.clientX ?? 0;
   const y = event.clientY ?? 0;
-  return button !== 2 || (x === 0 && y === 0);
+  return button !== 2 && x === 0 && y === 0;
 }
 
 /**

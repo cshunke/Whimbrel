@@ -38,7 +38,7 @@
   --scrollbar-thumb: rgba(100, 116, 139, 0.36);
   --scrollbar-thumb-hover: rgba(100, 116, 139, 0.56);
   --scrollbar-track: transparent;
-  /* Layer stack: content < context menus < modals (60–75) < command palette (80) < confirm (90). */
+  /* Shared layer between content and the confirm/palette overlays. */
   --z-context-menu: 55;
   accent-color: var(--accent);
 }

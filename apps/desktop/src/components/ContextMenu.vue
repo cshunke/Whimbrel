@@ -14,7 +14,7 @@ const props = withDefaults(
     keyboard?: boolean;
     label?: string;
   }>(),
-  { anchor: null, keyboard: false, label: undefined }
+  { anchor: null, keyboard: false }
 );
 
 const emit = defineEmits<{ (e: "close"): void }>();
@@ -33,14 +33,19 @@ const menuStyle = computed(() => ({
   top: `${position.value.top}px`,
 }));
 
+function isEnabledMenuItem(item: HTMLElement): boolean {
+  return (
+    !item.hasAttribute("disabled") &&
+    item.getAttribute("aria-disabled") !== "true" &&
+    item.getAttribute("aria-hidden") !== "true"
+  );
+}
+
 function enabledItems(): HTMLElement[] {
   const root = menuEl.value;
   if (!root) return [];
   return Array.from(root.querySelectorAll<HTMLElement>('[role="menuitem"]')).filter(
-    (item) =>
-      !item.hasAttribute("disabled") &&
-      item.getAttribute("aria-disabled") !== "true" &&
-      item.getAttribute("aria-hidden") !== "true"
+    isEnabledMenuItem
   );
 }
 
@@ -99,12 +104,6 @@ function detachListeners() {
 }
 
 function onMenuKeyDown(event: KeyboardEvent) {
-  if (event.key === "Escape") {
-    event.preventDefault();
-    event.stopPropagation();
-    close();
-    return;
-  }
   if (isMenuNavigationKey(event.key)) {
     const items = enabledItems();
     if (items.length === 0) return;
@@ -121,8 +120,7 @@ function onMenuKeyDown(event: KeyboardEvent) {
       active &&
       menuEl.value?.contains(active) &&
       active.getAttribute("role") === "menuitem" &&
-      !active.hasAttribute("disabled") &&
-      active.getAttribute("aria-disabled") !== "true"
+      isEnabledMenuItem(active)
     ) {
       event.preventDefault();
       event.stopPropagation();
@@ -132,15 +130,18 @@ function onMenuKeyDown(event: KeyboardEvent) {
   }
   if (event.key === " " || event.key === "Spacebar") {
     event.stopPropagation();
+    return;
+  }
+  if (event.key === "Tab") {
+    event.stopPropagation();
+    close();
   }
 }
 
 function onMenuClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   const item = target?.closest<HTMLElement>('[role="menuitem"]');
-  if (!item) return;
-  if (item.hasAttribute("disabled") || item.getAttribute("aria-disabled") === "true") return;
-  if (menuEl.value && !menuEl.value.contains(item)) return;
+  if (!item || !isEnabledMenuItem(item)) return;
   close();
 }
 
@@ -217,7 +218,7 @@ onBeforeUnmount(() => {
 .context-menu {
   position: fixed;
   z-index: var(--z-context-menu);
-  width: 13rem;
+  width: 13rem; /* keep in sync with ESTIMATED_MENU_WIDTH */
   max-height: calc(100vh - 16px);
   overflow-y: auto;
   padding-top: 0.375rem;

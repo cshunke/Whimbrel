@@ -6,6 +6,7 @@ withDefaults(defineProps<{ disabled?: boolean }>(), { disabled: false });
   <button
     type="button"
     role="menuitem"
+    tabindex="-1"
     class="ctx-item"
     :disabled="disabled"
     :aria-disabled="disabled ? 'true' : undefined"
@@ -28,15 +29,18 @@ withDefaults(defineProps<{ disabled?: boolean }>(), { disabled: false });
   transition: background-color 0.1s ease;
   outline: none;
 }
-.ctx-item:hover:not(:disabled),
-.ctx-item:focus {
+.ctx-item:hover:not(:disabled) {
   background: var(--bg-hover);
 }
-.ctx-item:active:not(:disabled) {
+.ctx-item:focus {
   background: var(--bg-selected);
+  outline: none;
 }
 .ctx-item:focus-visible {
   outline: none;
+}
+.ctx-item:active:not(:disabled) {
+  background: var(--bg-selected);
 }
 .ctx-item:disabled {
   opacity: 0.45;
