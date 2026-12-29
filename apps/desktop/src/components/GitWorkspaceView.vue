@@ -40,8 +40,15 @@ import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { isGitChangedCode } from "@/lib/commitSelection";
+import {
+  contextMenuOpenSource,
+  isContextMenuKeyEvent,
+  type ContextMenuOpenSource,
+} from "@/lib/contextMenu";
 import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
+import ContextMenu from "./ContextMenu.vue";
+import ContextMenuItem from "./ContextMenuItem.vue";
 
 const GitConflictEditor = defineAsyncComponent(() => import("./GitConflictEditor.vue"));
 const GitHistoryView = defineAsyncComponent(() => import("./GitHistoryView.vue"));
@@ -540,23 +547,17 @@ const { data: lines, pending: blameLoading } = usePreview(() => {
   return tab.value === "blame" && blameTarget.value && status.value ? git.blame(path, blameTarget.value.file) : null;
 });
 
-const fileCtx = ref<{ x: number; y: number; source: "working" | "staged"; file: GitFile } | null>(null);
-function openFileCtx(event: MouseEvent, source: "working" | "staged", file: GitFile) {
+const fileCtx = ref<
+  (ContextMenuOpenSource & { source: "working" | "staged"; file: GitFile }) | null
+>(null);
+function openFileCtx(event: MouseEvent | KeyboardEvent, source: "working" | "staged", file: GitFile) {
+  if (event instanceof KeyboardEvent && !isContextMenuKeyEvent(event)) return;
   event.preventDefault();
   event.stopPropagation();
   if (!file.conflicted) selection.value = { source, file: file.path };
-  fileCtx.value = {
-    x: Math.max(8, Math.min(event.clientX, window.innerWidth - 220)),
-    y: Math.max(8, Math.min(event.clientY, window.innerHeight - 280)),
-    source,
-    file,
-  };
-}
-function closeFileCtx() {
-  fileCtx.value = null;
+  fileCtx.value = { ...contextMenuOpenSource(event), source, file };
 }
 async function copyFilePath(relPath: string) {
-  closeFileCtx();
   try {
     await navigator.clipboard.writeText(relPath);
     store.notify("success", t("pathCopied"));
@@ -565,7 +566,6 @@ async function copyFilePath(relPath: string) {
   }
 }
 async function revealGitFile(relPath: string) {
-  closeFileCtx();
   try {
     await api.revealInFinder(`${path}/${relPath}`);
   } catch (error) {
@@ -805,7 +805,9 @@ async function revealGitFile(relPath: string) {
                       :data-git-change-row="`${group.source}:${file.path}`"
                       class="group/row row flex items-center gap-1 px-2"
                       :class="{ selected: selectedChange?.source === group.source && selectedChange.file === file.path }"
+                      tabindex="0"
                       @contextmenu="openFileCtx($event, group.source, file)"
+                      @keydown="openFileCtx($event, group.source, file)"
                     >
                       <button
                         class="flex items-center gap-1.5 min-w-0 flex-1 text-left py-1.5"
@@ -965,102 +967,78 @@ async function revealGitFile(relPath: string) {
       />
 
       <!-- Git Changed File Context Menu -->
-      <Teleport to="body">
-        <div v-if="fileCtx" class="fixed inset-0 z-[70]" @click="closeFileCtx" @contextmenu.prevent="closeFileCtx" />
-        <div
-          v-if="fileCtx"
-          class="fixed z-[75] w-52 rounded-xl border py-1.5 text-xs overflow-hidden backdrop-blur-md"
-          :style="{
-            left: fileCtx.x + 'px',
-            top: fileCtx.y + 'px',
-            background: 'var(--bg-elevated)',
-            borderColor: 'var(--border)',
-            color: 'var(--text-primary)',
-            boxShadow: 'var(--shadow-lg)',
-          }"
-          @click.stop
-        >
-          <div class="px-3 py-1 text-[11px] font-mono-code truncate" style="color: var(--text-muted)">
+      <ContextMenu
+        :open="!!fileCtx"
+        :anchor="fileCtx?.anchor ?? null"
+        :keyboard="fileCtx?.keyboard ?? false"
+        :label="t('contextMenuLabel')"
+        @close="fileCtx = null"
+      >
+        <template v-if="fileCtx">
+          <div
+            class="px-3 py-1 text-[11px] font-mono-code truncate"
+            role="presentation"
+            style="color: var(--text-muted)"
+          >
             {{ splitFilePath(fileCtx.file.path).name }}
           </div>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem
             v-if="fileCtx.file.conflicted"
-            type="button"
-            class="ref-ctx-item text-warning"
+            class="text-warning"
             :disabled="disabled"
-            @click="store.gitConflictFile = fileCtx.file.path; closeFileCtx()"
+            @click="store.gitConflictFile = fileCtx.file.path"
           >
             <AlertTriangle class="size-3.5 shrink-0" />
             <span>{{ t("gitResolveConflictEllipsis") }}</span>
-          </button>
-          <button
+          </ContextMenuItem>
+          <ContextMenuItem
             v-else
-            type="button"
-            class="ref-ctx-item"
             :disabled="disabled"
-            @click="run({ action: fileCtx.source === 'staged' ? 'unstage' : 'stage', files: [fileCtx.file.path] }); closeFileCtx()"
+            @click="run({ action: fileCtx.source === 'staged' ? 'unstage' : 'stage', files: [fileCtx.file.path] })"
           >
             <Minus v-if="fileCtx.source === 'staged'" class="size-3.5 shrink-0 muted" />
             <Plus v-else class="size-3.5 shrink-0 muted" />
             <span>{{ fileCtx.source === "staged" ? t("gitUnstageFile") : t("gitStageFile") }}</span>
-          </button>
-          <button
+          </ContextMenuItem>
+          <ContextMenuItem
             v-if="fileCtx.source === 'working' && canDiscard(fileCtx.file)"
-            type="button"
-            class="ref-ctx-item text-danger"
+            class="text-danger"
             :disabled="disabled"
-            @click="discard(fileCtx.file); closeFileCtx()"
+            @click="discard(fileCtx.file)"
           >
             <RotateCcw class="size-3.5 shrink-0" />
             <span>{{ t("gitDiscardTip") }}</span>
-          </button>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
-            v-if="!untracked(fileCtx.file)"
-            type="button"
-            class="ref-ctx-item"
-            @click="openFileHistory(fileCtx.file.path); closeFileCtx()"
-          >
+          </ContextMenuItem>
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem v-if="!untracked(fileCtx.file)" @click="openFileHistory(fileCtx.file.path)">
             <History class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitFileHistory") }}</span>
-          </button>
-          <button
+          </ContextMenuItem>
+          <ContextMenuItem
             v-if="!untracked(fileCtx.file) && fileCtx.file.worktree !== 'D' && fileCtx.file.index !== 'D'"
-            type="button"
-            class="ref-ctx-item"
-            @click="showBlame(fileCtx.file.path); closeFileCtx()"
+            @click="showBlame(fileCtx.file.path)"
           >
             <FileClock class="size-3.5 shrink-0 muted" />
             <span>{{ t("tabBlame") }}</span>
-          </button>
-          <button
+          </ContextMenuItem>
+          <ContextMenuItem
             v-if="fileCtx.file.worktree !== 'D'"
-            type="button"
-            class="ref-ctx-item"
-            @click="store.openInEditor(fileCtx.file.path); closeFileCtx()"
+            @click="store.openInEditor(fileCtx.file.path)"
           >
             <FileCode2 class="size-3.5 shrink-0 muted" />
             <span>{{ t("openInEditor") }}</span>
-          </button>
-          <button
-            type="button"
-            class="ref-ctx-item"
-            @click="revealGitFile(fileCtx.file.path)"
-          >
+          </ContextMenuItem>
+          <ContextMenuItem @click="revealGitFile(fileCtx.file.path)">
             <FolderOpen class="size-3.5 shrink-0 muted" />
             <span>{{ t("revealInFinder") }}</span>
-          </button>
-          <button
-            type="button"
-            class="ref-ctx-item"
-            @click="copyFilePath(fileCtx.file.path)"
-          >
+          </ContextMenuItem>
+          <ContextMenuItem @click="copyFilePath(fileCtx.file.path)">
             <Copy class="size-3.5 shrink-0 muted" />
             <span>{{ t("copyRelPath") }}</span>
-          </button>
-        </div>
-      </Teleport>
+          </ContextMenuItem>
+        </template>
+      </ContextMenu>
     </template>
   </div>
 </template>

@@ -8,9 +8,16 @@ import {
 import { open } from "@tauri-apps/plugin-dialog";
 import type { GitManageRequest, GitRefs, GitRemote, GitStash, GitStatus, GitWorktree } from "@/lib/git";
 import { groupRemoteBranches } from "@/lib/gitRefs";
+import {
+  contextMenuOpenSource,
+  isContextMenuKeyEvent,
+  type ContextMenuOpenSource,
+} from "@/lib/contextMenu";
 import { api } from "@/lib/tauri";
 import { useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
+import ContextMenu from "./ContextMenu.vue";
+import ContextMenuItem from "./ContextMenuItem.vue";
 
 const props = defineProps<{
   refs: GitRefs;
@@ -196,7 +203,7 @@ type RefCtxItem =
   | { kind: "stash"; stash: GitStash }
   | { kind: "remoteConfig"; remote: GitRemote }
   | { kind: "worktree"; worktree: GitWorktree };
-type RefCtx = RefCtxItem & { x: number; y: number };
+type RefCtx = RefCtxItem & ContextMenuOpenSource;
 
 // Inline forms for Tag, Remote, Worktree
 const creatingTag = ref(false);
@@ -290,29 +297,20 @@ const canIntegrate = computed(
   () => !blocked.value && !dirtyTracked.value && Boolean(props.status.head) && Boolean(props.status.branch)
 );
 
-function openCtx(event: MouseEvent, item: RefCtxItem) {
+function openCtx(event: MouseEvent | KeyboardEvent, item: RefCtxItem) {
+  if (event instanceof KeyboardEvent && !isContextMenuKeyEvent(event)) return;
   event.preventDefault();
   event.stopPropagation();
-  ctxMenu.value = {
-    ...item,
-    x: Math.max(8, Math.min(event.clientX, window.innerWidth - 220)),
-    y: Math.max(8, Math.min(event.clientY, window.innerHeight - 280)),
-  };
-}
-
-function closeCtx() {
-  ctxMenu.value = null;
+  ctxMenu.value = { ...item, ...contextMenuOpenSource(event) };
 }
 
 function runCtxAction(fn: (ctx: RefCtx) => void) {
   const ctx = ctxMenu.value;
   if (!ctx) return;
-  closeCtx();
   fn(ctx);
 }
 
 async function copyText(text: string) {
-  closeCtx();
   try {
     await navigator.clipboard.writeText(text);
     store.notify("success", t("copiedToClipboard"));
@@ -322,7 +320,6 @@ async function copyText(text: string) {
 }
 
 function integrateBranch(action: "merge" | "rebase", refFull: string, displayName: string) {
-  closeCtx();
   const { head, branch } = props.status;
   if (!head || !branch || !canIntegrate.value) return;
   const isMerge = action === "merge";
@@ -428,7 +425,9 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
               'ref-selected': activeRef === `refs/heads/${name}`,
               'ref-current': status.branch === name,
             }"
+            tabindex="0"
             @contextmenu="openCtx($event, { kind: 'head', name })"
+            @keydown="openCtx($event, { kind: 'head', name })"
           >
             <button
               type="button"
@@ -562,7 +561,9 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
                 :key="item.full"
                 class="ref-row flex items-center gap-0.5 px-1.5 py-0.5 rounded-md transition-colors"
                 :class="{ 'ref-selected': activeRef === `refs/remotes/${item.full}` }"
+                tabindex="0"
                 @contextmenu="openCtx($event, { kind: 'remote', full: item.full, short: item.short })"
+                @keydown="openCtx($event, { kind: 'remote', full: item.full, short: item.short })"
               >
                 <button
                   type="button"
@@ -670,7 +671,9 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             :key="name"
             class="ref-row flex items-center gap-0.5 px-1.5 py-0.5 rounded-md transition-colors"
             :class="{ 'ref-selected': activeRef === `refs/tags/${name}` }"
+            tabindex="0"
             @contextmenu="openCtx($event, { kind: 'tag', name })"
+            @keydown="openCtx($event, { kind: 'tag', name })"
           >
             <button
               type="button"
@@ -758,7 +761,9 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             :key="stash.selector"
             class="stash-card rounded-md transition-colors"
             :class="{ 'ref-selected': selectedStash === stash.id }"
+            tabindex="0"
             @contextmenu="openCtx($event, { kind: 'stash', stash })"
+            @keydown="openCtx($event, { kind: 'stash', stash })"
           >
             <button
               type="button"
@@ -866,7 +871,9 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             :key="wt.path"
             class="ref-row flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors"
             :class="{ 'ref-current': wt.path === currentPath }"
+            tabindex="0"
             @contextmenu="openCtx($event, { kind: 'worktree', worktree: wt })"
+            @keydown="openCtx($event, { kind: 'worktree', worktree: wt })"
           >
             <button
               type="button"
@@ -963,7 +970,9 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             v-for="r in remotes"
             :key="r.name"
             class="ref-row flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors"
+            tabindex="0"
             @contextmenu="openCtx($event, { kind: 'remoteConfig', remote: r })"
+            @keydown="openCtx($event, { kind: 'remoteConfig', remote: r })"
           >
             <div class="min-w-0 flex-1 py-0.5 leading-tight" :title="r.fetchUrl">
               <div class="truncate text-[12px] font-medium">{{ r.name }}</div>
@@ -995,290 +1004,249 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
     </div>
 
     <!-- Context Menu for Branches / Remotes / Tags / Stashes -->
-    <Teleport to="body">
-      <div v-if="ctxMenu" class="fixed inset-0 z-[70]" @click="closeCtx" @contextmenu.prevent="closeCtx" />
-      <div
-        v-if="ctxMenu"
-        class="fixed z-[75] w-52 rounded-xl border shadow-2xl py-1.5 text-xs overflow-hidden"
-        :style="{
-          left: ctxMenu.x + 'px',
-          top: ctxMenu.y + 'px',
-          background: 'var(--bg-surface)',
-          borderColor: 'var(--border)',
-          color: 'var(--text-primary)',
-        }"
-        @click.stop
-      >
+    <ContextMenu
+      :open="!!ctxMenu"
+      :anchor="ctxMenu?.anchor ?? null"
+      :keyboard="ctxMenu?.keyboard ?? false"
+      :label="t('contextMenuLabel')"
+      @close="ctxMenu = null"
+    >
+      <template v-if="ctxMenu">
         <template v-if="ctxMenu.kind === 'head'">
-          <div class="px-3 py-1 text-[11px] font-mono-code truncate" style="color: var(--text-muted)">
+          <div
+            class="px-3 py-1 text-[11px] font-mono-code truncate"
+            role="presentation"
+            style="color: var(--text-muted)"
+          >
             {{ ctxMenu.name }}
           </div>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem
             v-if="ctxMenu.name !== status.branch"
-            type="button"
-            class="ref-ctx-item"
             :disabled="blocked"
             @click="runCtxAction((ctx) => ctx.kind === 'head' && switchTo(ctx.name, () => emit('switch', ctx.name)))"
           >
             <ArrowRightLeft class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitSwitchToBranch") }}</span>
-          </button>
-          <button
-            type="button"
-            class="ref-ctx-item"
+          </ContextMenuItem>
+          <ContextMenuItem
             :disabled="disabled"
             @click="runCtxAction((ctx) => ctx.kind === 'head' && emit('selectRef', `refs/heads/${ctx.name}`))"
           >
             <History class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitShowCommitHistory") }}</span>
-          </button>
+          </ContextMenuItem>
           <template v-if="ctxMenu.name !== status.branch && status.branch">
-            <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-            <button
-              type="button"
-              class="ref-ctx-item"
+            <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+            <ContextMenuItem
               :disabled="!canIntegrate"
               @click="integrateBranch('merge', `refs/heads/${ctxMenu.name}`, ctxMenu.name)"
             >
               <GitMerge class="size-3.5 shrink-0 muted" />
               <span class="truncate">{{ t("gitMergeInto", { branch: status.branch }) }}</span>
-            </button>
-            <button
-              type="button"
-              class="ref-ctx-item"
+            </ContextMenuItem>
+            <ContextMenuItem
               :disabled="!canIntegrate"
               @click="integrateBranch('rebase', `refs/heads/${ctxMenu.name}`, ctxMenu.name)"
             >
               <GitPullRequestArrow class="size-3.5 shrink-0 muted" />
               <span class="truncate">{{ t("gitRebaseOntoThis", { branch: status.branch }) }}</span>
-            </button>
+            </ContextMenuItem>
           </template>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
-            type="button"
-            class="ref-ctx-item"
-            :disabled="blocked"
-            @click="editBranch('heads', ctxMenu.name); closeCtx()"
-          >
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem :disabled="blocked" @click="editBranch('heads', ctxMenu.name)">
             <Pencil class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitRenameBranchEllipsis") }}</span>
-          </button>
-          <button
-            type="button"
-            class="ref-ctx-item"
-            @click="copyText(ctxMenu.name)"
-          >
+          </ContextMenuItem>
+          <ContextMenuItem @click="copyText(ctxMenu.name)">
             <Copy class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitCopyBranchName") }}</span>
-          </button>
-          <button
+          </ContextMenuItem>
+          <ContextMenuItem
             v-if="ctxMenu.name !== status.branch"
-            type="button"
-            class="ref-ctx-item text-danger"
+            class="text-danger"
             :disabled="blocked"
-            @click="deleteBranch(ctxMenu.name); closeCtx()"
+            @click="deleteBranch(ctxMenu.name)"
           >
             <Trash2 class="size-3.5 shrink-0" />
             <span>{{ t("gitDeleteMergedBranchEllipsis") }}</span>
-          </button>
+          </ContextMenuItem>
         </template>
 
         <template v-else-if="ctxMenu.kind === 'remote'">
-          <div class="px-3 py-1 text-[11px] font-mono-code truncate" style="color: var(--text-muted)">
+          <div
+            class="px-3 py-1 text-[11px] font-mono-code truncate"
+            role="presentation"
+            style="color: var(--text-muted)"
+          >
             {{ ctxMenu.full }}
           </div>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
-            type="button"
-            class="ref-ctx-item"
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem
             :disabled="blocked"
-            @click="collapsed.remotes = false; editBranch('remotes', ctxMenu.full); closeCtx()"
+            @click="collapsed.remotes = false; editBranch('remotes', ctxMenu.full)"
           >
             <GitBranchPlus class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitCheckoutTrackLocally") }}</span>
-          </button>
-          <button
-            type="button"
-            class="ref-ctx-item"
+          </ContextMenuItem>
+          <ContextMenuItem
             :disabled="disabled"
-            @click="emit('selectRef', `refs/remotes/${ctxMenu.full}`); closeCtx()"
+            @click="emit('selectRef', `refs/remotes/${ctxMenu.full}`)"
           >
             <History class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitShowCommitHistory") }}</span>
-          </button>
+          </ContextMenuItem>
           <template v-if="status.branch">
-            <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-            <button
-              type="button"
-              class="ref-ctx-item"
+            <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+            <ContextMenuItem
               :disabled="!canIntegrate"
               @click="integrateBranch('merge', `refs/remotes/${ctxMenu.full}`, ctxMenu.full)"
             >
               <GitMerge class="size-3.5 shrink-0 muted" />
               <span class="truncate">{{ t("gitMergeInto", { branch: status.branch }) }}</span>
-            </button>
-            <button
-              type="button"
-              class="ref-ctx-item"
+            </ContextMenuItem>
+            <ContextMenuItem
               :disabled="!canIntegrate"
               @click="integrateBranch('rebase', `refs/remotes/${ctxMenu.full}`, ctxMenu.full)"
             >
               <GitPullRequestArrow class="size-3.5 shrink-0 muted" />
               <span class="truncate">{{ t("gitRebaseOntoThis", { branch: status.branch }) }}</span>
-            </button>
+            </ContextMenuItem>
           </template>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button type="button" class="ref-ctx-item" @click="copyText(ctxMenu.full)">
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem @click="copyText(ctxMenu.full)">
             <Copy class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitCopyRemoteBranchName") }}</span>
-          </button>
+          </ContextMenuItem>
         </template>
 
         <template v-else-if="ctxMenu.kind === 'tag'">
-          <div class="px-3 py-1 text-[11px] font-mono-code truncate" style="color: var(--text-muted)">
+          <div
+            class="px-3 py-1 text-[11px] font-mono-code truncate"
+            role="presentation"
+            style="color: var(--text-muted)"
+          >
             {{ ctxMenu.name }}
           </div>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
-            type="button"
-            class="ref-ctx-item"
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem
             :disabled="disabled"
-            @click="emit('selectRef', `refs/tags/${ctxMenu.name}`); closeCtx()"
+            @click="emit('selectRef', `refs/tags/${ctxMenu.name}`)"
           >
             <History class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitShowCommitHistory") }}</span>
-          </button>
-          <button
-            type="button"
-            class="ref-ctx-item"
+          </ContextMenuItem>
+          <ContextMenuItem
             :disabled="blocked"
-            @click="emit('tagOp', { op: 'push', name: ctxMenu.name }); closeCtx()"
+            @click="emit('tagOp', { op: 'push', name: ctxMenu.name })"
           >
             <ArrowUp class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitPushTag") }}</span>
-          </button>
-          <button type="button" class="ref-ctx-item" @click="copyText(ctxMenu.name)">
+          </ContextMenuItem>
+          <ContextMenuItem @click="copyText(ctxMenu.name)">
             <Copy class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitCopyTagName") }}</span>
-          </button>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
-            type="button"
-            class="ref-ctx-item text-danger"
-            :disabled="blocked"
-            @click="confirmDeleteTag(ctxMenu.name); closeCtx()"
-          >
+          </ContextMenuItem>
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem class="text-danger" :disabled="blocked" @click="confirmDeleteTag(ctxMenu.name)">
             <Trash2 class="size-3.5 shrink-0" />
             <span>{{ t("gitDeleteTagEllipsis") }}</span>
-          </button>
+          </ContextMenuItem>
         </template>
 
         <template v-else-if="ctxMenu.kind === 'remoteConfig'">
-          <div class="px-3 py-1 text-[11px] font-mono-code truncate" style="color: var(--text-muted)">
+          <div
+            class="px-3 py-1 text-[11px] font-mono-code truncate"
+            role="presentation"
+            style="color: var(--text-muted)"
+          >
             {{ ctxMenu.remote.name }}
           </div>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
-            type="button"
-            class="ref-ctx-item"
-            :disabled="blocked"
-            @click="startEditRemote(ctxMenu.remote); closeCtx()"
-          >
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem :disabled="blocked" @click="startEditRemote(ctxMenu.remote)">
             <Pencil class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitEditRemoteUrl") }}</span>
-          </button>
-          <button type="button" class="ref-ctx-item" @click="copyText(ctxMenu.remote.fetchUrl)">
+          </ContextMenuItem>
+          <ContextMenuItem @click="copyText(ctxMenu.remote.fetchUrl)">
             <Copy class="size-3.5 shrink-0 muted" />
             <span>{{ t("copyUrl") }}</span>
-          </button>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
-            type="button"
-            class="ref-ctx-item text-danger"
+          </ContextMenuItem>
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem
+            class="text-danger"
             :disabled="blocked"
-            @click="confirmRemoveRemote(ctxMenu.remote.name); closeCtx()"
+            @click="confirmRemoveRemote(ctxMenu.remote.name)"
           >
             <Trash2 class="size-3.5 shrink-0" />
             <span>{{ t("gitRemoveRemoteEllipsis") }}</span>
-          </button>
+          </ContextMenuItem>
         </template>
 
         <template v-else-if="ctxMenu.kind === 'worktree'">
-          <div class="px-3 py-1 text-[11px] font-mono-code truncate" style="color: var(--text-muted)">
+          <div
+            class="px-3 py-1 text-[11px] font-mono-code truncate"
+            role="presentation"
+            style="color: var(--text-muted)"
+          >
             {{ shortFolderName(ctxMenu.worktree.path) }}
           </div>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem
             v-if="ctxMenu.worktree.path !== currentPath"
-            type="button"
-            class="ref-ctx-item"
-            @click="emit('openWorktree', ctxMenu.worktree.path); closeCtx()"
+            @click="emit('openWorktree', ctxMenu.worktree.path)"
           >
             <FolderGit2 class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitOpenInKestrel") }}</span>
-          </button>
-          <button
-            type="button"
-            class="ref-ctx-item"
-            @click="api.revealInFinder(ctxMenu.worktree.path).catch(store.handleError); closeCtx()"
-          >
+          </ContextMenuItem>
+          <ContextMenuItem @click="api.revealInFinder(ctxMenu.worktree.path).catch(store.handleError)">
             <FolderOpen class="size-3.5 shrink-0 muted" />
             <span>{{ t("revealInFinder") }}</span>
-          </button>
-          <button
-            type="button"
-            class="ref-ctx-item"
-            @click="api.openInTerminal(ctxMenu.worktree.path).catch(store.handleError); closeCtx()"
-          >
+          </ContextMenuItem>
+          <ContextMenuItem @click="api.openInTerminal(ctxMenu.worktree.path).catch(store.handleError)">
             <TerminalSquare class="size-3.5 shrink-0 muted" />
             <span>{{ t("openInTerminal") }}</span>
-          </button>
+          </ContextMenuItem>
           <template v-if="!ctxMenu.worktree.isMain">
-            <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-            <button
-              type="button"
-              class="ref-ctx-item text-danger"
+            <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+            <ContextMenuItem
+              class="text-danger"
               :disabled="blocked"
-              @click="confirmRemoveWorktree(ctxMenu.worktree); closeCtx()"
+              @click="confirmRemoveWorktree(ctxMenu.worktree)"
             >
               <Trash2 class="size-3.5 shrink-0" />
               <span>{{ t("gitRemoveWorktreeEllipsis") }}</span>
-            </button>
+            </ContextMenuItem>
           </template>
         </template>
 
         <template v-else-if="ctxMenu.kind === 'stash'">
-          <div class="px-3 py-1 text-[11px] font-mono-code truncate" style="color: var(--text-muted)">
+          <div
+            class="px-3 py-1 text-[11px] font-mono-code truncate"
+            role="presentation"
+            style="color: var(--text-muted)"
+          >
             {{ ctxMenu.stash.selector }}
           </div>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
-            type="button"
-            class="ref-ctx-item"
-            :disabled="disabled"
-            @click="emit('preview', ctxMenu.stash); closeCtx()"
-          >
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem :disabled="disabled" @click="emit('preview', ctxMenu.stash)">
             <Eye class="size-3.5 shrink-0 muted" />
             <span>{{ t("gitPreviewStashDiff") }}</span>
-          </button>
-          <div class="my-1 border-t" style="border-color: var(--border-subtle)" />
-          <button
+          </ContextMenuItem>
+          <div class="my-1 border-t" role="separator" style="border-color: var(--border-subtle)" />
+          <ContextMenuItem
             v-for="op in stashActions"
             :key="op.action"
-            type="button"
-            class="ref-ctx-item"
             :class="{ 'text-danger': op.action === 'stashDrop' }"
             :disabled="blocked"
-            @click="manageStash(ctxMenu.stash, op); closeCtx()"
+            @click="manageStash(ctxMenu.stash, op)"
           >
             <Trash2 v-if="op.action === 'stashDrop'" class="size-3.5 shrink-0" />
             <Archive v-else class="size-3.5 shrink-0 muted" />
             <span>{{ op.name }}…</span>
-          </button>
+          </ContextMenuItem>
         </template>
-      </div>
-    </Teleport>
+      </template>
+    </ContextMenu>
   </div>
 </template>
 
@@ -1396,24 +1364,4 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
   color: var(--danger);
 }
 button:disabled { opacity: 0.45; }
-</style>
-
-<style>
-.ref-ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  text-align: left;
-  padding: 6px 12px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.ref-ctx-item:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-.ref-ctx-item:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-}
 </style>

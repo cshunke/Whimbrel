@@ -8,6 +8,7 @@ import ConfirmModal from "@/components/ConfirmModal.vue";
 import ContextMenu from "@/components/ContextMenu.vue";
 import ContextMenuItem from "@/components/ContextMenuItem.vue";
 import DiffViewer from "@/components/DiffViewer.vue";
+import GitRefsPanel from "@/components/GitRefsPanel.vue";
 import { getAppLocale, setAppLocale } from "@/lib/i18n";
 import { useAssistantStore } from "@/stores/assistant";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -115,6 +116,46 @@ describe("core view SSR mount smoke tests", () => {
       app.use(createPinia());
       const html = await renderToString(app);
       expect(typeof html).toBe("string");
+    }
+  });
+
+  it("renders Git refs rows as keyboard-focusable context menu targets", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const app = createSSRApp(GitRefsPanel, {
+        refs: {
+          local: ["main"],
+          remote: ["origin/main"],
+          tags: ["v1.0.0"],
+          stashes: [
+            { id: "abc123", selector: "stash@{0}", subject: "WIP", date: "2026-01-01" },
+          ],
+          operation: null,
+        },
+        status: {
+          branch: "main",
+          head: "abc123",
+          ahead: 0,
+          behind: 0,
+          upstream: null,
+          files: [],
+        },
+        remotes: [{ name: "origin", fetchUrl: "https://example.com/repo.git", pushUrl: "" }],
+        worktrees: [],
+        currentPath: "/repo",
+        disabled: false,
+        selectedStash: null,
+      });
+      app.use(createPinia());
+      const html = await renderToString(app);
+      expect(html).toContain("Local Branches");
+      expect(html).toContain("main");
+      expect(html).toContain("stash@{0}");
+      expect(html).toMatch(/class="[^"]*ref-row[^"]*"[^>]*tabindex="0"/);
+      expect(html).toMatch(/class="[^"]*stash-card[^"]*"[^>]*tabindex="0"/);
+    } finally {
+      setAppLocale(previousLocale);
     }
   });
 
