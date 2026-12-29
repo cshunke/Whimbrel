@@ -222,3 +222,14 @@ export interface TaskProgressEvent {
   ok: boolean;
   message?: string | null;
 }
+
+export interface CommitSplitGroup {
+  title: string;
+  message: string;
+  files: string[];
+}
+
+export interface AiStreamDeltaEvent {
+  requestId: string;
+  delta: string;
+}

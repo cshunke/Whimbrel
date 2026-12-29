@@ -12,6 +12,21 @@ pub struct ConfigStore {
 
 impl ConfigStore {
     pub fn new() -> Result<Self> {
+        if let Ok(override_path) = std::env::var("KESTREL_CONFIG_PATH") {
+            let trimmed = override_path.trim();
+            if !trimmed.is_empty() {
+                let path = PathBuf::from(trimmed);
+                if let Some(parent) = path.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        fs::create_dir_all(parent)?;
+                    }
+                }
+                return Ok(Self {
+                    path,
+                    lock: Mutex::new(()),
+                });
+            }
+        }
         let base = dirs::data_dir()
             .ok_or_else(|| SvnError::Storage("Cannot resolve application data directory".into()))?;
         let dir = base.join("com.kestrel.svn");

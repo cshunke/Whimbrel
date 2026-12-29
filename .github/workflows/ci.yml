@@ -62,7 +62,7 @@ jobs:
       - run: bun install --frozen-lockfile
 
       - run: bun run typecheck
-      - run: cargo check --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -A clippy::too_many_arguments -D warnings
       - run: cargo test --workspace --locked
       - run: bun run test
 

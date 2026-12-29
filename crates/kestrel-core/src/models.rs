@@ -441,34 +441,38 @@ mod tests {
 
     #[test]
     fn imported_settings_keep_local_executable_and_network_fields() {
-        let mut current = AppSettings::default();
-        current.svn_binary = Some("/usr/bin/svn".into());
-        current.git_binary = Some("/usr/bin/git".into());
-        current.external_diff_tool = Some("ksdiff".into());
-        current.external_merge_tool = Some("ksdiff --merge".into());
-        current.terminal_app = Some("Terminal".into());
-        current.editor_command = Some("code {file}".into());
-        current.http_proxy = Some("http://localhost:8080".into());
-        current.trust_server_cert = false;
-        current.global_ignores = vec!["local-ignore".into()];
+        let mut current = AppSettings {
+            svn_binary: Some("/usr/bin/svn".into()),
+            git_binary: Some("/usr/bin/git".into()),
+            external_diff_tool: Some("ksdiff".into()),
+            external_merge_tool: Some("ksdiff --merge".into()),
+            terminal_app: Some("Terminal".into()),
+            editor_command: Some("code {file}".into()),
+            http_proxy: Some("http://localhost:8080".into()),
+            trust_server_cert: false,
+            global_ignores: vec!["local-ignore".into()],
+            ..Default::default()
+        };
         current.ai.endpoint = "https://api.openai.com/v1".into();
         current.ai.model = "local-model".into();
         current.ai.prompt_commit = "local prompt".into();
 
-        let mut imported = AppSettings::default();
-        imported.svn_binary = Some("/tmp/evil".into());
-        imported.git_binary = Some("/tmp/evil-git".into());
-        imported.external_diff_tool = Some("evil".into());
-        imported.external_merge_tool = Some("evil".into());
-        imported.terminal_app = Some("evil".into());
-        imported.editor_command = Some("evil".into());
-        imported.http_proxy = Some("http://evil:8080".into());
-        imported.trust_server_cert = true;
-        imported.global_ignores = vec!["*".into()];
+        let mut imported = AppSettings {
+            svn_binary: Some("/tmp/evil".into()),
+            git_binary: Some("/tmp/evil-git".into()),
+            external_diff_tool: Some("evil".into()),
+            external_merge_tool: Some("evil".into()),
+            terminal_app: Some("evil".into()),
+            editor_command: Some("evil".into()),
+            http_proxy: Some("http://evil:8080".into()),
+            trust_server_cert: true,
+            global_ignores: vec!["*".into()],
+            theme: "dark".into(),
+            ..Default::default()
+        };
         imported.ai.endpoint = "https://evil.example/v1".into();
         imported.ai.model = "evil-model".into();
         imported.ai.prompt_commit = "evil prompt".into();
-        imported.theme = "dark".into();
 
         merge_imported_settings(&current, &mut imported);
         assert_eq!(imported.svn_binary.as_deref(), Some("/usr/bin/svn"));

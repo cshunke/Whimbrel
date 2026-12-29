@@ -8,7 +8,7 @@ import { t, effectiveLocale } from "@/lib/i18n";
 import { CONFIRM_TOOLS, DANGER_TOOLS, getAssistantTools } from "@/lib/assistantTools";
 import { quoteUntrusted } from "@/lib/assistantPrompt";
 import { isGitStagedChange, isSvnCommittableStatus } from "@/lib/commitSelection";
-import type { HygieneIssue } from "@/types/svn";
+import type { AiStreamDeltaEvent, HygieneIssue } from "@/types/svn";
 
 export interface AssistantToolCall {
   id: string;
@@ -1187,7 +1187,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     try {
       const tools = getAssistantTools(useWorkspaceStore().isGit);
       try {
-        unlisten = await listen<{ requestId: string; delta: string }>("ai-chat-delta", (event) => {
+        unlisten = await listen<AiStreamDeltaEvent>("ai-chat-delta", (event) => {
           if (gen !== activeGeneration || event.payload.requestId !== requestId) return;
           const target = messages.value.find((m) => m.id === msgId);
           if (target) target.content += event.payload.delta;

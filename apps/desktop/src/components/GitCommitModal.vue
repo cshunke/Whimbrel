@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { AlertTriangle, CheckCircle2, History, Layers, Loader2, ShieldCheck, Sparkles, X } from "lucide-vue-next";
 import { git, type GitFile } from "@/lib/git";
-import type { HygieneIssue } from "@/types/svn";
+import type { CommitSplitGroup, HygieneIssue } from "@/types/svn";
 import { api } from "@/lib/tauri";
 import { effectiveLocale, useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -32,7 +32,7 @@ const message = ref("");
 const generating = ref(false);
 const splitting = ref(false);
 const applyingSplit = ref(false);
-const splitGroups = ref<Array<{ title: string; message: string; files: string[] }>>([]);
+const splitGroups = ref<CommitSplitGroup[]>([]);
 const showHistory = ref(false);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const hygiene = ref<HygieneIssue[]>([]);
@@ -152,7 +152,7 @@ async function planSmartSplit() {
   }
 }
 
-async function applySplitGroup(group: { title: string; message: string; files: string[] }) {
+async function applySplitGroup(group: CommitSplitGroup) {
   const wc = store.activeWc;
   if (!wc || props.disabled || applyingSplit.value) return;
   applyingSplit.value = true;

@@ -453,6 +453,48 @@ pub struct AssistantTurn {
     pub tool_calls: Vec<ToolCall>,
 }
 
+fn parse_chat_turn(raw: &str) -> Result<AssistantTurn> {
+    #[derive(Deserialize)]
+    struct ChatResp {
+        #[serde(default)]
+        choices: Vec<Choice>,
+    }
+    #[derive(Deserialize)]
+    struct Choice {
+        message: RespMessage,
+    }
+    #[derive(Deserialize)]
+    struct RespMessage {
+        #[serde(default)]
+        content: Option<serde_json::Value>,
+        #[serde(default)]
+        tool_calls: Option<Vec<ToolCall>>,
+    }
+
+    let parsed: ChatResp = serde_json::from_str(raw).map_err(|e| SvnError::CommandFailed {
+        code: None,
+        stderr: format!("Failed to parse AI response: {e}"),
+    })?;
+    let message = parsed
+        .choices
+        .into_iter()
+        .next()
+        .map(|c| c.message)
+        .ok_or_else(|| SvnError::CommandFailed {
+            code: None,
+            stderr: "AI response contained no choices".into(),
+        })?;
+    let content = match message.content {
+        Some(serde_json::Value::String(s)) => Some(s),
+        Some(serde_json::Value::Null) | None => None,
+        Some(other) => Some(other.to_string()),
+    };
+    Ok(AssistantTurn {
+        content,
+        tool_calls: message.tool_calls.unwrap_or_default(),
+    })
+}
+
 pub async fn chat_with_tools(
     settings: &AiSettings,
     api_key: Option<&str>,
@@ -493,46 +535,11 @@ pub async fn chat_with_tools(
         });
     }
 
-    #[derive(Deserialize)]
-    struct ChatResp {
-        #[serde(default)]
-        choices: Vec<Choice>,
-    }
-    #[derive(Deserialize)]
-    struct Choice {
-        message: RespMessage,
-    }
-    #[derive(Deserialize)]
-    struct RespMessage {
-        #[serde(default)]
-        content: Option<serde_json::Value>,
-        #[serde(default)]
-        tool_calls: Option<Vec<ToolCall>>,
-    }
-
-    let parsed: ChatResp = resp.json().await.map_err(|e| SvnError::CommandFailed {
+    let raw = resp.text().await.map_err(|e| SvnError::CommandFailed {
         code: None,
-        stderr: format!("Failed to parse AI response: {e}"),
+        stderr: format!("Failed to read AI response: {e}"),
     })?;
-    let message = parsed
-        .choices
-        .into_iter()
-        .next()
-        .map(|c| c.message)
-        .ok_or_else(|| SvnError::CommandFailed {
-            code: None,
-            stderr: "AI response contained no choices".into(),
-        })?;
-
-    let content = match message.content {
-        Some(serde_json::Value::String(s)) => Some(s),
-        Some(serde_json::Value::Null) | None => None,
-        Some(other) => Some(other.to_string()),
-    };
-    Ok(AssistantTurn {
-        content,
-        tool_calls: message.tool_calls.unwrap_or_default(),
-    })
+    parse_chat_turn(&raw)
 }
 
 #[derive(Default)]
@@ -687,55 +694,13 @@ where
             code: None,
             stderr: format!("Failed to read AI response: {e}"),
         })?;
-        #[derive(Deserialize)]
-        struct ChatResp {
-            #[serde(default)]
-            choices: Vec<Choice>,
-        }
-        #[derive(Deserialize)]
-        struct Choice {
-            message: RespMessage,
-        }
-        #[derive(Deserialize)]
-        struct RespMessage {
-            #[serde(default)]
-            content: Option<serde_json::Value>,
-            #[serde(default)]
-            tool_calls: Option<Vec<ToolCall>>,
-        }
-        let parsed: ChatResp = serde_json::from_str(&raw).map_err(|e| SvnError::CommandFailed {
-            code: None,
-            stderr: format!("Failed to parse AI response: {e}"),
-        })?;
-        let message = parsed
-            .choices
-            .into_iter()
-            .next()
-            .map(|c| c.message)
-            .ok_or_else(|| SvnError::CommandFailed {
-                code: None,
-                stderr: "AI response contained no choices".into(),
-            })?;
-        let content = match message.content {
-            Some(serde_json::Value::String(s)) => {
-                if !s.is_empty() {
-                    on_delta(&s);
-                }
-                Some(s)
+        let turn = parse_chat_turn(&raw)?;
+        if let Some(ref s) = turn.content {
+            if !s.is_empty() {
+                on_delta(s);
             }
-            Some(serde_json::Value::Null) | None => None,
-            Some(other) => {
-                let s = other.to_string();
-                if !s.is_empty() {
-                    on_delta(&s);
-                }
-                Some(s)
-            }
-        };
-        return Ok(AssistantTurn {
-            content,
-            tool_calls: message.tool_calls.unwrap_or_default(),
-        });
+        }
+        return Ok(turn);
     }
 
     let mut acc = SseAccumulator::default();

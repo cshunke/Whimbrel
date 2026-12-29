@@ -221,23 +221,6 @@ export const GIT_TOOL_NAMES = new Set<string>([
   "draft_commit",
 ]);
 
-export const SVN_ONLY_TOOL_NAMES = new Set<string>([
-  "get_properties",
-  "get_wc_health",
-  "list_remote",
-  "open_file",
-  "open_revision",
-  "add_files",
-  "delete_files",
-  "open_branch_dialog",
-  "update_working_copy",
-  "cleanup_working_copy",
-  "commit_changes",
-  "revert_files",
-  "resolve_conflict",
-  "add_ignore",
-]);
-
 export const GIT_ONLY_TOOL_NAMES = new Set<string>([
   "git_list_refs",
   "git_stage_files",

@@ -11,7 +11,7 @@ build:
 
 check:
 	bun run typecheck
-	cargo check --workspace
+	cargo clippy --workspace --all-targets -- -A clippy::too_many_arguments -D warnings
 
 test: test-rust test-ui
 

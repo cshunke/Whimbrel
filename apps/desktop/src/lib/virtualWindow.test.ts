@@ -39,7 +39,8 @@ describe("computeVirtualWindow", () => {
     expect(top.topPad).toBe(0);
 
     const bottom = computeVirtualWindow(1_000, 999_999, 400, 36, 15, 120);
-    expect(bottom.start).toBe(999);
+    // visibleCount = ceil(400/36) = 12, maxFirst = 988, start = 973, end = 1000
+    expect(bottom.start).toBe(973);
     expect(bottom.end).toBe(1_000);
     expect(bottom.bottomPad).toBe(0);
   });

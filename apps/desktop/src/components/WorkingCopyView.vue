@@ -313,7 +313,10 @@ function onListKeyDown(e: KeyboardEvent) {
 }
 
 onMounted(() => window.addEventListener("keydown", onListKeyDown));
-onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
+onUnmounted(() => {
+  window.removeEventListener("keydown", onListKeyDown);
+  if (listScrollRaf) cancelAnimationFrame(listScrollRaf);
+});
 </script>
 
 <template>

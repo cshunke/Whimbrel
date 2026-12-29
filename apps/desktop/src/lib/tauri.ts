@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppSettings,
   BlameLine,
+  CommitSplitGroup,
   DiffResult,
   HygieneIssue,
   LogEntry,
@@ -290,7 +291,7 @@ export const api = {
       locale,
     }),
   aiPlanGitSplit: (wcPath: string, locale: string) =>
-    invoke<Array<{ title: string; message: string; files: string[] }>>("ai_plan_git_split", {
+    invoke<CommitSplitGroup[]>("ai_plan_git_split", {
       wcPath,
       locale,
     }),
