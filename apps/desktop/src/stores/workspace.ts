@@ -343,12 +343,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   function loadCommitDraft(): CommitDraft {
-    flushCommitDraftSave();
     const workspaceId = activeWcId.value;
     return workspaceId ? readCommitDraft(workspaceId) : { message: "", unversioned: [] };
   }
 
   function consumeCommitDraft(): CommitDraft {
+    flushCommitDraftSave();
     const stored = loadCommitDraft();
     if (isGit.value) {
       const oneShot = gitCommitDraftMessage.value;
@@ -369,12 +369,24 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     return { message, unversioned };
   }
 
+  function draftInputMatches(a: CommitDraftInput, b: CommitDraftInput): boolean {
+    if (a.message !== b.message) return false;
+    const left = a.unversioned ?? [];
+    const right = b.unversioned ?? [];
+    return left.length === right.length && left.every((item, index) => item === right[index]);
+  }
+
   function saveCommitDraft(draft: CommitDraftInput): void {
     const workspaceId = activeWcId.value;
     if (!workspaceId) return;
     if (pendingCommitDraftSave && pendingCommitDraftSave.workspaceId !== workspaceId) {
       flushCommitDraftSave();
     }
+    const current: CommitDraftInput =
+      pendingCommitDraftSave?.workspaceId === workspaceId
+        ? pendingCommitDraftSave.draft
+        : readCommitDraft(workspaceId);
+    if (draftInputMatches(draft, current)) return;
     pendingCommitDraftSave = {
       workspaceId,
       draft: {
@@ -400,6 +412,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       pendingCommitDraftSave = null;
     }
     clearStoredCommitDraft(id);
+  }
+
+  function markGitCommitSucceeded(): void {
+    gitCommitSucceededSeq.value++;
+    showGitCommitModal.value = false;
+    clearCommitDraft();
   }
 
   const activeRepo = computed<RepoBookmark | null>(
@@ -2340,6 +2358,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     saveCommitDraft,
     flushCommitDraftSave,
     clearCommitDraft,
+    markGitCommitSucceeded,
     branchPreset,
     aiResultModal,
     authPrompt,

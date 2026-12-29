@@ -55,7 +55,10 @@ async function refreshHygiene() {
 function restoreDraft() {
   const draft = store.consumeCommitDraft();
   message.value = draft.message;
-  selectedUnversioned.value = new Set(draft.unversioned);
+  const available = new Set(
+    store.statusEntries.filter((e) => e.itemStatus === "unversioned").map((e) => e.path)
+  );
+  selectedUnversioned.value = new Set(draft.unversioned.filter((path) => available.has(path)));
 }
 
 watch(

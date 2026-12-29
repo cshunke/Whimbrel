@@ -349,9 +349,7 @@ async function execute(name: NonNullable<typeof action.value>, command: () => Pr
     const result = await command();
     if (disposed) return;
     if (name === "commit" || name === "amend") {
-      store.gitCommitSucceededSeq++;
-      store.showGitCommitModal = false;
-      store.clearCommitDraft();
+      store.markGitCommitSucceeded();
       void store.refreshRecentMessages();
     }
     if (["createBranch", "switch", "trackBranch", "checkoutCommit"].includes(name)) {

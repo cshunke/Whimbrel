@@ -1,26 +1,13 @@
 import { createPinia } from "pinia";
+import { createSSRApp } from "vue";
+import { renderToString } from "vue/server-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/tauri";
-import { readCommitDraft } from "@/lib/commitDraft";
+import { readCommitDraft, writeCommitDraft } from "@/lib/commitDraft";
+import { memoryStorage } from "@/lib/testStorage";
 import { useWorkspaceStore } from "@/stores/workspace";
-
-function memoryStorage() {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear: () => map.clear(),
-    getItem: (key: string) => map.get(key) ?? null,
-    key: (index: number) => Array.from(map.keys())[index] ?? null,
-    removeItem: (key: string) => {
-      map.delete(key);
-    },
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
-  };
-}
+import CommitModal from "@/components/CommitModal.vue";
+import type { StatusEntry } from "@/types/svn";
 
 function setupStore() {
   const store = useWorkspaceStore(createPinia());
@@ -48,7 +35,7 @@ function setupStore() {
   return store;
 }
 
-let storage: ReturnType<typeof memoryStorage>;
+let storage: Storage;
 
 describe("Commit Draft store integration", () => {
   beforeEach(() => {
@@ -66,18 +53,39 @@ describe("Commit Draft store integration", () => {
     vi.unstubAllGlobals();
   });
 
-  it("debounces saves and flushes them when loading", () => {
+  it("debounces saves and flushes them when consuming a draft", () => {
     const store = setupStore();
 
     store.saveCommitDraft({ message: "deploy notes", unversioned: ["new.txt"] });
     expect(storage.length).toBe(0);
 
-    expect(store.loadCommitDraft()).toEqual({ message: "deploy notes", unversioned: ["new.txt"] });
+    expect(store.consumeCommitDraft()).toEqual({
+      message: "deploy notes",
+      unversioned: ["new.txt"],
+    });
     expect(storage.length).toBe(1);
 
     store.saveCommitDraft({ message: "deploy notes v2" });
     vi.runAllTimers();
     expect(store.loadCommitDraft().message).toBe("deploy notes v2");
+  });
+
+  it("does not schedule a write when the draft matches what is already stored", () => {
+    const store = setupStore();
+    store.clearCommitDraft();
+
+    const setItem = vi.spyOn(storage, "setItem");
+    store.saveCommitDraft({ message: "", unversioned: [] });
+    vi.runAllTimers();
+    expect(setItem).not.toHaveBeenCalled();
+
+    store.saveCommitDraft({ message: "same", unversioned: ["a.txt"] });
+    vi.runAllTimers();
+    setItem.mockClear();
+
+    store.saveCommitDraft({ message: "same", unversioned: ["a.txt"] });
+    vi.runAllTimers();
+    expect(setItem).not.toHaveBeenCalled();
   });
 
   it("isolates drafts between Workspaces", () => {
@@ -184,6 +192,20 @@ describe("Commit Draft store integration", () => {
     expect(readCommitDraft("wc-svn-1")).toEqual({ message: "", unversioned: [] });
   });
 
+  it("clears the Git Commit Draft when a Git commit succeeds", () => {
+    const store = setupStore();
+    store.activeWcId = "wc-git";
+    store.saveCommitDraft({ message: "git draft" });
+    store.flushCommitDraftSave();
+    store.showGitCommitModal = true;
+
+    store.markGitCommitSucceeded();
+
+    expect(readCommitDraft("wc-git")).toEqual({ message: "", unversioned: [] });
+    expect(store.showGitCommitModal).toBe(false);
+    expect(store.gitCommitSucceededSeq).toBe(1);
+  });
+
   it("keeps the Commit Draft after a failed SVN commit", async () => {
     const store = setupStore();
     store.saveCommitDraft({ message: "svn draft", unversioned: ["u.txt"] });
@@ -197,5 +219,67 @@ describe("Commit Draft store integration", () => {
       message: "svn draft",
       unversioned: ["u.txt"],
     });
+  });
+});
+
+describe("Commit Draft dialog restore", () => {
+  beforeEach(() => {
+    storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    vi.spyOn(api, "checkCommitHygiene").mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function entry(overrides: Partial<StatusEntry> & { path: string }): StatusEntry {
+    return {
+      itemStatus: "modified",
+      propsStatus: "none",
+      copied: false,
+      treeConflicted: false,
+      changelist: null,
+      lock: null,
+      isDir: false,
+      ...overrides,
+    };
+  }
+
+  it("restores the SVN draft and drops unversioned selections no longer in status", async () => {
+    writeCommitDraft("wc-svn-1", {
+      message: "draft msg",
+      unversioned: ["valid.txt", "stale.txt"],
+    });
+    const pinia = createPinia();
+    const store = useWorkspaceStore(pinia);
+    store.config.workingCopies = [
+      {
+        kind: "svn",
+        id: "wc-svn-1",
+        name: "svn-one",
+        path: "/tmp/svn-1",
+        url: "file:///tmp/repo-svn",
+        repoRoot: "file:///tmp/repo-svn",
+        revision: 1,
+      },
+    ];
+    store.activeWcId = "wc-svn-1";
+    store.statusEntries = [
+      entry({ path: "valid.txt", itemStatus: "unversioned" }),
+      entry({ path: "tracked.txt", itemStatus: "modified" }),
+    ];
+    store.checkedPaths = new Set(["tracked.txt"]);
+    store.showCommitModal = true;
+
+    const app = createSSRApp(CommitModal);
+    app.use(pinia);
+    const html = await renderToString(app);
+
+    expect(html).toContain("draft msg");
+    expect(html).toContain("valid.txt");
+    expect(html).toContain("tracked.txt");
+    expect(html).not.toContain("stale.txt");
   });
 });
