@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, watch } from "vue";
 import { usePreview } from "@/lib/useGitPreview";
 import { splitFilePath } from "@/lib/gitRefs";
+import { computeVirtualWindow } from "@/lib/virtualWindow";
 import {
   AlertTriangle, ArrowDown, ArrowUp, Check, CheckCircle2, ChevronDown, Copy, Download,
   FileClock, FileCode2, FolderOpen, GitBranch, GitMerge, GitPullRequestArrow, History,
@@ -44,6 +45,8 @@ const { id: wcId, path } = store.activeWc!;
 let disposed = false;
 onUnmounted(() => {
   disposed = true;
+  if (groupScrollRaf.working) cancelAnimationFrame(groupScrollRaf.working);
+  if (groupScrollRaf.staged) cancelAnimationFrame(groupScrollRaf.staged);
   store.gitConflictFile = null;
   store.showGitCommitModal = false;
   store.gitCommitInProgress = false;
@@ -180,6 +183,39 @@ const working = computed(() => [
   ...conflictedFiles.value,
   ...files.value.filter((file) => !file.conflicted && (untracked(file) || changed(file.worktree))),
 ]);
+const FILE_ROW_HEIGHT = 36;
+const FILE_OVERSCAN = 15;
+const FILE_VIRTUAL_THRESHOLD = 120;
+const groupScroll = ref<Record<"working" | "staged", { top: number; height: number }>>({
+  working: { top: 0, height: 420 },
+  staged: { top: 0, height: 320 },
+});
+const groupScrollRaf: Record<"working" | "staged", number> = { working: 0, staged: 0 };
+
+function onGroupScroll(source: "working" | "staged", event: Event) {
+  const el = event.target as HTMLElement | null;
+  if (!el || groupScrollRaf[source]) return;
+  groupScrollRaf[source] = requestAnimationFrame(() => {
+    groupScrollRaf[source] = 0;
+    groupScroll.value[source] = {
+      top: el.scrollTop,
+      height: el.clientHeight > 0 ? el.clientHeight : groupScroll.value[source].height,
+    };
+  });
+}
+
+function groupWindow(source: "working" | "staged", total: number) {
+  const state = groupScroll.value[source];
+  return computeVirtualWindow(
+    total,
+    state.top,
+    state.height,
+    FILE_ROW_HEIGHT,
+    FILE_OVERSCAN,
+    FILE_VIRTUAL_THRESHOLD
+  );
+}
+
 const groups = computed(() => [
   {
     source: "working",
@@ -660,12 +696,23 @@ async function revealGitFile(relPath: string) {
                       {{ group.all }}
                     </button>
                   </div>
-                  <div class="flex-1 overflow-y-auto min-h-0">
+                  <div
+                    class="flex-1 overflow-y-auto min-h-0"
+                    @scroll.passive="onGroupScroll(group.source, $event)"
+                  >
                     <p v-if="!group.entries.length" class="px-3 py-3 text-[11px] muted">
                       {{ group.source === "staged" ? t("gitNothingStaged") : t("gitNoUnstagedChanges") }}
                     </p>
                     <div
-                      v-for="file in group.entries"
+                      v-if="groupWindow(group.source, group.entries.length).topPad > 0"
+                      aria-hidden="true"
+                      :style="{ height: groupWindow(group.source, group.entries.length).topPad + 'px' }"
+                    />
+                    <div
+                      v-for="file in group.entries.slice(
+                        groupWindow(group.source, group.entries.length).start,
+                        groupWindow(group.source, group.entries.length).end
+                      )"
                       :key="file.path"
                       class="group/row row flex items-center gap-1 px-2"
                       :class="{ selected: selectedChange?.source === group.source && selectedChange.file === file.path }"
@@ -730,6 +777,11 @@ async function revealGitFile(relPath: string) {
                         </button>
                       </div>
                     </div>
+                    <div
+                      v-if="groupWindow(group.source, group.entries.length).bottomPad > 0"
+                      aria-hidden="true"
+                      :style="{ height: groupWindow(group.source, group.entries.length).bottomPad + 'px' }"
+                    />
                   </div>
                 </SplitterPanel>
               </template>

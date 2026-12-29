@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { Columns2, Rows2, Image as ImageIcon, FileWarning, ExternalLink, FileCode2, WrapText } from "lucide-vue-next";
 import { buildSplitRows, highlightCodeLine, parseUnifiedDiff } from "@/lib/diff";
+import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import type { DiffResult } from "@/types/svn";
@@ -27,14 +28,102 @@ watch(
 const imageCompareMode = ref<"side-by-side" | "slider">("side-by-side");
 const sliderPos = ref(50);
 
+const DIFF_ROW_HEIGHT = 20;
+const DIFF_OVERSCAN = 30;
+const DIFF_VIRTUAL_THRESHOLD = 200;
+
+const scrollContainer = ref<HTMLElement | null>(null);
+const scrollTop = ref(0);
+const viewportHeight = ref(600);
+let scrollRaf = 0;
+
+function onScroll(event: Event) {
+  const el = event.target as HTMLElement | null;
+  if (!el) return;
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    scrollTop.value = el.scrollTop;
+    if (el.clientHeight > 0) viewportHeight.value = el.clientHeight;
+  });
+}
+
+let resizeObserver: ResizeObserver | null = null;
+watch(scrollContainer, (el) => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  if (!el) return;
+  if (el.clientHeight > 0) viewportHeight.value = el.clientHeight;
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(() => {
+      if (el.clientHeight > 0) viewportHeight.value = el.clientHeight;
+    });
+    resizeObserver.observe(el);
+  }
+});
+
+watch([() => props.diff, mode], () => {
+  scrollTop.value = 0;
+  if (scrollContainer.value) scrollContainer.value.scrollTop = 0;
+});
+
+onBeforeUnmount(() => {
+  if (scrollRaf) cancelAnimationFrame(scrollRaf);
+  resizeObserver?.disconnect();
+});
+
 const unifiedLines = computed(() =>
   props.diff ? parseUnifiedDiff(props.diff.unifiedDiff) : []
 );
-const splitRows = computed(() => buildSplitRows(unifiedLines.value));
+const splitRows = computed(() =>
+  mode.value === "split" ? buildSplitRows(unifiedLines.value) : []
+);
 const plainLines = computed(() =>
   props.diff?.plainContent != null
     ? props.diff.plainContent.replace(/\r\n/g, "\n").split("\n")
     : []
+);
+
+const plainWindow = computed(() =>
+  computeVirtualWindow(
+    plainLines.value.length,
+    scrollTop.value,
+    viewportHeight.value,
+    DIFF_ROW_HEIGHT,
+    DIFF_OVERSCAN,
+    DIFF_VIRTUAL_THRESHOLD
+  )
+);
+const visiblePlainLines = computed(() =>
+  plainLines.value.slice(plainWindow.value.start, plainWindow.value.end)
+);
+
+const splitWindow = computed(() =>
+  computeVirtualWindow(
+    splitRows.value.length,
+    scrollTop.value,
+    viewportHeight.value,
+    DIFF_ROW_HEIGHT,
+    DIFF_OVERSCAN,
+    DIFF_VIRTUAL_THRESHOLD
+  )
+);
+const visibleSplitRows = computed(() =>
+  splitRows.value.slice(splitWindow.value.start, splitWindow.value.end)
+);
+
+const unifiedWindow = computed(() =>
+  computeVirtualWindow(
+    unifiedLines.value.length,
+    scrollTop.value,
+    viewportHeight.value,
+    DIFF_ROW_HEIGHT,
+    DIFF_OVERSCAN,
+    DIFF_VIRTUAL_THRESHOLD
+  )
+);
+const visibleUnifiedLines = computed(() =>
+  unifiedLines.value.slice(unifiedWindow.value.start, unifiedWindow.value.end)
 );
 </script>
 
@@ -213,19 +302,27 @@ const plainLines = computed(() =>
     <!-- Unchanged File Preview (full-width clean code view) -->
     <div
       v-else-if="diff.isUnchanged && diff.plainContent != null"
+      ref="scrollContainer"
       class="flex-1 overflow-auto font-mono-code select-text"
       style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+      @scroll.passive="onScroll"
     >
       <table class="w-full border-collapse">
         <tbody>
-          <tr v-for="(line, idx) in plainLines" :key="idx">
+          <tr v-if="plainWindow.topPad > 0" aria-hidden="true">
+            <td colspan="2" :style="{ height: plainWindow.topPad + 'px', padding: 0, border: 0 }" />
+          </tr>
+          <tr v-for="(line, idx) in visiblePlainLines" :key="plainWindow.start + idx">
             <td
               class="w-12 px-2.5 text-right tabular-nums select-none text-[11px] border-r"
               style="border-color: var(--border-subtle); color: var(--text-muted)"
             >
-              {{ idx + 1 }}
+              {{ plainWindow.start + idx + 1 }}
             </td>
             <td class="px-3 whitespace-pre"><span v-html="highlightCodeLine(line)" /></td>
+          </tr>
+          <tr v-if="plainWindow.bottomPad > 0" aria-hidden="true">
+            <td colspan="2" :style="{ height: plainWindow.bottomPad + 'px', padding: 0, border: 0 }" />
           </tr>
         </tbody>
       </table>
@@ -243,8 +340,10 @@ const plainLines = computed(() =>
     <!-- Side-by-Side Diff -->
     <div
       v-else-if="mode === 'split'"
+      ref="scrollContainer"
       class="flex-1 overflow-auto font-mono-code select-text"
       style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+      @scroll.passive="onScroll"
     >
       <table class="border-collapse" :class="wrapLines ? 'w-full table-fixed' : 'min-w-full'">
         <colgroup>
@@ -254,7 +353,10 @@ const plainLines = computed(() =>
           <col :style="wrapLines ? 'width: calc(50% - 44px)' : undefined" :class="wrapLines ? '' : 'min-w-[320px] w-1/2'" />
         </colgroup>
         <tbody>
-          <tr v-for="(row, idx) in splitRows" :key="idx">
+          <tr v-if="splitWindow.topPad > 0" aria-hidden="true">
+            <td colspan="4" :style="{ height: splitWindow.topPad + 'px', padding: 0, border: 0 }" />
+          </tr>
+          <tr v-for="(row, idx) in visibleSplitRows" :key="splitWindow.start + idx">
             <template v-if="row.kind === 'hunk'">
               <td
                 colspan="4"
@@ -333,6 +435,9 @@ const plainLines = computed(() =>
               </td>
             </template>
           </tr>
+          <tr v-if="splitWindow.bottomPad > 0" aria-hidden="true">
+            <td colspan="4" :style="{ height: splitWindow.bottomPad + 'px', padding: 0, border: 0 }" />
+          </tr>
         </tbody>
       </table>
     </div>
@@ -340,12 +445,17 @@ const plainLines = computed(() =>
     <!-- Unified Diff -->
     <div
       v-else
+      ref="scrollContainer"
       class="flex-1 overflow-auto font-mono-code select-text"
       style="font-size: var(--code-font-size, 13px); line-height: var(--code-line-height, 1.55)"
+      @scroll.passive="onScroll"
     >
       <table class="w-full border-collapse">
         <tbody>
-          <tr v-for="(line, idx) in unifiedLines" :key="idx">
+          <tr v-if="unifiedWindow.topPad > 0" aria-hidden="true">
+            <td colspan="3" :style="{ height: unifiedWindow.topPad + 'px', padding: 0, border: 0 }" />
+          </tr>
+          <tr v-for="(line, idx) in visibleUnifiedLines" :key="unifiedWindow.start + idx">
             <template v-if="line.kind === 'hunk'">
               <td
                 colspan="3"
@@ -407,6 +517,9 @@ const plainLines = computed(() =>
                 }}</span><span v-html="highlightCodeLine(line.text)" />
               </td>
             </template>
+          </tr>
+          <tr v-if="unifiedWindow.bottomPad > 0" aria-hidden="true">
+            <td colspan="3" :style="{ height: unifiedWindow.bottomPad + 'px', padding: 0, border: 0 }" />
           </tr>
         </tbody>
       </table>
