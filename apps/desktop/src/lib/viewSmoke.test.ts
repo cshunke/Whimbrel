@@ -119,7 +119,7 @@ describe("core view SSR mount smoke tests", () => {
     }
   });
 
-  it("renders Git refs rows as keyboard-focusable context menu targets", async () => {
+  it("renders Git refs rows as focusable keyboard context-menu targets", async () => {
     const previousLocale = getAppLocale();
     setAppLocale("en-US");
     try {
@@ -152,8 +152,13 @@ describe("core view SSR mount smoke tests", () => {
       expect(html).toContain("Local Branches");
       expect(html).toContain("main");
       expect(html).toContain("stash@{0}");
-      expect(html).toMatch(/class="[^"]*ref-row[^"]*"[^>]*tabindex="0"/);
-      expect(html).toMatch(/class="[^"]*stash-card[^"]*"[^>]*tabindex="0"/);
+      const menuTargets = Array.from(html.matchAll(/<div\b[^>]*>/g), (match) => match[0]).filter(
+        (tag) => /\bref-row\b/.test(tag) || /\bstash-card\b/.test(tag)
+      );
+      expect(menuTargets.length).toBeGreaterThanOrEqual(2);
+      for (const tag of menuTargets) {
+        expect(tag).toContain('tabindex="0"');
+      }
     } finally {
       setAppLocale(previousLocale);
     }
