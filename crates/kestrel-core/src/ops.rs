@@ -1241,7 +1241,7 @@ mod tests {
         }
 
         let tmp = TempDir::new().unwrap();
-        let repo_dir = tmp.path().join("repo");
+        let repo_dir = tmp.path().join("repo with spaces");
         let wc_dir = tmp.path().join("wc");
 
         let status = StdCommand::new("svnadmin")
@@ -1250,7 +1250,7 @@ mod tests {
             .unwrap();
         assert!(status.success());
 
-        let repo_url = format!("file://{}", repo_dir.display());
+        let repo_url = reqwest::Url::from_file_path(&repo_dir).unwrap().to_string();
         let runner = SvnRunner::default();
         runner.configure(None, false, Vec::new());
         let ops = SvnOps::new(&runner);
@@ -1343,7 +1343,7 @@ mod tests {
             .status()
             .unwrap()
             .success());
-        let repo_url = format!("file://{}", repo_dir.display());
+        let repo_url = reqwest::Url::from_file_path(&repo_dir).unwrap().to_string();
         let runner = SvnRunner::default();
         let ops = SvnOps::new(&runner);
         ops.checkout(&repo_url, &wc_dir, None).await.unwrap();

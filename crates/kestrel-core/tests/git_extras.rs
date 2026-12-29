@@ -66,7 +66,7 @@ async fn history_pagination_and_single_file_filter() {
 async fn remotes_tags_and_worktrees_end_to_end() {
     let bare = TempDir::new().unwrap();
     cli(bare.path(), &["init", "--bare", "-q"]);
-    let bare_url = format!("file://{}", bare.path().display());
+    let bare_url = reqwest::Url::from_file_path(bare.path()).unwrap().to_string();
 
     let dir = repo();
     let path = dir.path();

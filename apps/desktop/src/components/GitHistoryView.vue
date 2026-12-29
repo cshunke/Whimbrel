@@ -47,6 +47,8 @@ const searchLabel = computed(() => t("gitHistorySearchPlaceholder"));
 const refName = computed(() => props.refFilter.replace(/^refs\/(heads|remotes|tags)\//, ""));
 const pageSize = computed(() => Math.max(20, Math.min(500, store.config.settings.defaultLogLimit || 100)));
 
+const selectedCommit = ref("");
+const selectedFile = ref("");
 const history = shallowRef<GitCommit[]>([]);
 const historyLoading = ref(false);
 const loadingMore = ref(false);
@@ -152,8 +154,6 @@ const graphWidth = computed(() => 10 + 14 * Math.max(1, ...graph.value.map((row)
 const laneX = (column: number) => 12 + column * 14;
 const colors = ["var(--accent)", "var(--tok-number)", "var(--tok-string)", "var(--tok-keyword)", "var(--danger)"];
 const laneColor = (index: number) => colors[index % colors.length];
-const selectedCommit = ref("");
-const selectedFile = ref("");
 const activeRow = computed(
   () => graph.value.find((row) => row.entry.id === selectedCommit.value) ?? graph.value[0]
 );

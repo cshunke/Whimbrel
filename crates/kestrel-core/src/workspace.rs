@@ -83,7 +83,10 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(Path::new(&wc.path), root.canonicalize().unwrap());
+        assert_eq!(
+            Path::new(&wc.path).canonicalize().unwrap(),
+            root.canonicalize().unwrap()
+        );
         assert_eq!(wc.name, "client");
         assert!(wc.username.is_none());
         store.upsert_working_copy(wc).unwrap();

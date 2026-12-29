@@ -275,10 +275,8 @@ async fn linked_worktree_detached_head_and_conflicts() {
         &["worktree", "add", "--detach", linked.to_str().unwrap()],
     );
     fs::create_dir(linked.join("sub")).unwrap();
-    assert_eq!(
-        git::root(&linked.join("sub")).await.unwrap(),
-        Some(linked.canonicalize().unwrap())
-    );
+    let root = git::root(&linked.join("sub")).await.unwrap().unwrap();
+    assert_eq!(root.canonicalize().unwrap(), linked.canonicalize().unwrap());
     let status = git::status(&linked).await.unwrap();
     assert!(status.branch.is_none() && status.head.is_some());
     apply(path, Action::CreateBranch, &[], Some("feature")).await;

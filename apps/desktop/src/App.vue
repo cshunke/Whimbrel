@@ -172,13 +172,15 @@ function onKeyDown(e: KeyboardEvent) {
     if (["r", "k", ","].includes(e.key.toLowerCase())) e.preventDefault();
     return;
   }
-  if (store.anyModalOpen && e.key !== ",") return;
+  if (e.key === ",") {
+    e.preventDefault();
+    store.toggleSettings();
+    return;
+  }
+  if (store.anyModalOpen) return;
   if (e.key === "\\") {
     e.preventDefault();
     store.toggleSidebar();
-  } else if (e.key === ",") {
-    e.preventDefault();
-    store.showSettingsModal = !store.showSettingsModal;
   } else if (e.key.toLowerCase() === "r") {
     e.preventDefault();
     if (store.activeTab === "log") store.loadLog();

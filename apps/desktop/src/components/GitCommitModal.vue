@@ -146,6 +146,7 @@ function close() {
 <template>
   <div
     v-if="open"
+    :inert="store.showSettingsModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
     @click.self="close"
   >

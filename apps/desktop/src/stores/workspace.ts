@@ -350,6 +350,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     return Boolean(ai && ai.endpoint?.trim() && ai.model?.trim());
   });
 
+  function toggleSettings() {
+    if (anyModalOpen.value && !showSettingsModal.value) return;
+    showSettingsModal.value = !showSettingsModal.value;
+  }
+
   function openSettings(tab: SettingsTab = "general") {
     settingsTab.value = tab;
     showSettingsModal.value = true;
@@ -2157,6 +2162,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     summaryPerspective,
     isAiConfigured,
     openSettings,
+    toggleSettings,
     ensureAiConfigured,
     confirmDialog,
     propsModal,
