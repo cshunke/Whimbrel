@@ -35,7 +35,8 @@ Switch between Git repositories and SVN working copies in one window. Select a f
 
 - **Merges and conflicts.** Preview an SVN merge with a dry run. For Git conflicts, compare both versions while editing the result in the center pane.
 - **Image comparison.** Review SVN image changes side by side or drag a slider across the two versions.
-- **Optional AI assistant.** Connect your own OpenAI-compatible endpoint to review selected changes, draft commit messages, or summarize revisions. Your OS credential store holds the API key.
+- **Diff navigation.** Toggle word wrap, jump between changes, and copy the relative path from the diff toolbar.
+- **Optional AI assistant.** Connect your own OpenAI-compatible endpoint for streaming answers with workspace tools, review selected changes, draft commit messages, summarize revisions, split a Git commit, or suggest a conflict merge. Your OS credential store holds the API key.
 
 ## Quick start
 
@@ -67,21 +68,23 @@ Git uses your system Git credential helper or SSH agent. Kestrel manages SVN boo
 - **Settings** (⌘,): Light / Dark / System theme, accent color, app icon, language (English, 简体中文, System), font sizes, default view and diff modes, global ignore patterns, external diff / merge / editor / terminal tools, SVN binary path, HTTP proxy, and the AI endpoint, model, and prompt templates.
 - **Application Updates**: **Settings → About** shows the current version and checks GitHub Releases for a newer one. A found update downloads and installs in-app, then asks to restart. Linux in-app updates require the AppImage build.
 - **Live file watching** refreshes the active workspace when files change outside Kestrel.
-- **AI assistant** (optional): talks to an OpenAI-compatible endpoint with the API key held in the OS credential store (macOS Keychain, Windows Credential Manager, Secret Service on Linux). It generates commit messages, reviews selected changes, summarizes revisions, suggests conflict resolutions, and answers questions with tool access to the workspace (status, diffs, log, blame, properties, health, shelves, remote listing).
+- **Commit Drafts**: each workspace keeps its unsent commit message (plus the selected unversioned files for SVN) when you close the dialog, switch workspaces, or restart Kestrel. A successful commit clears the draft.
+- **Keyboard navigation**: changed-file lists move with ↑/↓ (Space toggles the SVN checkbox), and context menus open from the keyboard with the Menu key or Shift+F10.
+- **AI assistant** (optional): talks to an OpenAI-compatible endpoint with the API key held in the OS credential store (macOS Keychain, Windows Credential Manager, Secret Service on Linux). Responses stream as they arrive with a **Stop** button and **Jump to latest**; it generates commit messages (and can split Git changes into atomic groups), reviews selected changes with clickable file paths that jump to the file, summarizes revisions, suggests conflict merges, and answers questions with tool access to the workspace (status, diffs, repository file reads and search, branches and tags, log, blame, properties, health, shelves, remote listing). Write actions run only after you confirm them.
 
 </details>
 
 <details>
 <summary>Git branches, history, and conflicts</summary>
 
-- Review staged and unstaged text and image changes separately. Stage and unstage files or individual hunks without touching the working tree. Discard restores a tracked file from the index and preserves staged edits.
-- Commit the index with **⌘ Enter** in the message field. Amend replaces the last commit and keeps its message if the field is empty.
+- Review staged and unstaged text and image changes separately. Stage and unstage files or individual hunks without touching the working tree. Discard restores a tracked file from the index and preserves staged edits. Use ↑/↓ to move through changed files, and the diff toolbar to jump between changes, toggle word wrap, and copy the relative path.
+- Commit the index with **⌘ Enter** in the message field. Amend replaces the last commit and keeps its message if the field is empty. With AI configured, **AI Split** groups changed files into atomic commits; choose a group to stage it with its message.
 - Create and switch local branches, merge (fast-forward or `--no-ff`), rebase onto local or remote branches, fetch, pull with fast-forward only, and push. The first push of a branch without an upstream sets one on `origin`.
 - Open **Branches & Stash** to search branches and tags, rename local branches, safely delete merged branches, or create a local branch tracking a remote branch. Selecting a name opens its history without switching branches.
 - Stash tracked edits and optionally include untracked files. Select a stash to review changes by file. Apply keeps the stash, Pop removes it after a successful apply, and Drop removes it without applying.
 - **History** pages through commits for the current branch, all branches and tags, or a selected reference. Search the loaded commits by subject, author or hash. Drag the separators to resize the graph, changed files and diff.
 - Right-click a commit or open its **…** menu to copy the full hash, check out a detached HEAD, cherry-pick, revert, or reset. Commit or stash tracked edits before changing history. Soft reset preserves the index, while mixed reset restores the index to the selected commit. Both keep working files.
-- Resolve merge, rebase, cherry-pick, or revert conflicts in the three-pane conflict editor (Ours / Result / Theirs + Base inspection, per-conflict and whole-file choices, binary and delete-conflict handling), then choose **Continue** or **Abort**. Cherry-picking and reverting merge commits are unsupported.
+- Resolve merge, rebase, cherry-pick, or revert conflicts in the three-pane conflict editor (Ours / Result / Theirs + Base inspection, per-conflict and whole-file choices, binary and delete-conflict handling, and **AI Merge** for a suggested whole-file resolution), then choose **Continue** or **Abort**. Cherry-picking and reverting merge commits are unsupported.
 
 </details>
 
@@ -89,12 +92,12 @@ Git uses your system Git credential helper or SSH agent. Kestrel manages SVN boo
 <summary>SVN working copies, image comparison, and merges</summary>
 
 - **3-Pane Workspace**: Working Copies + Repositories dual sidebar, macOS Overlay titlebar, Light & Dark theme toggle.
-- **Working Copy**: Flat / Directory Tree modes, status filters (`Changed`, `Conflicted`, `Unversioned`, `Locked`, `All`), real-time search, **Changelist** grouping, **Lock / Unlock**, **Cleanup**, and inline conflict resolution (`Mine` / `Theirs` / `Resolved`).
+- **Working Copy**: Flat / Directory Tree modes, status filters (`Changed`, `Conflicted`, `Unversioned`, `Locked`, `All`), real-time search, **Changelist** grouping, **Lock / Unlock**, **Cleanup**, and inline conflict resolution (`Mine` / `Theirs` / `Resolved`). Use ↑/↓ to move through entries and Space to toggle the checkbox.
 - **Shelves**: save the selected files, or every changed versioned file, as a local patch, then restore or delete it later.
 - **Health**: working copy summary with revision, mixed-revision and last-changed details, and counts for modified, added, deleted, conflicted, missing, unversioned, and locked items.
 - **Commit checks**: the commit dialog flags advisory issues before committing — large files, conflict markers, trailing whitespace, mixed line endings, missing final newline, secret-looking strings, and debug prints. Warnings never block the commit.
-- **Diff Viewer**: Side-by-side & Unified text diff, plus **Image Side-by-Side & Overlay Slider** comparison for PNG/JPG/WebP/GIF/SVG assets.
-- **Commit / Log / Blame / Repo Browser**: Checked-file commit dialog with recent message history, searchable revision log with per-file diff, line-by-line blame, and a remote repository browser for checking out directories.
+- **Diff Viewer**: Side-by-side & Unified text diff with word wrap, **Previous / Next change** navigation, copy relative path, plus **Image Side-by-Side & Overlay Slider** comparison for PNG/JPG/WebP/GIF/SVG assets.
+- **Commit / Log / Blame / Repo Browser**: Checked-file commit dialog with recent message history (the draft message and selected unversioned files persist per workspace), searchable revision log with per-file diff, line-by-line blame, and a remote repository browser for checking out directories.
 - **Branch / Switch / Merge**: Switch URL, Merge (with Dry Run preview), and Branch/Tag creation (`svn copy`).
 - **Native Integration**: Credentials stored in the OS credential store, Show in File Manager, Open in Terminal, and a live **SVN Transcript** console.
 
