@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { Columns2, Rows2, Image as ImageIcon, FileWarning, ExternalLink, FileCode2, WrapText } from "lucide-vue-next";
-import { buildSplitRows, highlightCodeLine, parseUnifiedDiff } from "@/lib/diff";
+import { Columns2, Rows2, Image as ImageIcon, FileWarning, ExternalLink, FileCode2, WrapText, FileDiff, Loader2 } from "lucide-vue-next";
+import {
+  buildSplitRows,
+  computeDiffStats,
+  highlightCodeLine,
+  parseUnifiedDiff,
+  resolveSplitRowInlineDiff,
+} from "@/lib/diff";
+import { splitFilePath } from "@/lib/gitRefs";
 import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
@@ -75,8 +82,10 @@ onBeforeUnmount(() => {
 const unifiedLines = computed(() =>
   props.diff ? parseUnifiedDiff(props.diff.unifiedDiff) : []
 );
+const diffStats = computed(() => computeDiffStats(unifiedLines.value));
+const pathParts = computed(() => (props.diff?.path ? splitFilePath(props.diff.path) : null));
 const splitRows = computed(() =>
-  mode.value === "split" ? buildSplitRows(unifiedLines.value) : []
+  mode.value === "split" ? buildSplitRows(unifiedLines.value, { lazyInline: true }) : []
 );
 const plainLines = computed(() =>
   props.diff?.plainContent != null
@@ -109,7 +118,14 @@ const splitWindow = computed(() =>
   )
 );
 const visibleSplitRows = computed(() =>
-  splitRows.value.slice(splitWindow.value.start, splitWindow.value.end)
+  splitRows.value.slice(splitWindow.value.start, splitWindow.value.end).map((row) => {
+    if (row.kind !== "change" || row.leftKind !== "del" || row.rightKind !== "add") {
+      return row;
+    }
+    const inline = resolveSplitRowInlineDiff(row);
+    if (!inline.leftSegments && !inline.rightSegments) return row;
+    return { ...row, leftSegments: inline.leftSegments, rightSegments: inline.rightSegments };
+  })
 );
 
 const unifiedWindow = computed(() =>
@@ -131,18 +147,39 @@ const visibleUnifiedLines = computed(() =>
   <div class="flex flex-col h-full overflow-hidden" style="background: var(--bg-surface)">
     <!-- Diff Header -->
     <div
-      class="h-9 shrink-0 px-3 border-b flex items-center justify-between gap-2"
+      class="h-10 shrink-0 px-3.5 border-b flex items-center justify-between gap-3"
       style="background: var(--bg-subtle); border-color: var(--border-subtle)"
     >
-      <div class="text-xs font-mono-code truncate" style="color: var(--text-secondary)">
-        {{ diff?.path || t("diffPreview") }}
+      <div class="flex items-center gap-2 min-w-0">
+        <div v-if="pathParts" class="text-xs font-mono-code truncate flex items-baseline gap-1.5 min-w-0" :title="diff?.path">
+          <span class="font-semibold shrink-0" style="color: var(--text-primary)">{{ pathParts.name }}</span>
+          <span v-if="pathParts.dir" class="truncate text-[11px]" style="color: var(--text-muted)">{{ pathParts.dir }}</span>
+        </div>
+        <div v-else class="text-xs font-medium truncate" style="color: var(--text-muted)">
+          {{ t("diffPreview") }}
+        </div>
+        <div
+          v-if="diff && !diff.isBinary && !diff.isUnchanged && (diffStats.additions > 0 || diffStats.deletions > 0)"
+          class="flex items-center gap-1 shrink-0 font-mono-code text-[11px] tabular-nums"
+        >
+          <span
+            v-if="diffStats.additions > 0"
+            class="px-1.5 py-0.5 rounded font-semibold"
+            style="background: var(--diff-add-bg); color: var(--success)"
+          >+{{ diffStats.additions }}</span>
+          <span
+            v-if="diffStats.deletions > 0"
+            class="px-1.5 py-0.5 rounded font-semibold"
+            style="background: var(--diff-del-bg); color: var(--danger)"
+          >-{{ diffStats.deletions }}</span>
+        </div>
       </div>
 
-      <div class="flex items-center gap-1.5">
+      <div class="flex items-center gap-1.5 shrink-0">
         <button
           v-if="diff && !diff.isImage && (allowExternalDiff || diff.isUnchanged)"
-          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border hover:bg-black/5 dark:hover:bg-white/5"
-          style="border-color: var(--border); color: var(--text-secondary)"
+          class="px-2 h-6 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+          style="border-color: var(--border); color: var(--text-secondary); background: var(--bg-surface)"
           :title="t('openInEditor')"
           @click="store.openInEditor(diff.path)"
         >
@@ -153,52 +190,57 @@ const visibleUnifiedLines = computed(() =>
         <div v-if="diff && !diff.isBinary && !diff.isUnchanged" class="flex items-center gap-1.5">
         <button
           v-if="allowExternalDiff && store.config.settings.externalDiffTool"
-          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border mr-1 hover:bg-black/5 dark:hover:bg-white/5"
-          style="border-color: var(--border); color: var(--text-secondary)"
+          class="px-2 h-6 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+          style="border-color: var(--border); color: var(--text-secondary); background: var(--bg-surface)"
           @click="store.openExternalDiff(diff.path)"
         >
           <ExternalLink class="w-3 h-3" />
           <span>{{ t("openExternalDiff") }}</span>
         </button>
         <button
-          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border border-transparent"
+          class="px-2 h-6 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors"
           :style="
             wrapLines
-              ? 'background: var(--bg-selected); color: var(--accent)'
-              : 'color: var(--text-muted)'
+              ? 'background: var(--bg-selected); color: var(--accent); border-color: transparent'
+              : 'border-color: transparent; color: var(--text-muted)'
           "
           :aria-pressed="wrapLines"
           :title="wrapLines ? t('wrapLinesOn') : t('wrapLinesOff')"
           @click="wrapLines = !wrapLines"
         >
-          <WrapText class="w-3 h-3" />
+          <WrapText class="w-3.5 h-3.5" />
         </button>
-        <button
-          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border border-transparent"
-          :style="
-            mode === 'split'
-              ? 'background: var(--bg-selected); color: var(--accent)'
-              : 'color: var(--text-muted)'
-          "
-          :aria-pressed="mode === 'split'"
-          @click="mode = 'split'"
+        <div
+          class="inline-flex items-center p-0.5 rounded-md border"
+          style="background: var(--bg-window); border-color: var(--border-subtle)"
         >
-          <Columns2 class="w-3 h-3" />
-          <span>{{ t("split") }}</span>
-        </button>
-        <button
-          class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 border border-transparent"
-          :style="
-            mode === 'unified'
-              ? 'background: var(--bg-selected); color: var(--accent)'
-              : 'color: var(--text-muted)'
-          "
-          :aria-pressed="mode === 'unified'"
-          @click="mode = 'unified'"
-        >
-          <Rows2 class="w-3 h-3" />
-          <span>{{ t("unified") }}</span>
-        </button>
+          <button
+            class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-all"
+            :style="
+              mode === 'split'
+                ? 'background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-sm)'
+                : 'color: var(--text-muted)'
+            "
+            :aria-pressed="mode === 'split'"
+            @click="mode = 'split'"
+          >
+            <Columns2 class="w-3 h-3" />
+            <span>{{ t("split") }}</span>
+          </button>
+          <button
+            class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-all"
+            :style="
+              mode === 'unified'
+                ? 'background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-sm)'
+                : 'color: var(--text-muted)'
+            "
+            :aria-pressed="mode === 'unified'"
+            @click="mode = 'unified'"
+          >
+            <Rows2 class="w-3 h-3" />
+            <span>{{ t("unified") }}</span>
+          </button>
+        </div>
       </div>
 
       <div v-else-if="diff?.isImage" class="flex items-center gap-1">
@@ -229,16 +271,18 @@ const visibleUnifiedLines = computed(() =>
     </div>
 
     <!-- Body -->
-    <div v-if="loading && !diff" class="flex-1 flex items-center justify-center text-xs" style="color: var(--text-muted)">
-      {{ t("loadingDiff") }}
+    <div v-if="loading && !diff" class="flex-1 flex flex-col items-center justify-center gap-2 text-xs" style="color: var(--text-muted)">
+      <Loader2 class="w-4 h-4 animate-spin opacity-70" style="color: var(--accent)" />
+      <span>{{ t("loadingDiff") }}</span>
     </div>
 
     <div
       v-else-if="!diff"
-      class="flex-1 flex items-center justify-center text-xs"
+      class="flex-1 flex flex-col items-center justify-center gap-2 text-xs"
       style="color: var(--text-muted)"
     >
-      {{ emptyMessage || t("selectFileToDiff") }}
+      <FileDiff class="w-7 h-7 opacity-35" />
+      <span>{{ emptyMessage || t("selectFileToDiff") }}</span>
     </div>
 
     <!-- Image Diff -->
@@ -303,7 +347,7 @@ const visibleUnifiedLines = computed(() =>
     <div
       v-else-if="diff.isUnchanged && diff.plainContent != null"
       ref="scrollContainer"
-      class="flex-1 overflow-auto font-mono-code select-text"
+      class="flex-1 overflow-auto font-mono-code select-text pane-isolated"
       style="font-size: var(--code-font-size, 12px); line-height: var(--code-line-height, 1.55)"
       @scroll.passive="onScroll"
     >
@@ -341,7 +385,7 @@ const visibleUnifiedLines = computed(() =>
     <div
       v-else-if="mode === 'split'"
       ref="scrollContainer"
-      class="flex-1 overflow-auto font-mono-code select-text"
+      class="flex-1 overflow-auto font-mono-code select-text pane-isolated"
       style="font-size: var(--code-font-size, 12px); line-height: var(--code-line-height, 1.55)"
       @scroll.passive="onScroll"
     >
@@ -446,7 +490,7 @@ const visibleUnifiedLines = computed(() =>
     <div
       v-else
       ref="scrollContainer"
-      class="flex-1 overflow-auto font-mono-code select-text"
+      class="flex-1 overflow-auto font-mono-code select-text pane-isolated"
       style="font-size: var(--code-font-size, 12px); line-height: var(--code-line-height, 1.55)"
       @scroll.passive="onScroll"
     >

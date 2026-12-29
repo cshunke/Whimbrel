@@ -145,16 +145,18 @@ export function computeInlineDiff(
 
   const a = oldBody.match(/\w+|\s+|[^\w\s]/g) ?? [];
   const b = newBody.match(/\w+|\s+|[^\w\s]/g) ?? [];
-  const n = a.length;
-  const m = b.length;
 
-  // DP LCS table
-  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      if (a[i] === b[j]) dp[i][j] = dp[i + 1][j + 1] + 1;
-      else dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
-    }
+  // Trim common prefix & suffix tokens so single-token edits skip O(N*M) DP entirely.
+  let prefix = 0;
+  const minLen = Math.min(a.length, b.length);
+  while (prefix < minLen && a[prefix] === b[prefix]) prefix++;
+
+  let suffix = 0;
+  while (
+    suffix < minLen - prefix &&
+    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+  ) {
+    suffix++;
   }
 
   const left: InlineSegment[] = [];
@@ -168,23 +170,61 @@ export function computeInlineDiff(
 
   if (oldIndent) pushSeg(left, oldIndent, false);
   if (newIndent) pushSeg(right, newIndent, false);
-
-  let i = 0;
-  let j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      pushSeg(left, a[i], false);
-      pushSeg(right, b[j], false);
-      i++;
-      j++;
-    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      pushSeg(left, a[i++], true);
-    } else {
-      pushSeg(right, b[j++], true);
-    }
+  for (let k = 0; k < prefix; k++) {
+    pushSeg(left, a[k], false);
+    pushSeg(right, b[k], false);
   }
-  while (i < n) pushSeg(left, a[i++], true);
-  while (j < m) pushSeg(right, b[j++], true);
+
+  const midA = a.slice(prefix, a.length - suffix);
+  const midB = b.slice(prefix, b.length - suffix);
+  const n = midA.length;
+  const m = midB.length;
+
+  if (n === 0 || m === 0) {
+    for (let k = 0; k < n; k++) pushSeg(left, midA[k], true);
+    for (let k = 0; k < m; k++) pushSeg(right, midB[k], true);
+  } else {
+    // Flat Int32Array DP table avoids nested JS array allocations and GC churn.
+    const cols = m + 1;
+    const dp = new Int32Array((n + 1) * cols);
+    for (let i = n - 1; i >= 0; i--) {
+      const rowOff = i * cols;
+      const nextOff = (i + 1) * cols;
+      const ai = midA[i];
+      for (let j = m - 1; j >= 0; j--) {
+        if (ai === midB[j]) dp[rowOff + j] = dp[nextOff + j + 1] + 1;
+        else {
+          const down = dp[nextOff + j];
+          const rightVal = dp[rowOff + j + 1];
+          dp[rowOff + j] = down >= rightVal ? down : rightVal;
+        }
+      }
+    }
+
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (midA[i] === midB[j]) {
+        pushSeg(left, midA[i], false);
+        pushSeg(right, midB[j], false);
+        i++;
+        j++;
+      } else if (dp[(i + 1) * cols + j] >= dp[i * cols + j + 1]) {
+        pushSeg(left, midA[i++], true);
+      } else {
+        pushSeg(right, midB[j++], true);
+      }
+    }
+    while (i < n) pushSeg(left, midA[i++], true);
+    while (j < m) pushSeg(right, midB[j++], true);
+  }
+
+  for (let k = a.length - suffix; k < a.length; k++) {
+    pushSeg(left, a[k], false);
+  }
+  for (let k = b.length - suffix; k < b.length; k++) {
+    pushSeg(right, b[k], false);
+  }
 
   return { left, right };
 }
@@ -210,7 +250,59 @@ function shouldShowInlineDiff(
   return unchangedNonWs / totalNonWs >= 0.35;
 }
 
-export function buildSplitRows(unified: UnifiedDiffLine[]): SplitDiffRow[] {
+export interface SplitDiffOptions {
+  /** Defer O(N*M) word-level LCS until a row enters the viewport via resolveSplitRowInlineDiff. */
+  lazyInline?: boolean;
+}
+
+const inlineDiffCache = new WeakMap<
+  SplitDiffRow,
+  { leftSegments?: InlineSegment[]; rightSegments?: InlineSegment[] }
+>();
+
+/**
+ * Resolves (and caches) inline word-diff segments for a paired split row on demand.
+ * Safe to call repeatedly inside virtualized templates.
+ */
+export function resolveSplitRowInlineDiff(row: SplitDiffRow): {
+  leftSegments?: InlineSegment[];
+  rightSegments?: InlineSegment[];
+} {
+  if (row.leftSegments || row.rightSegments) {
+    return { leftSegments: row.leftSegments, rightSegments: row.rightSegments };
+  }
+  if (row.leftKind !== "del" || row.rightKind !== "add") {
+    return {};
+  }
+  const cached = inlineDiffCache.get(row);
+  if (cached) return cached;
+  const inline = computeInlineDiff(row.leftText, row.rightText);
+  const res = shouldShowInlineDiff(inline.left, inline.right)
+    ? { leftSegments: inline.left, rightSegments: inline.right }
+    : {};
+  inlineDiffCache.set(row, res);
+  return res;
+}
+
+export function computeDiffStats(unified: UnifiedDiffLine[]): {
+  additions: number;
+  deletions: number;
+} {
+  let additions = 0;
+  let deletions = 0;
+  for (let i = 0; i < unified.length; i++) {
+    const kind = unified[i].kind;
+    if (kind === "add") additions++;
+    else if (kind === "del") deletions++;
+  }
+  return { additions, deletions };
+}
+
+export function buildSplitRows(
+  unified: UnifiedDiffLine[],
+  options: SplitDiffOptions = {}
+): SplitDiffRow[] {
+  const lazyInline = Boolean(options.lazyInline);
   const rows: SplitDiffRow[] = [];
   let i = 0;
 
@@ -262,7 +354,7 @@ export function buildSplitRows(unified: UnifiedDiffLine[]): SplitDiffRow[] {
       const a = adds[k];
       let leftSegments: InlineSegment[] | undefined;
       let rightSegments: InlineSegment[] | undefined;
-      if (d && a) {
+      if (!lazyInline && d && a) {
         const inline = computeInlineDiff(d.text, a.text);
         if (shouldShowInlineDiff(inline.left, inline.right)) {
           leftSegments = inline.left;
@@ -310,8 +402,14 @@ function escapeHtml(str: string): string {
 const TOKEN_RE =
   /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/gm;
 
+const HIGHLIGHT_CACHE_MAX = 4096;
+const highlightCache = new Map<string, string>();
+
 export function highlightCodeLine(text: string): string {
   if (!text) return "";
+  const cached = highlightCache.get(text);
+  if (cached !== undefined) return cached;
+
   let out = "";
   let last = 0;
   TOKEN_RE.lastIndex = 0;
@@ -337,6 +435,13 @@ export function highlightCodeLine(text: string): string {
   }
   if (last < text.length) {
     out += escapeHtml(text.slice(last));
+  }
+
+  if (text.length <= 512) {
+    if (highlightCache.size >= HIGHLIGHT_CACHE_MAX) {
+      highlightCache.clear();
+    }
+    highlightCache.set(text, out);
   }
   return out;
 }

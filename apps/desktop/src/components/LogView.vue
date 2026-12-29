@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { Search, X, Sparkles, ChevronDown, Network, GitCompare, Undo2 } from "lucide-vue-next";
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from "reka-ui";
 import { splitFilePath } from "@/lib/gitRefs";
+import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import type { LogEntry } from "@/types/svn";
@@ -59,6 +60,57 @@ const visibleEntries = computed(() => {
     return true;
   });
 });
+
+const LOG_ROW_HEIGHT = 32;
+const LOG_OVERSCAN = 20;
+const LOG_VIRTUAL_THRESHOLD = 100;
+const logScrollEl = ref<HTMLElement | null>(null);
+const logScrollTop = ref(0);
+const logViewportH = ref(360);
+let logScrollRaf = 0;
+let logResizeObs: ResizeObserver | null = null;
+
+function onLogScroll(e: Event) {
+  const el = e.target as HTMLElement | null;
+  if (!el || logScrollRaf) return;
+  logScrollRaf = requestAnimationFrame(() => {
+    logScrollRaf = 0;
+    logScrollTop.value = el.scrollTop;
+    if (el.clientHeight > 0) logViewportH.value = el.clientHeight;
+  });
+}
+
+watch(logScrollEl, (el) => {
+  logResizeObs?.disconnect();
+  logResizeObs = null;
+  if (!el) return;
+  if (el.clientHeight > 0) logViewportH.value = el.clientHeight;
+  if (typeof ResizeObserver !== "undefined") {
+    logResizeObs = new ResizeObserver(() => {
+      if (el.clientHeight > 0) logViewportH.value = el.clientHeight;
+    });
+    logResizeObs.observe(el);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (logScrollRaf) cancelAnimationFrame(logScrollRaf);
+  logResizeObs?.disconnect();
+});
+
+const logWindow = computed(() =>
+  computeVirtualWindow(
+    visibleEntries.value.length,
+    logScrollTop.value,
+    logViewportH.value,
+    LOG_ROW_HEIGHT,
+    LOG_OVERSCAN,
+    LOG_VIRTUAL_THRESHOLD
+  )
+);
+const renderedEntries = computed(() =>
+  visibleEntries.value.slice(logWindow.value.start, logWindow.value.end)
+);
 
 function prevEntry(entry: LogEntry): LogEntry | null {
   const idx = store.logEntries.findIndex((e) => e.revision === entry.revision);
@@ -381,7 +433,11 @@ function actionClass(action: string): string {
     <SplitterGroup direction="vertical" class="flex-1 min-h-0">
       <!-- Top (40%): Full-width Revision Table -->
       <SplitterPanel :default-size="40" :min-size="18" style="background: var(--bg-surface)">
-        <div class="h-full overflow-auto">
+        <div
+          ref="logScrollEl"
+          class="h-full overflow-auto pane-isolated"
+          @scroll.passive="onLogScroll"
+        >
           <div v-if="store.logLoading && visibleEntries.length === 0" class="p-6 text-center muted">
             {{ t("loadingLog") }}
           </div>
@@ -389,8 +445,9 @@ function actionClass(action: string): string {
             {{ t("noLogEntries") }}
           </div>
 
+          <div v-if="logWindow.topPad > 0" :style="{ height: logWindow.topPad + 'px' }" aria-hidden="true" />
           <button
-            v-for="entry in visibleEntries"
+            v-for="entry in renderedEntries"
             :key="entry.revision"
             type="button"
             class="log-row flex items-center gap-3 w-full px-3 h-8 text-left border-b transition-colors"
@@ -425,6 +482,7 @@ function actionClass(action: string): string {
             </span>
           </button>
 
+          <div v-if="logWindow.bottomPad > 0" :style="{ height: logWindow.bottomPad + 'px' }" aria-hidden="true" />
           <div v-if="store.logHasMore" class="p-2.5 text-center">
             <button
               class="px-3 py-1 rounded-md border text-xs font-medium hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-40"

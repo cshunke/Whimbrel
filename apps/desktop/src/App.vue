@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { defineAsyncComponent, onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Plus, Loader2, X } from "lucide-vue-next";
+import { Plus, Loader2, X, CheckCircle2, AlertCircle, Info } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import TitleBar from "@/components/TitleBar.vue";
@@ -11,23 +11,25 @@ import WorkingCopyView from "@/components/WorkingCopyView.vue";
 import LogView from "@/components/LogView.vue";
 import BlameView from "@/components/BlameView.vue";
 import RepoBrowserView from "@/components/RepoBrowserView.vue";
-import CommitModal from "@/components/CommitModal.vue";
-import AddWorkspaceModal from "@/components/AddWorkspaceModal.vue";
-import BranchMergeModal from "@/components/BranchMergeModal.vue";
-import AuthModal from "@/components/AuthModal.vue";
-import SettingsModal from "@/components/SettingsModal.vue";
-import AppUpdateModal from "@/components/AppUpdateModal.vue";
-import ConfirmModal from "@/components/ConfirmModal.vue";
-import PropertiesModal from "@/components/PropertiesModal.vue";
-import AiResultModal from "@/components/AiResultModal.vue";
-import ShelvesModal from "@/components/ShelvesModal.vue";
-import HealthModal from "@/components/HealthModal.vue";
-import RevisionGraphModal from "@/components/RevisionGraphModal.vue";
-import CommandPalette from "@/components/CommandPalette.vue";
-import AiAssistantPanel from "@/components/AiAssistantPanel.vue";
 import { useAssistantStore } from "@/stores/assistant";
 import { useAppUpdateStore } from "@/stores/appUpdate";
 import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
+
+// Code-split closed-by-default modals & AI panel so initial paint parses only the active workspace shell.
+const CommitModal = defineAsyncComponent(() => import("@/components/CommitModal.vue"));
+const AddWorkspaceModal = defineAsyncComponent(() => import("@/components/AddWorkspaceModal.vue"));
+const BranchMergeModal = defineAsyncComponent(() => import("@/components/BranchMergeModal.vue"));
+const AuthModal = defineAsyncComponent(() => import("@/components/AuthModal.vue"));
+const SettingsModal = defineAsyncComponent(() => import("@/components/SettingsModal.vue"));
+const AppUpdateModal = defineAsyncComponent(() => import("@/components/AppUpdateModal.vue"));
+const ConfirmModal = defineAsyncComponent(() => import("@/components/ConfirmModal.vue"));
+const PropertiesModal = defineAsyncComponent(() => import("@/components/PropertiesModal.vue"));
+const AiResultModal = defineAsyncComponent(() => import("@/components/AiResultModal.vue"));
+const ShelvesModal = defineAsyncComponent(() => import("@/components/ShelvesModal.vue"));
+const HealthModal = defineAsyncComponent(() => import("@/components/HealthModal.vue"));
+const RevisionGraphModal = defineAsyncComponent(() => import("@/components/RevisionGraphModal.vue"));
+const CommandPalette = defineAsyncComponent(() => import("@/components/CommandPalette.vue"));
+const AiAssistantPanel = defineAsyncComponent(() => import("@/components/AiAssistantPanel.vue"));
 import type { TaskProgressEvent } from "@/types/svn";
 
 const store = useWorkspaceStore();
@@ -285,17 +287,19 @@ onUnmounted(() => {
           <!-- Empty State -->
           <div
             v-if="!store.activeWc && !store.activeRepo && store.activeTab !== 'repo'"
-            class="h-full flex flex-col items-center justify-center gap-4 p-8 text-center"
+            class="h-full flex flex-col items-center justify-center gap-4 p-8 text-center relative overflow-hidden"
             style="background: var(--bg-surface)"
           >
-            <img :src="store.activeLogo" alt="Kestrel" class="w-[84px] h-[84px] drop-shadow-sm" />
-            <div class="text-[22px] font-semibold tracking-tight">{{ t("welcomeTitle") }}</div>
-            <p class="text-[14px] leading-relaxed max-w-md" style="color: var(--text-secondary)">
+            <div class="relative flex items-center justify-center mb-1">
+              <img :src="store.activeLogo" alt="Kestrel" class="w-[82px] h-[82px] drop-shadow-md relative z-10" />
+            </div>
+            <div class="text-[22px] font-semibold tracking-[-0.02em]">{{ t("welcomeTitle") }}</div>
+            <p class="text-[13.5px] leading-relaxed max-w-md" style="color: var(--text-secondary)">
               {{ t("welcomeDesc") }}
             </p>
             <button
-              class="mt-1 px-5 py-2.5 rounded-lg text-[14px] font-medium text-white flex items-center gap-2 shadow-sm hover:opacity-95 transition-opacity"
-              style="background: var(--accent)"
+              class="mt-1 px-5 py-2.5 rounded-lg text-[13.5px] font-medium text-white flex items-center gap-2 transition-all hover:brightness-105 active:scale-[0.98]"
+              style="background: var(--accent); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), var(--shadow-md)"
               @click="store.openAddModal()"
             >
               <Plus class="w-4 h-4" /> {{ t("welcomeCta") }}
@@ -331,47 +335,58 @@ onUnmounted(() => {
     <CommandPalette />
 
     <!-- Streaming task progress -->
-    <div
-      v-if="store.taskProgress"
-      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[75] min-w-[280px] max-w-[70vw] px-3.5 py-2 rounded-lg border shadow-xl flex items-center gap-2.5 text-xs"
-      style="background: var(--bg-surface); border-color: var(--border)"
-    >
-      <Loader2
-        v-if="!store.taskProgress.done"
-        class="w-3.5 h-3.5 animate-spin shrink-0"
-        style="color: var(--accent)"
-      />
-      <span v-else class="w-3.5 h-3.5 shrink-0 text-center" :class="store.taskProgress.ok ? 'text-success' : 'text-danger'">●</span>
-      <div class="min-w-0 flex-1">
-        <div class="font-medium">{{ localizedTaskLabel(store.taskProgress.label) }}</div>
-        <div v-if="store.taskProgress.line" class="truncate font-mono-code text-[11px]" style="color: var(--text-muted)">
-          {{ store.taskProgress.line }}
-        </div>
-      </div>
-      <button
-        v-if="!store.taskProgress.done"
-        class="p-1 rounded hover:bg-danger/15 text-danger shrink-0"
-        :title="t('cancel')"
-        @click="store.cancelActiveTask()"
+    <Transition name="toast">
+      <div
+        v-if="store.taskProgress"
+        class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[75] min-w-[300px] max-w-[70vw] px-3.5 py-2.5 rounded-xl border flex items-center gap-2.5 text-xs backdrop-blur-md"
+        style="background: var(--bg-elevated); border-color: var(--border); box-shadow: var(--shadow-lg)"
       >
-        <X class="w-3.5 h-3.5" />
-      </button>
-    </div>
+        <Loader2
+          v-if="!store.taskProgress.done"
+          class="w-4 h-4 animate-spin shrink-0"
+          style="color: var(--accent)"
+        />
+        <CheckCircle2 v-else-if="store.taskProgress.ok" class="w-4 h-4 shrink-0 text-success" />
+        <AlertCircle v-else class="w-4 h-4 shrink-0 text-danger" />
+        <div class="min-w-0 flex-1">
+          <div class="font-medium">{{ localizedTaskLabel(store.taskProgress.label) }}</div>
+          <div v-if="store.taskProgress.line" class="truncate font-mono-code text-[11px]" style="color: var(--text-muted)">
+            {{ store.taskProgress.line }}
+          </div>
+        </div>
+        <button
+          v-if="!store.taskProgress.done"
+          class="p-1 rounded-md hover:bg-danger/15 text-danger shrink-0 transition-colors"
+          :title="t('cancel')"
+          @click="store.cancelActiveTask()"
+        >
+          <X class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </Transition>
 
     <!-- Toast Notifications -->
-    <div class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm">
+    <TransitionGroup
+      name="toast"
+      tag="div"
+      class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"
+    >
       <div
-        v-for="t in store.toasts"
-        :key="t.id"
-        class="px-3.5 py-2.5 rounded-lg border shadow-lg text-xs font-medium"
+        v-for="toast in store.toasts"
+        :key="toast.id"
+        class="px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2.5 backdrop-blur-md"
         :style="{
-          background: 'var(--bg-surface)',
-          borderColor: t.kind === 'error' ? 'var(--danger)' : t.kind === 'success' ? 'var(--success)' : 'var(--border)',
-          color: t.kind === 'error' ? 'var(--danger)' : 'var(--text-primary)',
+          background: 'var(--bg-elevated)',
+          borderColor: toast.kind === 'error' ? 'var(--danger)' : toast.kind === 'success' ? 'var(--success)' : 'var(--border)',
+          color: toast.kind === 'error' ? 'var(--danger)' : 'var(--text-primary)',
+          boxShadow: 'var(--shadow-md)',
         }"
       >
-        {{ t.message }}
+        <AlertCircle v-if="toast.kind === 'error'" class="w-4 h-4 shrink-0 text-danger" />
+        <CheckCircle2 v-else-if="toast.kind === 'success'" class="w-4 h-4 shrink-0 text-success" />
+        <Info v-else class="w-4 h-4 shrink-0" style="color: var(--accent)" />
+        <span class="leading-snug">{{ toast.message }}</span>
       </div>
-    </div>
+    </TransitionGroup>
   </div>
 </template>

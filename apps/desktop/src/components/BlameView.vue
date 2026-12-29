@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { FileCode2, X, Eye } from "lucide-vue-next";
+import { computeVirtualWindow } from "@/lib/virtualWindow";
+import { highlightCodeLine } from "@/lib/diff";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import type { BlameLine } from "@/types/svn";
@@ -10,6 +12,65 @@ const { t } = useI18n();
 
 const activeRev = ref<number | null>(null);
 const revInput = ref<string>("");
+
+const BLAME_ROW_HEIGHT = 20;
+const BLAME_OVERSCAN = 30;
+const BLAME_VIRTUAL_THRESHOLD = 150;
+const blameScrollEl = ref<HTMLElement | null>(null);
+const blameScrollTop = ref(0);
+const blameViewportH = ref(600);
+let blameScrollRaf = 0;
+let blameResizeObs: ResizeObserver | null = null;
+
+function onBlameScroll(e: Event) {
+  const el = e.target as HTMLElement | null;
+  if (!el || blameScrollRaf) return;
+  blameScrollRaf = requestAnimationFrame(() => {
+    blameScrollRaf = 0;
+    blameScrollTop.value = el.scrollTop;
+    if (el.clientHeight > 0) blameViewportH.value = el.clientHeight;
+  });
+}
+
+watch(blameScrollEl, (el) => {
+  blameResizeObs?.disconnect();
+  blameResizeObs = null;
+  if (!el) return;
+  if (el.clientHeight > 0) blameViewportH.value = el.clientHeight;
+  if (typeof ResizeObserver !== "undefined") {
+    blameResizeObs = new ResizeObserver(() => {
+      if (el.clientHeight > 0) blameViewportH.value = el.clientHeight;
+    });
+    blameResizeObs.observe(el);
+  }
+});
+
+watch(
+  () => [store.blamePath, store.blameRevision],
+  () => {
+    blameScrollTop.value = 0;
+    if (blameScrollEl.value) blameScrollEl.value.scrollTop = 0;
+  }
+);
+
+onBeforeUnmount(() => {
+  if (blameScrollRaf) cancelAnimationFrame(blameScrollRaf);
+  blameResizeObs?.disconnect();
+});
+
+const blameWindow = computed(() =>
+  computeVirtualWindow(
+    store.blameLines.length,
+    blameScrollTop.value,
+    blameViewportH.value,
+    BLAME_ROW_HEIGHT,
+    BLAME_OVERSCAN,
+    BLAME_VIRTUAL_THRESHOLD
+  )
+);
+const visibleBlameLines = computed(() =>
+  store.blameLines.slice(blameWindow.value.start, blameWindow.value.end)
+);
 
 function shortDate(iso: string): string {
   if (!iso) return "";
@@ -189,15 +250,20 @@ const revisionSummary = computed(() => {
 
     <div
       v-else
-      class="flex-1 overflow-auto font-mono-code leading-5 select-text"
+      ref="blameScrollEl"
+      class="flex-1 overflow-auto font-mono-code leading-5 select-text pane-isolated"
       style="font-size: var(--code-font-size, 12px)"
+      @scroll.passive="onBlameScroll"
     >
       <table class="w-full border-collapse">
         <tbody>
+          <tr v-if="blameWindow.topPad > 0" aria-hidden="true">
+            <td colspan="5" :style="{ height: blameWindow.topPad + 'px', padding: 0, border: 0 }" />
+          </tr>
           <tr
-            v-for="line in store.blameLines"
+            v-for="line in visibleBlameLines"
             :key="line.lineNumber"
-            class="cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+            class="cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/5"
             :style="activeRev === line.revision && line.revision ? `background: ${revTint(line.revision)}` : ''"
             @click="onRowClick(line)"
           >
@@ -225,7 +291,10 @@ const revisionSummary = computed(() => {
             >
               {{ line.lineNumber }}
             </td>
-            <td class="px-3 whitespace-pre">{{ line.content }}</td>
+            <td class="px-3 whitespace-pre"><span v-html="highlightCodeLine(line.content)" /></td>
+          </tr>
+          <tr v-if="blameWindow.bottomPad > 0" aria-hidden="true">
+            <td colspan="5" :style="{ height: blameWindow.bottomPad + 'px', padding: 0, border: 0 }" />
           </tr>
         </tbody>
       </table>

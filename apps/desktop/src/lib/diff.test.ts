@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildSplitRows, computeInlineDiff, highlightCodeLine, parseUnifiedDiff } from "./diff";
+import {
+  buildSplitRows,
+  computeDiffStats,
+  computeInlineDiff,
+  highlightCodeLine,
+  parseUnifiedDiff,
+  resolveSplitRowInlineDiff,
+} from "./diff";
 
 describe("diff parser", () => {
   it("parses unified diff and aligns side-by-side rows with inline word diff", () => {
@@ -108,5 +115,30 @@ describe("diff parser", () => {
     expect(split[1].rightSegments).toBeUndefined();
     expect(split[2].leftSegments).toBeUndefined();
     expect(split[2].rightSegments).toBeUndefined();
+  });
+
+  it("defers inline diff in lazyInline mode and resolves on demand with stats", () => {
+    const unified = parseUnifiedDiff(
+      ["@@ -1,2 +1,3 @@", "-const count = 1;", "+const count = 2;", "+const extra = true;"].join("\n")
+    );
+    expect(computeDiffStats(unified)).toEqual({ additions: 2, deletions: 1 });
+
+    const lazy = buildSplitRows(unified, { lazyInline: true });
+    expect(lazy[1].leftSegments).toBeUndefined();
+    expect(lazy[1].rightSegments).toBeUndefined();
+
+    const resolved = resolveSplitRowInlineDiff(lazy[1]);
+    expect(resolved.leftSegments).toEqual([
+      { text: "const count = ", changed: false },
+      { text: "1", changed: true },
+      { text: ";", changed: false },
+    ]);
+    expect(resolved.rightSegments).toEqual([
+      { text: "const count = ", changed: false },
+      { text: "2", changed: true },
+      { text: ";", changed: false },
+    ]);
+    // Second call returns cached object identity
+    expect(resolveSplitRowInlineDiff(lazy[1])).toBe(resolved);
   });
 });

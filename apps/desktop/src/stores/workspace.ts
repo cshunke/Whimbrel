@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import { pickScopedCredential, urlWithinScope } from "@/lib/repoAuth";
@@ -116,14 +116,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const activeRepoId = ref<string | null>(null);
   const activeTab = ref<MainTab>("changes");
 
-  // Working copy state
-  const statusEntries = ref<StatusEntry[]>([]);
+  // Working copy state (shallowRef avoids deep Vue Proxy traversal on large lists/diffs)
+  const statusEntries = shallowRef<StatusEntry[]>([]);
   const statusFilter = ref<StatusFilter>("changed");
   const statusViewMode = ref<"flat" | "tree">("flat");
   const searchQuery = ref("");
   const selectedFilePath = ref<string | null>(null);
   const checkedPaths = ref<Set<string>>(new Set());
-  const currentDiff = ref<DiffResult | null>(null);
+  const currentDiff = shallowRef<DiffResult | null>(null);
   const diffLoading = ref(false);
   const statusLoading = ref(false);
   const busyAction = ref<string | null>(null);
@@ -140,32 +140,32 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   let blameInfoRequestSeq = 0;
 
   // Log state
-  const logEntries = ref<LogEntry[]>([]);
+  const logEntries = shallowRef<LogEntry[]>([]);
   const logLoading = ref(false);
   const logSearch = ref("");
   const logFilePath = ref<string | null>(null);
   const logRemoteUrl = ref<string | null>(null);
   const logHasMore = ref(false);
   const selectedLogRev = ref<number | null>(null);
-  const logDiff = ref<DiffResult | null>(null);
-  const logRangeDiff = ref<DiffResult | null>(null);
+  const logDiff = shallowRef<DiffResult | null>(null);
+  const logRangeDiff = shallowRef<DiffResult | null>(null);
   const logCompareLabel = ref<string | null>(null);
 
   // Blame state
   const blamePath = ref<string | null>(null);
-  const blameLines = ref<BlameLine[]>([]);
+  const blameLines = shallowRef<BlameLine[]>([]);
   const blameLoading = ref(false);
   const blameRevision = ref<number | null>(null);
   const blameIgnoreWhitespace = ref(false);
-  const blameInfo = ref<LogEntry | null>(null);
+  const blameInfo = shallowRef<LogEntry | null>(null);
 
   // Repo browser state
   const repoBrowseUrl = ref<string>("");
-  const repoEntries = ref<RepoListEntry[]>([]);
+  const repoEntries = shallowRef<RepoListEntry[]>([]);
   const repoLoading = ref(false);
 
   // Transcript & Modals
-  const transcript = ref<TranscriptEntry[]>([]);
+  const transcript = shallowRef<TranscriptEntry[]>([]);
   const showTranscript = ref(false);
   const gitConflictFile = ref<string | null>(null);
   const showGitCommitModal = ref(false);

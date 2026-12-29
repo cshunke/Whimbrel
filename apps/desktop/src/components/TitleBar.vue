@@ -212,16 +212,16 @@ function refreshSvn() {
     <!-- Center Zone: Unified Segmented View Switcher -->
     <div
       v-if="store.isGit"
-      class="flex items-center p-0.5 rounded-lg border shrink-0"
+      class="flex items-center p-0.5 rounded-lg border shrink-0 gap-0.5"
       style="background: var(--bg-subtle); border-color: var(--border-subtle)"
     >
       <button
         v-for="tab in gitTabs"
         :key="tab.id"
-        class="px-2.5 py-1 rounded-md text-[12.5px] font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap"
+        class="px-2.5 py-1 rounded-md text-[12.5px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap"
         :style="
           store.gitTab === tab.id
-            ? 'background: var(--bg-surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.08)'
+            ? 'background: var(--bg-elevated); color: var(--accent); box-shadow: var(--shadow-sm)'
             : 'color: var(--text-muted)'
         "
         @click="store.gitTab = tab.id; store.gitTabSeq++"
@@ -234,16 +234,16 @@ function refreshSvn() {
     </div>
     <div
       v-else
-      class="flex items-center p-0.5 rounded-lg border shrink-0"
+      class="flex items-center p-0.5 rounded-lg border shrink-0 gap-0.5"
       style="background: var(--bg-subtle); border-color: var(--border-subtle)"
     >
       <button
         v-for="tab in svnTabs"
         :key="tab.id"
-        class="px-2.5 py-1 rounded-md text-[12.5px] font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+        class="px-2.5 py-1 rounded-md text-[12.5px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0"
         :style="
           store.activeTab === tab.id
-            ? 'background: var(--bg-surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.08)'
+            ? 'background: var(--bg-elevated); color: var(--accent); box-shadow: var(--shadow-sm)'
             : 'color: var(--text-muted)'
         "
         @click="switchTab(tab.id)"
@@ -384,13 +384,16 @@ function refreshSvn() {
   color: var(--text-primary);
   background: transparent;
   border: 1px solid transparent;
-  transition: background-color 0.12s ease, opacity 0.12s ease;
+  transition: background-color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
 }
 .toolbar-btn:hover:not(:disabled) {
   background: var(--bg-hover);
+}
+.toolbar-btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .toolbar-btn:disabled {
   opacity: 0.42;
@@ -399,15 +402,17 @@ function refreshSvn() {
 .toolbar-btn-primary {
   background: var(--accent);
   color: var(--accent-fg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), var(--shadow-sm);
 }
 .toolbar-btn-primary:disabled {
   background: var(--bg-subtle);
   color: var(--text-muted);
   border-color: var(--border-subtle);
+  box-shadow: none;
   opacity: 1;
 }
 .toolbar-btn-primary:hover:not(:disabled) {
-  opacity: 0.92;
+  filter: brightness(1.06);
   background: var(--accent);
 }
 </style>

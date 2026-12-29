@@ -13,6 +13,7 @@ import {
 } from "reka-ui";
 import { git, type GitCommit, type GitManageRequest, type GitRefs, type GitStatus } from "@/lib/git";
 import { layoutHistory } from "@/lib/gitGraph";
+import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
 import DiffViewer from "./DiffViewer.vue";
@@ -36,8 +37,42 @@ const emit = defineEmits<{
 const store = useWorkspaceStore();
 const { t } = useI18n();
 let disposed = false;
+const HIST_ROW_HEIGHT = 32;
+const HIST_OVERSCAN = 20;
+const HIST_VIRTUAL_THRESHOLD = 100;
+const histScrollEl = ref<HTMLElement | null>(null);
+const histScrollTop = ref(0);
+const histViewportH = ref(360);
+let histScrollRaf = 0;
+let histResizeObs: ResizeObserver | null = null;
+
+function onHistScroll(e: Event) {
+  const el = e.target as HTMLElement | null;
+  if (!el || histScrollRaf) return;
+  histScrollRaf = requestAnimationFrame(() => {
+    histScrollRaf = 0;
+    histScrollTop.value = el.scrollTop;
+    if (el.clientHeight > 0) histViewportH.value = el.clientHeight;
+  });
+}
+
+watch(histScrollEl, (el) => {
+  histResizeObs?.disconnect();
+  histResizeObs = null;
+  if (!el) return;
+  if (el.clientHeight > 0) histViewportH.value = el.clientHeight;
+  if (typeof ResizeObserver !== "undefined") {
+    histResizeObs = new ResizeObserver(() => {
+      if (el.clientHeight > 0) histViewportH.value = el.clientHeight;
+    });
+    histResizeObs.observe(el);
+  }
+});
+
 onBeforeUnmount(() => {
   disposed = true;
+  if (histScrollRaf) cancelAnimationFrame(histScrollRaf);
+  histResizeObs?.disconnect();
   store.setLocalModal("git-tag", false);
 });
 
@@ -151,6 +186,19 @@ const graph = computed(() => {
 });
 
 const graphWidth = computed(() => 10 + 14 * Math.max(1, ...graph.value.map((row) => row.width)));
+const graphWindow = computed(() =>
+  computeVirtualWindow(
+    graph.value.length,
+    histScrollTop.value,
+    histViewportH.value,
+    HIST_ROW_HEIGHT,
+    HIST_OVERSCAN,
+    HIST_VIRTUAL_THRESHOLD
+  )
+);
+const visibleGraph = computed(() =>
+  graph.value.slice(graphWindow.value.start, graphWindow.value.end)
+);
 const laneX = (column: number) => 12 + column * 14;
 const colors = ["var(--accent)", "var(--tok-number)", "var(--tok-string)", "var(--tok-keyword)", "var(--danger)"];
 const laneColor = (index: number) => colors[index % colors.length];
@@ -292,13 +340,19 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
 
     <SplitterGroup direction="vertical" class="flex-1 min-h-0">
       <SplitterPanel :default-size="40" :min-size="18">
-        <div class="h-full overflow-auto" :aria-busy="historyLoading">
+        <div
+          ref="histScrollEl"
+          class="h-full overflow-auto pane-isolated"
+          :aria-busy="historyLoading"
+          @scroll.passive="onHistScroll"
+        >
           <p v-if="!graph.length" class="p-4 text-center muted" role="status">
             {{ historyLoading ? t("loadingLog") : t("noLogEntries") }}
           </p>
           <div v-else :style="{ minWidth: graphWidth + 415 + 'px' }">
+            <div v-if="graphWindow.topPad > 0" :style="{ height: graphWindow.topPad + 'px' }" aria-hidden="true" />
             <div
-              v-for="{ entry: { commit, pills }, column, color, incoming, edges } in graph"
+              v-for="{ entry: { commit, pills }, column, color, incoming, edges } in visibleGraph"
               :key="commit.id"
               class="row flex items-center"
               :class="{ selected: commit.id === commitId }"
@@ -401,6 +455,7 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
                 </DropdownMenuPortal>
               </DropdownMenuRoot>
             </div>
+            <div v-if="graphWindow.bottomPad > 0" :style="{ height: graphWindow.bottomPad + 'px' }" aria-hidden="true" />
             <div v-if="hasMore" class="p-2 text-center border-t">
               <button
                 type="button"
