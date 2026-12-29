@@ -2,15 +2,15 @@ use crate::platform;
 use crate::watcher::WcWatcher;
 use kestrel_core::runner::{CancelFlag, OutputCallback};
 use kestrel_core::{
-    ai, checks, git, keychain, AppSettings, BlameLine, ConfigStore, Credentials, DiffResult,
-    HygieneIssue, LogEntry, RepoBookmark, RepoListEntry, SerializableError, Shelf, StatusEntry,
-    SvnError, SvnInfo, SvnOps, SvnProperty, SvnRunner, TranscriptEntry, WcHealth, WorkingCopy,
-    VcsKind, WorkspaceConfig,
+    ai, checks, git, keychain, models::merge_imported_settings, AppSettings, BlameLine,
+    ConfigStore, Credentials, DiffResult, HygieneIssue, LogEntry, RepoBookmark, RepoListEntry,
+    SerializableError, Shelf, StatusEntry, SvnError, SvnInfo, SvnOps, SvnProperty, SvnRunner,
+    TranscriptEntry, WcHealth, WorkingCopy, VcsKind, WorkspaceConfig,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
@@ -18,7 +18,7 @@ pub struct AppState {
     pub runner: SvnRunner,
     pub store: ConfigStore,
     pub watcher: WcWatcher,
-    pub tasks: Mutex<HashMap<String, CancelFlag>>,
+    pub tasks: Arc<Mutex<HashMap<String, CancelFlag>>>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -32,17 +32,35 @@ struct TaskEvent {
     message: Option<String>,
 }
 
-fn register_task(state: &AppState, task_id: &str) -> CancelFlag {
-    let token = Arc::new(AtomicBool::new(false));
-    if let Ok(mut map) = state.tasks.lock() {
-        map.insert(task_id.to_string(), token.clone());
-    }
-    token
+fn lock_tasks(tasks: &Mutex<HashMap<String, CancelFlag>>) -> MutexGuard<'_, HashMap<String, CancelFlag>> {
+    tasks.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn unregister_task(state: &AppState, task_id: &str) {
-    if let Ok(mut map) = state.tasks.lock() {
-        map.remove(task_id);
+struct TaskRegistration {
+    tasks: Arc<Mutex<HashMap<String, CancelFlag>>>,
+    task_id: String,
+    token: CancelFlag,
+}
+
+impl TaskRegistration {
+    fn token(&self) -> CancelFlag {
+        self.token.clone()
+    }
+}
+
+impl Drop for TaskRegistration {
+    fn drop(&mut self) {
+        lock_tasks(&self.tasks).remove(&self.task_id);
+    }
+}
+
+fn register_task(state: &AppState, task_id: &str) -> TaskRegistration {
+    let token = Arc::new(AtomicBool::new(false));
+    lock_tasks(&state.tasks).insert(task_id.to_string(), token.clone());
+    TaskRegistration {
+        tasks: Arc::clone(&state.tasks),
+        task_id: task_id.to_string(),
+        token,
     }
 }
 
@@ -81,14 +99,22 @@ fn emit_task_done(app: &AppHandle, task_id: &str, label: &str, ok: bool, message
 
 pub(crate) type CmdResult<T> = std::result::Result<T, SerializableError>;
 
-fn resolve_creds(
-    repo_key: Option<&str>,
-    username: Option<&str>,
+async fn resolve_creds(
+    repo_key: Option<String>,
+    username: Option<String>,
 ) -> Result<Option<Credentials>, SvnError> {
     let (Some(key), Some(user)) = (repo_key, username) else {
         return Ok(None);
     };
-    keychain::load_credentials(key, user)
+    tokio::task::spawn_blocking(move || keychain::load_credentials(&key, &user))
+        .await
+        .map_err(|e| SvnError::Storage(format!("Credential task failed: {e}")))?
+}
+
+async fn load_ai_key() -> Result<Option<String>, SvnError> {
+    tokio::task::spawn_blocking(keychain::load_ai_api_key)
+        .await
+        .map_err(|e| SvnError::Storage(format!("Keychain task failed: {e}")))?
 }
 
 /// Split a user-configured command line into program + args, honoring single/double quotes.
@@ -364,18 +390,18 @@ pub fn save_credentials(
             password,
         },
     )?;
-    let mut cfg = state.store.load()?;
-    if let Some(wc_id) = working_copy_id {
-        if let Some(wc) = cfg.working_copies.iter_mut().find(|w| w.id == wc_id) {
-            wc.username = Some(username.clone());
+    let cfg = state.store.mutate(|cfg| {
+        if let Some(wc_id) = working_copy_id.as_deref() {
+            if let Some(wc) = cfg.working_copies.iter_mut().find(|w| w.id == wc_id) {
+                wc.username = Some(username.clone());
+            }
         }
-    }
-    if let Some(r_id) = repo_id {
-        if let Some(r) = cfg.repositories.iter_mut().find(|r| r.id == r_id) {
-            r.username = Some(username);
+        if let Some(r_id) = repo_id.as_deref() {
+            if let Some(r) = cfg.repositories.iter_mut().find(|r| r.id == r_id) {
+                r.username = Some(username.clone());
+            }
         }
-    }
-    state.store.save(&cfg)?;
+    })?;
     Ok(cfg)
 }
 
@@ -388,18 +414,18 @@ pub fn delete_credentials(
     repo_id: Option<String>,
 ) -> CmdResult<WorkspaceConfig> {
     keychain::delete_credentials(&repo_key, &username)?;
-    let mut cfg = state.store.load()?;
-    if let Some(wc_id) = working_copy_id {
-        if let Some(wc) = cfg.working_copies.iter_mut().find(|w| w.id == wc_id) {
-            wc.username = None;
+    let cfg = state.store.mutate(|cfg| {
+        if let Some(wc_id) = working_copy_id.as_deref() {
+            if let Some(wc) = cfg.working_copies.iter_mut().find(|w| w.id == wc_id) {
+                wc.username = None;
+            }
         }
-    }
-    if let Some(r_id) = repo_id {
-        if let Some(r) = cfg.repositories.iter_mut().find(|r| r.id == r_id) {
-            r.username = None;
+        if let Some(r_id) = repo_id.as_deref() {
+            if let Some(r) = cfg.repositories.iter_mut().find(|r| r.id == r_id) {
+                r.username = None;
+            }
         }
-    }
-    state.store.save(&cfg)?;
+    })?;
     Ok(cfg)
 }
 
@@ -426,7 +452,7 @@ pub async fn svn_info(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<SvnInfo> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .info(&target, creds.as_ref())
         .await
@@ -441,7 +467,7 @@ pub async fn svn_status(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<StatusEntry>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .status(Path::new(&wc_path), show_all, creds.as_ref())
         .await
@@ -458,7 +484,7 @@ pub async fn svn_diff_file(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<DiffResult> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let ignore_ws = ignore_whitespace.unwrap_or_else(|| {
         state
             .store
@@ -498,7 +524,7 @@ pub async fn open_external_diff(
             url: None,
         })?;
 
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let base_bytes = match SvnOps::new(&state.runner)
         .cat_base(Path::new(&wc_path), &rel_path, creds.as_ref())
         .await
@@ -528,9 +554,10 @@ pub async fn open_external_diff(
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "file".into());
     let diff_root = std::env::temp_dir().join("kestrel-diff");
-    cleanup_old_diff_dirs(&diff_root);
+    let cleanup_root = diff_root.clone();
+    let _ = tokio::task::spawn_blocking(move || cleanup_old_diff_dirs(&cleanup_root)).await;
     let tmp_dir = diff_root.join(Uuid::new_v4().to_string());
-    std::fs::create_dir_all(&tmp_dir).map_err(|e| SerializableError {
+    tokio::fs::create_dir_all(&tmp_dir).await.map_err(|e| SerializableError {
         code: "IO".into(),
         message: e.to_string(),
         url: None,
@@ -541,7 +568,7 @@ pub async fn open_external_diff(
         let _ = std::fs::set_permissions(&tmp_dir, std::fs::Permissions::from_mode(0o700));
     }
     let base_tmp = tmp_dir.join(format!("BASE-{file_name}"));
-    std::fs::write(&base_tmp, base_bytes).map_err(|e| SerializableError {
+    tokio::fs::write(&base_tmp, base_bytes).await.map_err(|e| SerializableError {
         code: "IO".into(),
         message: e.to_string(),
         url: None,
@@ -602,7 +629,7 @@ pub async fn svn_diff_revision(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<DiffResult> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .diff_revision(&target, revision, path_filter.as_deref(), creds.as_ref())
         .await
@@ -616,7 +643,7 @@ pub async fn svn_update(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .update(Path::new(&wc_path), creds.as_ref())
         .await
@@ -632,7 +659,7 @@ pub async fn svn_commit(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let out = SvnOps::new(&state.runner)
         .commit(Path::new(&wc_path), &paths, &message, creds.as_ref())
         .await?;
@@ -708,7 +735,7 @@ pub async fn svn_lock(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .lock(
             Path::new(&wc_path),
@@ -730,7 +757,7 @@ pub async fn svn_unlock(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .unlock(Path::new(&wc_path), &paths, force, creds.as_ref())
         .await
@@ -773,7 +800,7 @@ pub async fn svn_log(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<LogEntry>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .log(
             &target,
@@ -848,11 +875,11 @@ pub async fn svn_create_patch(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let patch = SvnOps::new(&state.runner)
         .create_patch(Path::new(&wc_path), &paths, creds.as_ref())
         .await?;
-    std::fs::write(&dest_file, &patch).map_err(|e| SerializableError {
+    tokio::fs::write(&dest_file, &patch).await.map_err(|e| SerializableError {
         code: "IO".into(),
         message: e.to_string(),
         url: None,
@@ -886,7 +913,7 @@ pub fn has_ai_api_key() -> CmdResult<bool> {
 #[tauri::command]
 pub async fn test_ai_connection(state: State<'_, AppState>) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key()?;
+    let api_key = load_ai_key().await?;
     ai::test_connection(
         &cfg.settings.ai,
         api_key.as_deref(),
@@ -899,7 +926,7 @@ pub async fn test_ai_connection(state: State<'_, AppState>) -> CmdResult<String>
 #[tauri::command]
 pub async fn list_ai_models(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key()?;
+    let api_key = load_ai_key().await?;
     ai::list_models(
         &cfg.settings.ai,
         api_key.as_deref(),
@@ -940,12 +967,15 @@ pub fn import_workspace_config(
         message: e.to_string(),
         url: None,
     })?;
-    let cfg: WorkspaceConfig = serde_json::from_str(&raw).map_err(|e| SerializableError {
+    let mut imported: WorkspaceConfig = serde_json::from_str(&raw).map_err(|e| SerializableError {
         code: "STORAGE".into(),
         message: format!("Invalid Kestrel config JSON: {e}"),
         url: None,
     })?;
-    state.store.save(&cfg)?;
+    let cfg = state.store.mutate(|current| {
+        merge_imported_settings(&current.settings, &mut imported.settings);
+        *current = imported;
+    })?;
     state.runner.configure(
         cfg.settings.svn_binary.clone(),
         cfg.settings.trust_server_cert,
@@ -972,7 +1002,7 @@ pub async fn generate_commit_message(
     username: Option<String>,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key()?;
+    let api_key = load_ai_key().await?;
     if cfg.working_copies.iter().any(|wc| wc.path == wc_path && wc.kind == VcsKind::Git) {
         let patch = git::staged_patch(Path::new(&wc_path)).await?;
         if patch.trim().is_empty() {
@@ -1002,7 +1032,7 @@ pub async fn generate_commit_message(
         .await
         .map_err(Into::into);
     }
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let ops = SvnOps::new(&state.runner);
     let diff = ops
         .create_patch(Path::new(&wc_path), &paths, creds.as_ref())
@@ -1051,7 +1081,7 @@ pub async fn review_ai_diff(
     username: Option<String>,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key()?;
+    let api_key = load_ai_key().await?;
     if cfg.working_copies.iter().any(|wc| wc.path == wc_path && wc.kind == VcsKind::Git) {
         let repo = Path::new(&wc_path);
         let mut diff = if paths.is_empty() {
@@ -1075,7 +1105,7 @@ pub async fn review_ai_diff(
         .await
         .map_err(Into::into);
     }
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let diff = SvnOps::new(&state.runner)
         .create_patch(Path::new(&wc_path), &paths, creds.as_ref())
         .await?;
@@ -1104,7 +1134,7 @@ pub async fn summarize_ai_git_commit(
     perspective: Option<String>,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key()?;
+    let api_key = load_ai_key().await?;
     let repo = Path::new(&wc_path);
     let patch = git::commit_patch(repo, &commit).await?;
     let files = git::commit_files(repo, &commit).await?;
@@ -1139,8 +1169,8 @@ pub async fn summarize_ai_revision(
     username: Option<String>,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key()?;
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let api_key = load_ai_key().await?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let ops = SvnOps::new(&state.runner);
 
     let diff = if from_rev == to_rev {
@@ -1251,14 +1281,14 @@ pub async fn suggest_ai_conflict(
     locale: String,
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key()?;
+    let api_key = load_ai_key().await?;
     let full = kestrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
         .map_err(|e| SerializableError {
             code: "INVALID_PATH".into(),
             message: e.to_string(),
             url: None,
         })?;
-    let content = std::fs::read_to_string(&full).unwrap_or_default();
+    let content = tokio::fs::read_to_string(&full).await.unwrap_or_default();
     let payload = if content.trim().is_empty() {
         format!("File {rel_path} is marked conflicted by SVN (binary or missing markers).")
     } else {
@@ -1283,7 +1313,7 @@ pub async fn svn_list(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<RepoListEntry>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .list(&url, creds.as_ref())
         .await
@@ -1299,7 +1329,7 @@ pub async fn svn_checkout(
     username: Option<String>,
     group: Option<String>,
 ) -> CmdResult<WorkspaceConfig> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let ops = SvnOps::new(&state.runner);
     ops.checkout(&url, Path::new(&dest), creds.as_ref()).await?;
     let info = ops.info(&dest, creds.as_ref()).await?;
@@ -1333,7 +1363,7 @@ pub async fn svn_blame(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<BlameLine>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .blame(Path::new(&wc_path), &rel_path, creds.as_ref())
         .await
@@ -1348,7 +1378,7 @@ pub async fn svn_switch(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .switch(Path::new(&wc_path), &target_url, creds.as_ref())
         .await
@@ -1365,7 +1395,7 @@ pub async fn svn_merge(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .merge(
             Path::new(&wc_path),
@@ -1387,7 +1417,7 @@ pub async fn svn_copy_branch(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .copy_branch_or_tag(&src_url, &dst_url, &message, creds.as_ref())
         .await
@@ -1402,7 +1432,7 @@ pub async fn svn_mkdir_remote(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .mkdir_remote(&url, &message, creds.as_ref())
         .await
@@ -1474,13 +1504,9 @@ pub fn open_in_editor(
     state: State<'_, AppState>,
     file_path: String,
     line: Option<u32>,
-    editor_cmd: Option<String>,
 ) -> CmdResult<()> {
     let is_dir = Path::new(&file_path).is_dir();
-    let configured = match editor_cmd {
-        Some(cmd) => Some(cmd),
-        None => state.store.load()?.settings.editor_command,
-    };
+    let configured = state.store.load()?.settings.editor_command;
 
     if let Some(cmd_line) = configured.filter(|s| !s.trim().is_empty()) {
         let argv = split_command_line(&cmd_line);
@@ -1626,7 +1652,7 @@ pub async fn svn_reverse_merge(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .reverse_merge(
             Path::new(&wc_path),
@@ -1647,7 +1673,7 @@ pub async fn svn_diff_range(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .diff_range(&target, from_rev, to_rev, creds.as_ref())
         .await
@@ -1663,13 +1689,12 @@ pub async fn svn_update_task(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
-    let token = register_task(&state, &task_id);
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
+    let task = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Update");
     let res = SvnOps::new(&state.runner)
-        .update_streaming(Path::new(&wc_path), creds.as_ref(), Some(token), Some(cb))
+        .update_streaming(Path::new(&wc_path), creds.as_ref(), Some(task.token()), Some(cb))
         .await;
-    unregister_task(&state, &task_id);
     match res {
         Ok(out) => {
             emit_task_done(&app, &task_id, "Update", true, None);
@@ -1694,14 +1719,13 @@ pub async fn svn_checkout_task(
     username: Option<String>,
     group: Option<String>,
 ) -> CmdResult<WorkspaceConfig> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
-    let token = register_task(&state, &task_id);
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
+    let task = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Checkout");
     let ops = SvnOps::new(&state.runner);
     let res = ops
-        .checkout_streaming(&url, Path::new(&dest), creds.as_ref(), Some(token), Some(cb))
+        .checkout_streaming(&url, Path::new(&dest), creds.as_ref(), Some(task.token()), Some(cb))
         .await;
-    unregister_task(&state, &task_id);
     if let Err(e) = res {
         let se: SerializableError = e.into();
         emit_task_done(&app, &task_id, "Checkout", false, Some(se.message.clone()));
@@ -1723,7 +1747,12 @@ pub async fn svn_checkout_task(
                 (&creds, repo_key.as_deref(), &username)
             {
                 if key != info.repo_root {
-                    let _ = keychain::save_credentials(&info.repo_root, c);
+                    let creds_clone = c.clone();
+                    let target_root = info.repo_root.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        keychain::save_credentials(&target_root, &creds_clone)
+                    })
+                    .await;
                 }
                 let _ = user;
             }
@@ -1769,8 +1798,8 @@ pub async fn svn_commit_task(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
-    let token = register_task(&state, &task_id);
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
+    let task = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Commit");
     let res = SvnOps::new(&state.runner)
         .commit_streaming(
@@ -1778,11 +1807,10 @@ pub async fn svn_commit_task(
             &paths,
             &message,
             creds.as_ref(),
-            Some(token),
+            Some(task.token()),
             Some(cb),
         )
         .await;
-    unregister_task(&state, &task_id);
     match res {
         Ok(out) => {
             let _ = state.store.push_commit_message(&message);
@@ -1809,8 +1837,8 @@ pub async fn svn_merge_task(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
-    let token = register_task(&state, &task_id);
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
+    let task = register_task(&state, &task_id);
     let cb = progress_callback(&app, &task_id, "Merge");
     let res = SvnOps::new(&state.runner)
         .merge_streaming(
@@ -1819,11 +1847,10 @@ pub async fn svn_merge_task(
             revision_range.as_deref(),
             dry_run,
             creds.as_ref(),
-            Some(token),
+            Some(task.token()),
             Some(cb),
         )
         .await;
-    unregister_task(&state, &task_id);
     match res {
         Ok(out) => {
             emit_task_done(&app, &task_id, "Merge", true, None);
@@ -1839,11 +1866,10 @@ pub async fn svn_merge_task(
 
 #[tauri::command]
 pub fn cancel_task(state: State<'_, AppState>, task_id: String) -> bool {
-    if let Ok(map) = state.tasks.lock() {
-        if let Some(token) = map.get(&task_id) {
-            token.store(true, Ordering::Relaxed);
-            return true;
-        }
+    let map = lock_tasks(&state.tasks);
+    if let Some(token) = map.get(&task_id) {
+        token.store(true, Ordering::Relaxed);
+        return true;
     }
     false
 }
@@ -1856,7 +1882,7 @@ pub async fn svn_delete_remote(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .delete_remote(&url, &message, creds.as_ref())
         .await
@@ -1872,7 +1898,7 @@ pub async fn svn_move_remote(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .move_remote(&src_url, &dst_url, &message, creds.as_ref())
         .await
@@ -1888,7 +1914,7 @@ pub async fn svn_import_remote(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .import_remote(Path::new(&local_path), &dst_url, &message, creds.as_ref())
         .await
@@ -1904,7 +1930,7 @@ pub async fn svn_export(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<String> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .export(&target, Path::new(&dest), revision, creds.as_ref())
         .await
@@ -1932,15 +1958,14 @@ pub async fn svn_relocate(
                 .map(|w| (w.repo_root.clone(), w.username.clone()))
         });
     if let Ok(info) = SvnOps::new(&state.runner).info(&wc_path, None).await {
-        // Re-load after the async info call so concurrent settings/credential edits aren't lost.
-        if let Ok(mut cfg) = state.store.load() {
+        // Atomically update only this working copy so concurrent config edits aren't lost.
+        let _ = state.store.mutate(|cfg| {
             if let Some(wc) = cfg.working_copies.iter_mut().find(|w| w.path == wc_path) {
                 wc.url = info.url.clone();
                 wc.repo_root = info.repo_root.clone();
                 wc.revision = info.revision;
-                let _ = state.store.save(&cfg);
             }
-        }
+        });
         if let Some((old_root, username)) = previous_root {
             if old_root != info.repo_root {
                 let usernames: Vec<String> = [
@@ -1951,13 +1976,17 @@ pub async fn svn_relocate(
                 .flatten()
                 .filter(|u| !u.trim().is_empty())
                 .collect();
-                for user in usernames {
-                    if let Ok(Some(creds)) = keychain::load_credentials(&old_root, &user) {
-                        if keychain::save_credentials(&info.repo_root, &creds).is_ok() {
-                            let _ = keychain::delete_credentials(&old_root, &user);
+                let new_root = info.repo_root.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    for user in usernames {
+                        if let Ok(Some(creds)) = keychain::load_credentials(&old_root, &user) {
+                            if keychain::save_credentials(&new_root, &creds).is_ok() {
+                                let _ = keychain::delete_credentials(&old_root, &user);
+                            }
                         }
                     }
-                }
+                })
+                .await;
             }
         }
     }
@@ -1974,7 +2003,7 @@ pub async fn svn_blame_opts(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<BlameLine>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .blame_opts(
             Path::new(&wc_path),
@@ -1995,7 +2024,7 @@ pub async fn svn_revision_info(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<LogEntry> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .revision_info(&target, revision, creds.as_ref())
         .await
@@ -2009,7 +2038,7 @@ pub async fn svn_health(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<WcHealth> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     SvnOps::new(&state.runner)
         .health(Path::new(&wc_path), creds.as_ref())
         .await
@@ -2121,7 +2150,7 @@ pub async fn save_shelf(
     repo_key: Option<String>,
     username: Option<String>,
 ) -> CmdResult<Vec<Shelf>> {
-    let creds = resolve_creds(repo_key.as_deref(), username.as_deref())?;
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
     let ops = SvnOps::new(&state.runner);
     let patch = ops
         .create_patch(Path::new(&wc_path), &paths, creds.as_ref())
@@ -2178,7 +2207,7 @@ pub async fn ai_chat_with_tools(
     tools: Vec<serde_json::Value>,
 ) -> CmdResult<ai::AssistantTurn> {
     let cfg = state.store.load()?;
-    let api_key = keychain::load_ai_api_key()?;
+    let api_key = load_ai_key().await?;
     ai::chat_with_tools(
         &cfg.settings.ai,
         api_key.as_deref(),

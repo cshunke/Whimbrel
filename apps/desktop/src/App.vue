@@ -85,7 +85,7 @@ function closeTopModal(): boolean {
     return true;
   }
   if (store.aiResultModal) {
-    store.aiResultModal = null;
+    store.closeAiResult();
     return true;
   }
   if (store.confirmDialog) {
@@ -94,11 +94,21 @@ function closeTopModal(): boolean {
     if (dlg.onCancel) void dlg.onCancel();
     return true;
   }
+  if (store.gitConflictFile) {
+    store.requestCloseGitConflict();
+    return true;
+  }
+  if (store.showSettingsModal) {
+    store.showSettingsModal = false;
+    return true;
+  }
+  if (store.closeLocalModal()) return true;
   if (store.gitIntegrateMode) {
     store.gitIntegrateMode = null;
     return true;
   }
   if (store.showGitCommitModal) {
+    if (store.gitCommitInProgress) return true;
     store.showGitCommitModal = false;
     return true;
   }
@@ -107,7 +117,7 @@ function closeTopModal(): boolean {
     return true;
   }
   if (store.showAddModal) {
-    if (store.gitCloning) return true;
+    if (store.gitCloning || store.busyAction) return true;
     store.showAddModal = false;
     return true;
   }
@@ -120,7 +130,7 @@ function closeTopModal(): boolean {
     return true;
   }
   if (store.propsModal) {
-    store.propsModal = null;
+    store.closeProps();
     return true;
   }
   if (store.showShelvesModal) {
@@ -135,15 +145,21 @@ function closeTopModal(): boolean {
     store.showRevisionGraph = false;
     return true;
   }
-  if (store.showSettingsModal) {
-    store.showSettingsModal = false;
-    return true;
-  }
   return false;
+}
+
+function hasOpenRekaLayer(): boolean {
+  return Boolean(
+    document.querySelector(
+      '[data-reka-popper-content-wrapper], [role="listbox"][data-state="open"], [role="menu"][data-state="open"]'
+    )
+  );
 }
 
 function onGlobalKeyDown(e: KeyboardEvent) {
   if (e.key !== "Escape") return;
+  // Let reka-ui's DismissableLayer close its own popover/select before closing a modal.
+  if (hasOpenRekaLayer()) return;
   if (closeTopModal()) {
     e.preventDefault();
     e.stopPropagation();
@@ -204,7 +220,7 @@ function onColorSchemeChange() {
 onMounted(async () => {
   colorScheme.addEventListener("change", onColorSchemeChange);
   window.addEventListener("keydown", onKeyDown);
-  window.addEventListener("keydown", onGlobalKeyDown, true);
+  window.addEventListener("keydown", onGlobalKeyDown);
   window.addEventListener("contextmenu", onGlobalContextMenu);
   await store.init();
   try {
@@ -227,7 +243,7 @@ onUnmounted(() => {
   isResizingSidebar.value = false;
   colorScheme.removeEventListener("change", onColorSchemeChange);
   window.removeEventListener("keydown", onKeyDown);
-  window.removeEventListener("keydown", onGlobalKeyDown, true);
+  window.removeEventListener("keydown", onGlobalKeyDown);
   window.removeEventListener("contextmenu", onGlobalContextMenu);
   if (unlistenWc) unlistenWc();
   if (unlistenTask) unlistenTask();
@@ -246,7 +262,6 @@ onUnmounted(() => {
         :class="{ 'sidebar-animated': !isResizingSidebar }"
         :style="{
           width: sidebarWidth + 'px',
-          transform: store.sidebarCollapsed ? 'translateX(-14px)' : 'translateX(0)',
           opacity: store.sidebarCollapsed ? 0 : 1,
         }"
       >
@@ -349,8 +364,8 @@ onUnmounted(() => {
         class="px-3.5 py-2.5 rounded-lg border shadow-lg text-xs font-medium"
         :style="{
           background: 'var(--bg-surface)',
-          borderColor: t.kind === 'error' ? '#ef4444' : t.kind === 'success' ? '#10b981' : 'var(--border)',
-          color: t.kind === 'error' ? '#ef4444' : 'var(--text-primary)',
+          borderColor: t.kind === 'error' ? 'var(--danger)' : t.kind === 'success' ? 'var(--success)' : 'var(--border)',
+          color: t.kind === 'error' ? 'var(--danger)' : 'var(--text-primary)',
         }"
       >
         {{ t.message }}

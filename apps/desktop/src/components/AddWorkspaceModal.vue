@@ -14,7 +14,7 @@ const restricted = ref<"wc" | "repo" | null>(null);
 const localPath = ref("");
 const checkoutUrl = ref("");
 const cloneUrl = ref("");
-const cloning = computed(() => store.gitCloning);
+const cloning = computed(() => store.gitCloning || Boolean(store.busyAction));
 const checkoutDest = ref("");
 const repoName = ref("");
 const repoUrl = ref("");
@@ -72,7 +72,7 @@ async function pickFolder(target: "local" | "checkout") {
 }
 
 const canSubmit = computed(() => {
-  if (cloning.value) return false;
+  if (cloning.value || store.busyAction) return false;
   if (mode.value === "clone") return !!cloneUrl.value.trim() && !!checkoutDest.value.trim();
   if (mode.value === "local") return localPath.value.trim().length > 0;
   if (mode.value === "checkout") {
@@ -132,7 +132,7 @@ async function submit() {
   <div
     v-if="store.showAddModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
-    @click.self="!cloning && (store.showAddModal = false)"
+    @click.self="!cloning && !store.busyAction && (store.showAddModal = false)"
   >
     <div
       class="w-[500px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden"

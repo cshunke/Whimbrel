@@ -33,6 +33,9 @@ pub enum SvnError {
     #[error("Config storage error: {0}")]
     Storage(String),
 
+    #[error("SVN 1.10 or newer is required for stored credentials (--password-from-stdin). Upgrade Subversion or clear stored credentials.")]
+    SvnTooOld,
+
     #[error("Operation cancelled")]
     Cancelled,
 
@@ -93,6 +96,11 @@ impl From<SvnError> for SerializableError {
             },
             SvnError::Storage(_) => Self {
                 code: "STORAGE".into(),
+                message: err.to_string(),
+                url: None,
+            },
+            SvnError::SvnTooOld => Self {
+                code: "SVN_TOO_OLD".into(),
                 message: err.to_string(),
                 url: None,
             },

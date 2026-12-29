@@ -159,7 +159,7 @@ const revisionSummary = computed(() => {
       </span>
       <div class="min-w-0 flex-1">
         <div class="font-medium">
-          {{ store.blameInfo.author || "unknown" }}
+          {{ store.blameInfo.author || t("unknownLabel") }}
           <span class="font-normal" style="color: var(--text-muted)">· {{ shortDate(store.blameInfo.date) }}</span>
         </div>
         <div class="mt-0.5 whitespace-pre-wrap" style="color: var(--text-secondary)">

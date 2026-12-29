@@ -291,3 +291,17 @@ async fn cherry_pick_and_revert_conflicts_support_matching_abort_and_continue() 
         }
     }
 }
+
+
+#[tokio::test]
+async fn stash_diff_keeps_non_ascii_paths_unquoted() {
+    let dir = repo();
+    let path = dir.path();
+    fs::write(path.join("图 标.txt"), "one\n").unwrap();
+    cli(path, &["add", "图 标.txt"]);
+    manage(path, StashSave, "tracked", Some("-m unicode")).await.unwrap();
+    let stash = git::refs(path).await.unwrap().stashes.remove(0);
+    let patch = git::stash_diff(path, &stash.id).await.unwrap();
+    assert!(patch.unified_diff.contains("图 标.txt"), "{}", patch.unified_diff);
+    assert!(!patch.unified_diff.contains("\\345"), "{}", patch.unified_diff);
+}

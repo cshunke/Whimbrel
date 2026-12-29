@@ -340,3 +340,47 @@ async fn local_clone_first_push_fetch_and_fast_forward_pull() {
     apply(&clone, Action::Pull, &[], None).await;
     assert_eq!(fs::read_to_string(clone.join("file")).unwrap(), "updated\n");
 }
+
+
+#[test]
+fn check_ignored_blocking_handles_large_input_without_pipe_deadlock() {
+    let dir = repo();
+    let path = dir.path();
+    fs::write(path.join(".gitignore"), "ignored-*\n").unwrap();
+    let rels: Vec<String> = (0..12000)
+        .map(|i| {
+            if i % 2 == 0 {
+                format!("ignored-file-{i}.txt")
+            } else {
+                format!("tracked-file-{i}.txt")
+            }
+        })
+        .collect();
+    let ignored = git::check_ignored_blocking(path, &rels).unwrap();
+    assert_eq!(ignored.len(), 6000);
+    assert!(ignored.iter().all(|p| p.starts_with("ignored-file-")));
+}
+
+
+#[test]
+fn check_ignored_blocking_treats_wildcard_bracket_names_literally() {
+    let dir = repo();
+    let path = dir.path();
+    fs::write(path.join(".gitignore"), "ignored.txt\nstar*.txt\nliteral1.txt\n").unwrap();
+    for name in ["ignored.txt", "literal1.txt", "literal[1].txt"] {
+        fs::write(path.join(name), "x").unwrap();
+    }
+    #[cfg(unix)]
+    for name in ["star*.txt", "st*r.txt"] {
+        fs::write(path.join(name), "x").unwrap();
+    }
+    let rels = vec![
+        "ignored.txt".to_string(),
+        "star*.txt".to_string(),
+        "st*r.txt".to_string(),
+        "literal[1].txt".to_string(),
+    ];
+    let ignored = git::check_ignored_blocking(path, &rels).unwrap();
+    // `literal[1].txt` must be checked literally, not expanded as a `[1]` glob to literal1.txt.
+    assert_eq!(ignored, vec!["ignored.txt".to_string(), "star*.txt".to_string()]);
+}

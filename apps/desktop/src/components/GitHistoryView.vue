@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { usePreview } from "@/lib/useGitPreview";
 import { parseCommitRefs, splitFilePath, type RefPill } from "@/lib/gitRefs";
 import {
@@ -36,7 +36,10 @@ const emit = defineEmits<{
 const store = useWorkspaceStore();
 const { t } = useI18n();
 let disposed = false;
-onBeforeUnmount(() => { disposed = true; });
+onBeforeUnmount(() => {
+  disposed = true;
+  store.setLocalModal("git-tag", false);
+});
 
 const allBranches = ref(false);
 const query = ref("");
@@ -79,7 +82,14 @@ async function fetchHistory(append = false) {
 }
 
 watch(
-  [() => props.path, () => props.refFilter, () => props.fileFilter, allBranches, () => props.status],
+  [
+    () => props.path,
+    () => props.refFilter,
+    () => props.fileFilter,
+    allBranches,
+    () => props.status.head,
+    () => props.status.branch,
+  ],
   ([p, r, f, a], [prevP, prevR, prevF, prevA]) => {
     if (p !== prevP || r !== prevR || f !== prevF || a !== prevA) {
       selectedCommit.value = "";
@@ -91,6 +101,13 @@ watch(
 );
 
 const tagModal = ref<{ commit: string; name: string; message: string } | null>(null);
+const tagOverlayRef = ref<HTMLElement | null>(null);
+watch(tagModal, (modal) => {
+  store.setLocalModal("git-tag", Boolean(modal), () => {
+    tagModal.value = null;
+  });
+  if (modal) nextTick(() => tagOverlayRef.value?.focus());
+});
 function openTagModal(commit: string) {
   tagModal.value = { commit, name: "", message: "" };
 }
@@ -500,14 +517,17 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
     <!-- Create Tag Modal -->
     <div
       v-if="tagModal"
-      class="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
+      ref="tagOverlayRef"
+      tabindex="-1"
+      class="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 backdrop-blur-[1px] outline-none"
       @click.self="tagModal = null"
+      @keydown.esc.stop="tagModal = null"
     >
       <form
         class="w-[420px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden text-xs"
         style="background: var(--bg-surface); border-color: var(--border)"
         @submit.prevent="submitTagModal"
-        @keydown.esc="tagModal = null"
+        @keydown.esc.stop="tagModal = null"
       >
         <div
           class="px-4 py-3 border-b flex items-center justify-between"

@@ -149,6 +149,8 @@ pub async fn stash_diff(path: &Path, id: &str) -> Result<DiffResult> {
     let out = run(
         path,
         &[
+            "-c",
+            "core.quotepath=false",
             "stash",
             "show",
             "--patch",

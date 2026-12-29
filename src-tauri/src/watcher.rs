@@ -36,8 +36,9 @@ impl WcWatcher {
                 return Ok(());
             }
         }
-        // Invalidate any debounce thread left over from the previous workspace.
-        let my_generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        // Only publish the new generation after both watcher construction and watch()
+        // succeed, so a failed switch leaves the old watcher and debounce thread valid.
+        let my_generation = self.generation.load(Ordering::SeqCst) + 1;
         let generation = Arc::clone(&self.generation);
 
         let watched_path = path.clone();
@@ -166,6 +167,7 @@ impl WcWatcher {
             .watch(&path, RecursiveMode::Recursive)
             .map_err(|e| e.to_string())?;
 
+        self.generation.store(my_generation, Ordering::SeqCst);
         *guard = Some((path, watcher));
         Ok(())
     }

@@ -4,6 +4,7 @@ import { X } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
+import { isRelativeSvnTarget, urlWithinScope } from "@/lib/repoAuth";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -54,14 +55,29 @@ function confirmRun() {
   });
 }
 
-async function runAction(dryRun = false) {
+async function runAction(
+  dryRun = false,
+  overrideCreds?: { repoKey: string; username: string }
+) {
   const wc = store.activeWc;
   if (!wc) return;
   running.value = true;
   outputPreview.value = "";
+  const targetUrlValue = targetUrl.value.trim();
+  const branchDest = branchDestUrl.value.trim();
+  const target = mode.value === "branch" ? branchDest : targetUrlValue;
+  const wcRoot = wc.repoRoot || wc.url;
+  const targetInRepo = isRelativeSvnTarget(target) || urlWithinScope(target, wcRoot);
+  const inScope =
+    mode.value === "branch"
+      ? targetInRepo && (isRelativeSvnTarget(wc.url) || urlWithinScope(wc.url, wcRoot))
+      : targetInRepo;
+  const repoKey = overrideCreds?.repoKey ?? (inScope ? wcRoot : null);
+  const username = overrideCreds?.username ?? (inScope ? wc.username ?? null : null);
+  const authContext = inScope ? wcRoot : target || wcRoot;
   try {
     if (mode.value === "switch") {
-      outputPreview.value = await api.svnSwitch(wc.path, targetUrl.value.trim(), wc.repoRoot, wc.username);
+      outputPreview.value = await api.svnSwitch(wc.path, targetUrlValue, repoKey, username);
       await store.refreshStatus();
       store.notify("success", t("switchedWc"));
       store.showBranchModal = false;
@@ -70,11 +86,11 @@ async function runAction(dryRun = false) {
       outputPreview.value = await api.svnMergeTask(
         taskId,
         wc.path,
-        targetUrl.value.trim(),
+        targetUrlValue,
         revisionRange.value.trim() || null,
         dryRun,
-        wc.repoRoot,
-        wc.username
+        repoKey,
+        username
       );
       if (!dryRun) {
         await store.refreshStatus();
@@ -84,10 +100,10 @@ async function runAction(dryRun = false) {
     } else {
       outputPreview.value = await api.svnCopyBranch(
         wc.url,
-        branchDestUrl.value.trim(),
+        branchDest,
         branchMessage.value.trim() || t("branchDefaultMsg"),
-        wc.repoRoot,
-        wc.username
+        repoKey,
+        username
       );
       store.notify("success", t("branchCreated"));
       store.showBranchModal = false;
@@ -95,7 +111,15 @@ async function runAction(dryRun = false) {
   } catch (e: unknown) {
     const msg = typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e);
     outputPreview.value = t("errorPrefix", { message: msg });
-    store.handleError(e, wc.repoRoot, () => runAction(dryRun));
+    store.handleError(
+      e,
+      authContext,
+      (nextUsername) =>
+        runAction(dryRun, {
+          repoKey: inScope ? wcRoot : target || wcRoot,
+          username: nextUsername ?? "",
+        })
+    );
   } finally {
     running.value = false;
     await store.refreshTranscript();

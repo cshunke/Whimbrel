@@ -277,7 +277,13 @@ impl<'a> SvnOps<'a> {
         let rev_arg = revision.to_string();
         let is_url = target.contains("://");
         let local_path = if is_url { None } else { Some(Path::new(target)) };
-        let local_cwd = local_path.and_then(|p| if p.is_file() { p.parent() } else { Some(p) });
+        let local_cwd = local_path.and_then(|p| {
+            if p.is_file() {
+                p.parent().filter(|d| !d.as_os_str().is_empty())
+            } else {
+                Some(p)
+            }
+        });
         let target_is_file = local_path.map(|p| p.is_file()).unwrap_or(false);
         let (cwd, target_arg, url_hint) = if is_url {
             (None, escape_svn_target(target), Some(target))
@@ -532,7 +538,9 @@ impl<'a> SvnOps<'a> {
             let path = Path::new(target);
             let (base, rel) = if path.is_file() {
                 (
-                    path.parent().unwrap_or_else(|| Path::new(".")),
+                    path.parent()
+                        .filter(|d| !d.as_os_str().is_empty())
+                        .unwrap_or_else(|| Path::new(".")),
                     path.file_name().and_then(|n| n.to_str()).unwrap_or(".").to_string(),
                 )
             } else {
@@ -595,6 +603,7 @@ impl<'a> SvnOps<'a> {
         rel_path: &str,
         by_extension: bool,
     ) -> Result<String> {
+        safe_wc_join(wc_path, rel_path)?;
         let p = Path::new(rel_path);
         let parent = p
             .parent()
@@ -626,7 +635,14 @@ impl<'a> SvnOps<'a> {
             .await
         {
             Ok(text) => text,
-            Err(crate::error::SvnError::CommandFailed { code: Some(1), .. }) => String::new(),
+            Err(crate::error::SvnError::CommandFailed { code: Some(1), stderr })
+                if stderr.contains("W200017")
+                    || stderr
+                        .to_lowercase()
+                        .contains("property 'svn:ignore' not found") =>
+            {
+                String::new()
+            }
             Err(err) => return Err(err),
         };
         let mut lines: Vec<String> = existing
@@ -723,6 +739,7 @@ impl<'a> SvnOps<'a> {
         if dry_run {
             args.push("--dry-run");
         }
+        args.push("--");
         args.push(&patch_str);
         if dry_run {
             let out = self.runner.run_text(&args, Some(wc_path), None, None).await?;
@@ -735,7 +752,7 @@ impl<'a> SvnOps<'a> {
             return Ok(out);
         }
         // Preflight with --dry-run so conflicting patches never partially modify the working copy.
-        let dry_args = vec!["patch", "--dry-run", &patch_str];
+        let dry_args = vec!["patch", "--dry-run", "--", &patch_str];
         let dry_out = self
             .runner
             .run_text(&dry_args, Some(wc_path), None, None)
@@ -782,7 +799,7 @@ impl<'a> SvnOps<'a> {
         cancel: Option<CancelFlag>,
         on_output: Option<OutputCallback>,
     ) -> Result<String> {
-        let dest_str = dest.to_string_lossy().to_string();
+        let dest_str = escape_svn_target(&dest.to_string_lossy());
         let escaped_url = escape_svn_target(url);
         self.runner
             .run_text_streaming(
@@ -815,17 +832,13 @@ impl<'a> SvnOps<'a> {
     ) -> Result<Vec<BlameLine>> {
         let peg_target = svn_peg_target(rel_path, revision);
         safe_wc_join(wc_path, rel_path)?;
-        let escaped_peg = match revision {
-            Some(_) => peg_target.clone(),
-            None => escape_svn_target(&peg_target),
-        };
         let mut args: Vec<&str> = vec!["blame", "--xml"];
         if ignore_whitespace {
             args.push("-x");
             args.push("-w");
         }
         args.push("--");
-        args.push(&escaped_peg);
+        args.push(&peg_target);
         let xml = self
             .runner
             .run_text(&args, Some(wc_path), creds, None)
@@ -1029,10 +1042,10 @@ impl<'a> SvnOps<'a> {
         revision: Option<i64>,
         creds: Option<&Credentials>,
     ) -> Result<String> {
-        let dest_str = dest.to_string_lossy().to_string();
+        let dest_str = escape_svn_target(&dest.to_string_lossy());
         let rev_arg = revision.map(|r| r.to_string());
         let escaped_target = escape_svn_target(target);
-        let mut args: Vec<&str> = vec!["export", "--force"];
+        let mut args: Vec<&str> = vec!["export"];
         if let Some(ref r) = rev_arg {
             args.push("-r");
             args.push(r.as_str());
@@ -1083,7 +1096,7 @@ impl<'a> SvnOps<'a> {
         } else {
             let path = Path::new(target);
             if path.is_file() {
-                cwd = path.parent();
+                cwd = path.parent().filter(|d| !d.as_os_str().is_empty());
                 local_file_arg = escape_svn_target(
                     path.file_name().and_then(|n| n.to_str()).unwrap_or("."),
                 );
@@ -1239,6 +1252,7 @@ mod tests {
 
         let repo_url = format!("file://{}", repo_dir.display());
         let runner = SvnRunner::default();
+        runner.configure(None, false, Vec::new());
         let ops = SvnOps::new(&runner);
 
         // Checkout empty repo
@@ -1248,6 +1262,18 @@ mod tests {
         let info = ops.info(wc_dir.to_str().unwrap(), None).await.unwrap();
         assert_eq!(info.revision, 0);
         assert_eq!(info.url, repo_url);
+
+        // Stored credentials must still capture stdout/stderr (password is piped via stdin).
+        let creds = Credentials {
+            username: "alice".into(),
+            password: "test-password".into(),
+        };
+        let creds_info = ops
+            .info(wc_dir.to_str().unwrap(), Some(&creds))
+            .await
+            .unwrap();
+        assert_eq!(creds_info.revision, 0);
+        assert_eq!(creds_info.url, repo_url);
 
         // Create file -> status unversioned -> add -> commit
         let file = wc_dir.join("hello.txt");
@@ -1362,5 +1388,21 @@ mod tests {
         // Repository listing percent-encodes names in generated URLs.
         let list = ops.list(&repo_url, None).await.unwrap();
         assert!(list.iter().any(|e| e.name == "a@2.txt" && e.url.contains("a%402.txt")));
+
+        // Blame must not double-escape paths containing `@`.
+        let blame = ops.blame(&wc_dir, "a@2.txt", None).await.unwrap();
+        assert_eq!(blame.len(), 1);
+        assert_eq!(blame[0].content, "v1");
+
+        // ignore patterns reject traversal and work for names containing `@`.
+        assert!(ops.add_ignore(&wc_dir, "../outside.txt", false).await.is_err());
+        ops.add_ignore(&wc_dir, "a@2.txt", false).await.unwrap();
+        let props = ops.list_props(&wc_dir, ".").await.unwrap();
+        assert!(props
+            .iter()
+            .any(|p| p.name == "svn:ignore" && p.value.contains("a@2.txt")));
+
+        // Exporting into an existing target must not overwrite it implicitly.
+        assert!(ops.export(&repo_url, &wc_dir, None, None).await.is_err());
     }
 }

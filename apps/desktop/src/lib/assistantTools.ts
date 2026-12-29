@@ -97,7 +97,7 @@ export const ASSISTANT_TOOLS: AssistantToolDef[] = [
   ),
   tool(
     "add_files",
-    "Add unversioned/new files to SVN (svn add).",
+    "Add unversioned/new files to SVN (svn add; requires user confirmation).",
     { paths: { type: "array", items: { type: "string" } } },
     ["paths"]
   ),
@@ -126,11 +126,11 @@ export const ASSISTANT_TOOLS: AssistantToolDef[] = [
   ),
   tool(
     "update_working_copy",
-    "Update the current working copy from the repository."
+    "Update the current working copy from the repository (requires user confirmation)."
   ),
   tool(
     "cleanup_working_copy",
-    "Run svn cleanup on the current working copy."
+    "Run svn cleanup on the current working copy (requires user confirmation)."
   ),
   tool(
     "commit_changes",
@@ -162,7 +162,7 @@ export const ASSISTANT_TOOLS: AssistantToolDef[] = [
   ),
   tool(
     "add_ignore",
-    "Add an ignore svn:ignore pattern for a file or its extension.",
+    "Add an ignore svn:ignore pattern for a file or its extension (requires user confirmation).",
     {
       path: { type: "string" },
       byExtension: { type: "boolean" },
@@ -176,6 +176,10 @@ export const CONFIRM_TOOLS = new Set<string>([
   "revert_files",
   "resolve_conflict",
   "delete_files",
+  "update_working_copy",
+  "cleanup_working_copy",
+  "add_files",
+  "add_ignore",
 ]);
 
 export const DANGER_TOOLS = new Set<string>([

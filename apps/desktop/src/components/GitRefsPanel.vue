@@ -392,7 +392,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             class="my-1 p-2 rounded-lg border space-y-1.5"
             style="background: var(--bg-surface); border-color: var(--border)"
             @submit.prevent="submitBranch"
-            @keydown.esc="editor = null"
+            @keydown.esc.stop="editor = null"
           >
             <div v-if="editor.target" class="truncate text-[11px] muted" :title="editor.target">{{ editor.target }}</div>
             <input
@@ -514,7 +514,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             class="my-1 p-2 rounded-lg border space-y-1.5"
             style="background: var(--bg-surface); border-color: var(--border)"
             @submit.prevent="submitBranch"
-            @keydown.esc="editor = null"
+            @keydown.esc.stop="editor = null"
           >
             <div v-if="editor.target" class="truncate text-[11px] muted" :title="editor.target">{{ editor.target }}</div>
             <input
@@ -637,7 +637,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             class="my-1 p-2 rounded-lg border space-y-1.5"
             style="background: var(--bg-surface); border-color: var(--border)"
             @submit.prevent="submitNewTag"
-            @keydown.esc="creatingTag = false"
+            @keydown.esc.stop="creatingTag = false"
           >
             <input
               v-model="newTagName"
@@ -731,7 +731,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             class="my-1 p-2 rounded-lg border space-y-2"
             style="background: var(--bg-surface); border-color: var(--border)"
             @submit.prevent="saveStash"
-            @keydown.esc="saving = false"
+            @keydown.esc.stop="saving = false"
           >
             <input
               v-model="message"
@@ -826,7 +826,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             class="my-1 p-2 rounded-lg border space-y-1.5"
             style="background: var(--bg-surface); border-color: var(--border)"
             @submit.prevent="submitNewWorktree"
-            @keydown.esc="creatingWorktree = false"
+            @keydown.esc.stop="creatingWorktree = false"
           >
             <div class="flex gap-1">
               <input
@@ -932,7 +932,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             class="my-1 p-2 rounded-lg border space-y-1.5"
             style="background: var(--bg-surface); border-color: var(--border)"
             @submit.prevent="submitRemoteEditor"
-            @keydown.esc="remoteEditor = null"
+            @keydown.esc.stop="remoteEditor = null"
           >
             <input
               v-model="remoteEditor.name"

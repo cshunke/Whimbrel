@@ -3,7 +3,7 @@ import { groupRemoteBranches, parseCommitRefs, splitFilePath } from "./gitRefs";
 
 describe("parseCommitRefs", () => {
   it("merges matching origin remote into HEAD branch pill and drops origin/HEAD", () => {
-    const pills = parseCommitRefs("HEAD -> private-beijingsmk, origin/private-beijingsmk, origin/HEAD");
+    const pills = parseCommitRefs("HEAD -> private-beijingsmk, origin/private-beijingsmk, origin/HEAD", ["origin"]);
     expect(pills).toEqual([
       {
         kind: "head",
@@ -23,12 +23,21 @@ describe("parseCommitRefs", () => {
   });
 
   it("keeps distinct tags, local branches, and unmerged remotes separate", () => {
-    const pills = parseCommitRefs("HEAD -> main, tag: v1.2.0, origin/feature/pay, dev");
+    const pills = parseCommitRefs("HEAD -> main, tag: v1.2.0, origin/feature/pay, dev", ["origin"]);
     expect(pills.map((p) => [p.kind, p.label])).toEqual([
       ["head", "main"],
       ["tag", "v1.2.0"],
       ["local", "dev"],
       ["remote", "origin/feature/pay"],
+    ]);
+  });
+
+  it("treats slash branches as local when no remote names are known", () => {
+    const pills = parseCommitRefs("HEAD -> main, feature/team/login, origin/other");
+    expect(pills.map((p) => [p.kind, p.label])).toEqual([
+      ["head", "main"],
+      ["local", "feature/team/login"],
+      ["local", "origin/other"],
     ]);
   });
 

@@ -235,13 +235,13 @@ async function submit() {
             style="border-color: var(--border); background: var(--bg-window)"
           >
             <div
-              v-if="trackedSelectedPaths.length === 0 && selectedUnversioned.size === 0"
+              v-if="allCommitPaths.length === 0"
               class="p-3 text-center font-sans"
               style="color: var(--text-muted)"
             >
               {{ t("noFilesChecked") }}
             </div>
-            <div v-for="p in trackedSelectedPaths" :key="p" class="px-2.5 py-1.5 truncate">
+            <div v-for="p in allCommitPaths" :key="p" class="px-2.5 py-1.5 truncate">
               {{ p }}
             </div>
           </div>

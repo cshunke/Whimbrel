@@ -42,6 +42,17 @@ pub fn safe_wc_join(wc_path: &Path, rel: &str) -> Result<PathBuf> {
         let mut probe = candidate.as_path();
         let mut rest = Vec::new();
         while !probe.exists() {
+            // `exists()` follows symlinks and returns false for dangling links; reject
+            // them explicitly so a missing target can't redirect writes outside the root.
+            if !rest.is_empty() {
+                if let Ok(meta) = std::fs::symlink_metadata(probe) {
+                    if meta.file_type().is_symlink() {
+                        return Err(SvnError::Git(
+                            "Path escapes the working copy through a symlink".into(),
+                        ));
+                    }
+                }
+            }
             if let Some(name) = probe.file_name() {
                 rest.push(name.to_os_string());
             }
@@ -147,5 +158,21 @@ mod tests {
             join_svn_url("https://host/repo/", "dir x/file name.txt"),
             "https://host/repo/dir%20x/file%20name.txt"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn allows_leaf_but_rejects_traversed_dangling_symlinks() {
+        let root = std::env::temp_dir().join(format!("kestrel-safe-{}", uuid::Uuid::new_v4()));
+        let outside = std::env::temp_dir().join(format!("kestrel-out-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let link = root.join("escape");
+        std::os::unix::fs::symlink(outside.join("missing"), &link).unwrap();
+        // The leaf itself may be a legal dangling symlink, but traversing through it is not.
+        assert!(safe_wc_join(&root, "escape").is_ok());
+        assert!(safe_wc_join(&root, "escape/new.txt").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }

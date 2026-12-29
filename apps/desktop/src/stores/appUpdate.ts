@@ -9,6 +9,7 @@ import {
   appUpdateErrorText,
   appUpdateModalDismissable,
   appUpdateProgressPercent,
+  appUpdateRetryKind,
   type AppUpdateStatus,
 } from "@/lib/appUpdate";
 
@@ -36,12 +37,18 @@ export const useAppUpdateStore = defineStore("appUpdate", () => {
     switch (status.value) {
       case "checking":
         return t("appUpdateChecking");
+      case "downloading":
+        return t("appUpdateDownloading");
+      case "installing":
+        return t("appUpdateInstalling");
       case "up-to-date":
         return t("appUpdateUpToDate");
       case "check-failed":
         return t("appUpdateCheckFailed") + " " + errorMessage.value;
       case "install-failed":
         return t("appUpdateInstallFailed") + " " + errorMessage.value;
+      case "relaunch-failed":
+        return t("appUpdateRelaunchFailed") + " " + errorMessage.value;
       case "ready":
         return t("appUpdateReady");
       default:
@@ -56,6 +63,7 @@ export const useAppUpdateStore = defineStore("appUpdate", () => {
         return "success";
       case "check-failed":
       case "install-failed":
+      case "relaunch-failed":
         return "error";
       default:
         return "neutral";
@@ -105,6 +113,7 @@ export const useAppUpdateStore = defineStore("appUpdate", () => {
   async function downloadAndInstall() {
     const update = pendingUpdate;
     if (!update) return;
+    modalOpen.value = true;
     downloaded.value = 0;
     contentLength.value = null;
     errorMessage.value = "";
@@ -131,15 +140,22 @@ export const useAppUpdateStore = defineStore("appUpdate", () => {
   }
 
   async function retryInstall() {
-    if (busy.value || !pendingUpdate) return;
+    if (busy.value) return;
+    const kind = appUpdateRetryKind(status.value);
+    if (kind === "relaunch") {
+      await restartNow();
+      return;
+    }
+    if (kind !== "download" || !pendingUpdate) return;
     await downloadAndInstall();
   }
 
   async function restartNow() {
+    modalOpen.value = true;
     try {
       await relaunch();
     } catch (err) {
-      status.value = "install-failed";
+      status.value = "relaunch-failed";
       errorMessage.value = appUpdateErrorText(err, t("appUpdateUnknownError"));
       modalOpen.value = true;
     }

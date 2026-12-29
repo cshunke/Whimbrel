@@ -74,9 +74,9 @@ make build      # 为当前操作系统构建原生安装包
 
 1. 修改根目录 `Cargo.toml` 的 `version`（`[workspace.package]`）——它是版本号的唯一来源。
 2. 提交后推送对应的 tag：`git tag v0.2.0 && git push origin v0.2.0`。
-3. `Release` workflow 会校验 tag 与 `Cargo.toml` 一致，不一致则中止。通过后构建并签名 macOS（arm64 + x86_64）、Windows x64、Linux x64 AppImage 安装包，发布 GitHub Release，并上传供应用更新使用的 `latest.json`。
+3. `Release` workflow 会校验 tag 与 `Cargo.toml` 一致并运行发布门禁，不通过则中止。通过后构建 macOS（arm64 + x86_64）、Windows x64、Linux x64 AppImage 安装包，发布 GitHub Release，并上传供应用更新使用的 `latest.json`。带连字符的 tag（例如 `v0.2.0-rc.1`）会作为预发布版本发布。
 
-签名使用 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 两个 Actions secret。请备份私钥及其密码：丢失后无法再给已安装的用户发布更新。
+更新包使用 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 两个 Actions secret 签名，供已安装应用校验自动更新。请备份私钥及其密码：丢失后无法再给已安装的用户发布更新。当前 workflow 未对桌面安装包本身做 Apple/Windows 代码签名或公证；除非补充平台签名密钥，否则首次打开时 macOS Gatekeeper 与 Windows SmartScreen 可能提示警告。
 
 ## 许可证
 

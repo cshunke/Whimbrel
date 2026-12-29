@@ -8,7 +8,8 @@ export type AppUpdateStatus =
   | "installing"
   | "ready"
   | "check-failed"
-  | "install-failed";
+  | "install-failed"
+  | "relaunch-failed";
 
 /**
  * Percentage of the downloaded update payload, clamped to 0-100.
@@ -36,5 +37,14 @@ export function appUpdateBusy(status: AppUpdateStatus): boolean {
 }
 
 export function appUpdateModalDismissable(status: AppUpdateStatus): boolean {
-  return status === "ready" || status === "install-failed";
+  return status === "ready" || status === "install-failed" || status === "relaunch-failed";
+}
+
+/** Which action the Retry button should take for a failed update. */
+export function appUpdateRetryKind(
+  status: AppUpdateStatus
+): "relaunch" | "download" | null {
+  if (status === "relaunch-failed") return "relaunch";
+  if (status === "install-failed") return "download";
+  return null;
 }

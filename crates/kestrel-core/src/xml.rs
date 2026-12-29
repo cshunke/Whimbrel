@@ -170,7 +170,13 @@ pub fn parse_status_xml(xml: &str, wc_root: &Path) -> Result<Vec<StatusEntry>> {
     for target in parsed.target {
         for entry in target.entry {
             if let Some(item) = convert_status_entry(entry, None, wc_root) {
-                if item.path == "." && !item.tree_conflicted && item.item_status != "conflicted" {
+                let props_changed =
+                    item.props_status != "normal" && item.props_status != "none";
+                if item.path == "."
+                    && !item.tree_conflicted
+                    && item.item_status != "conflicted"
+                    && !props_changed
+                {
                     continue;
                 }
                 entries.push(item);
@@ -421,4 +427,27 @@ pub fn parse_proplist_xml(xml: &str) -> Result<Vec<SvnProperty>> {
         }
     }
     Ok(out)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::parse_status_xml;
+    use std::path::Path;
+
+    #[test]
+    fn keeps_root_entry_when_properties_are_modified() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<status>
+  <target path=".">
+    <entry path=".">
+      <wc-status item="normal" props="modified" revision="3" />
+    </entry>
+  </target>
+</status>"#;
+        let entries = parse_status_xml(xml, Path::new("/wc")).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, ".");
+        assert_eq!(entries[0].props_status, "modified");
+    }
 }

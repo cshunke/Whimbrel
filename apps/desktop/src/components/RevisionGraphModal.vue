@@ -241,10 +241,10 @@ function pick(entry: LogEntry) {
               font-size="10.5"
               fill="var(--text-secondary)"
             >
-              {{ fitText(`${row.entry.author || "unknown"} · ${row.entry.date.slice(0, 10)}`, LEFT_W - authorX(row.entry.revision) - 12) }}
+              {{ fitText(`${row.entry.author || t("unknownLabel")} · ${row.entry.date.slice(0, 10)}`, LEFT_W - authorX(row.entry.revision) - 12) }}
             </text>
             <text x="14" :y="rowY(row.i) + 12" font-size="11.5" fill="var(--text-primary)">
-              {{ fitText(row.entry.message || "(no message)", LEFT_W - 26) }}
+              {{ fitText(row.entry.message || t("noCommitMessage"), LEFT_W - 26) }}
             </text>
             <circle
               :cx="laneX(row.lane)"

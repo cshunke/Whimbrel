@@ -1,5 +1,6 @@
 use crate::error::{Result, SvnError};
 use crate::models::AiSettings;
+use crate::redact::redact_url_credentials;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]
@@ -36,13 +37,19 @@ fn build_http_client(http_proxy: Option<&str>, timeout_secs: u64) -> Result<reqw
         reqwest::Client::builder().timeout(std::time::Duration::from_secs(timeout_secs));
     if let Some(proxy_url) = http_proxy.filter(|s| !s.trim().is_empty()) {
         let proxy = reqwest::Proxy::all(proxy_url.trim()).map_err(|e| {
-            SvnError::Storage(format!("Invalid HTTP proxy `{proxy_url}`: {e}"))
+            SvnError::Storage(format!(
+                "Invalid HTTP proxy `{}`: {e}",
+                redact_url_credentials(proxy_url.trim())
+            ))
         })?;
         builder = builder.proxy(proxy);
     }
     builder.build().map_err(|e| SvnError::CommandFailed {
         code: None,
-        stderr: format!("HTTP client error: {e}"),
+        stderr: format!(
+            "HTTP client error: {}",
+            redact_url_credentials(&e.to_string())
+        ),
     })
 }
 
@@ -143,7 +150,7 @@ async fn chat_completion(
 
     let resp = req.send().await.map_err(|e| SvnError::CommandFailed {
         code: None,
-        stderr: format!("AI request failed: {e}"),
+        stderr: format!("AI request failed: {}", redact_url_credentials(&e.to_string())),
     })?;
 
     let status = resp.status();
@@ -198,7 +205,7 @@ pub async fn list_models(
 
     let resp = req.send().await.map_err(|e| SvnError::CommandFailed {
         code: None,
-        stderr: format!("Failed to list models: {e}"),
+        stderr: format!("Failed to list models: {}", redact_url_credentials(&e.to_string())),
     })?;
 
     let status = resp.status();
@@ -470,7 +477,7 @@ pub async fn chat_with_tools(
 
     let resp = req.send().await.map_err(|e| SvnError::CommandFailed {
         code: None,
-        stderr: format!("AI request failed: {e}"),
+        stderr: format!("AI request failed: {}", redact_url_credentials(&e.to_string())),
     })?;
     let status = resp.status();
     if !status.is_success() {

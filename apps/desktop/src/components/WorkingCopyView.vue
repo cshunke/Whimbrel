@@ -416,7 +416,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
             :placeholder="t('changelistPlaceholder')"
             class="flex-1 bg-transparent outline-none text-xs"
             @keydown.enter="applyChangelist"
-            @keydown.esc="changelistTarget = null"
+            @keydown.esc.stop="changelistTarget = null"
             @blur="!changelistInput.trim() && (changelistTarget = null)"
           />
           <button
@@ -502,7 +502,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
 
               <div
                 v-if="row.entry"
-                class="hidden group-hover:flex items-center gap-0.5 shrink-0"
+                class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5 shrink-0"
                 @click.stop
               >
                 <button
@@ -652,7 +652,7 @@ onUnmounted(() => window.removeEventListener("keydown", onListKeyDown));
               </div>
 
               <!-- Quick row actions -->
-              <div class="hidden group-hover:flex items-center gap-0.5 shrink-0" @click.stop>
+              <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5 shrink-0" @click.stop>
                 <button
                   v-if="entry.itemStatus === 'unversioned'"
                   class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"

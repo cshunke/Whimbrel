@@ -24,7 +24,7 @@ async function cancel() {
 <template>
   <div
     v-if="store.confirmDialog"
-    class="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 backdrop-blur-[1px]"
+    class="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 backdrop-blur-[1px]"
     @click.self="cancel"
   >
     <div

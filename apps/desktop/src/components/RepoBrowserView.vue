@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
   Folder,
   FileText,
@@ -29,6 +29,31 @@ const newFolderName = ref("");
 const newFolderInputRef = ref<HTMLInputElement | null>(null);
 const renamingEntry = ref<RepoListEntry | null>(null);
 const renameValue = ref("");
+const renameInputRef = ref<HTMLInputElement | null>(null);
+const draftUrl = ref(store.repoBrowseUrl);
+
+watch(
+  () => store.repoBrowseUrl,
+  (url) => {
+    draftUrl.value = url;
+  }
+);
+watch(renamingEntry, (entry) => {
+  store.setLocalModal("repo-rename", Boolean(entry), () => {
+    renamingEntry.value = null;
+  });
+  if (entry) nextTick(() => renameInputRef.value?.focus());
+});
+onBeforeUnmount(() => store.setLocalModal("repo-rename", false));
+
+function submitDraftUrl() {
+  const next = draftUrl.value.trim();
+  if (!next || next === store.repoBrowseUrl) {
+    draftUrl.value = store.repoBrowseUrl;
+    return;
+  }
+  void store.browseRepo(next);
+}
 
 function toggleNewFolder() {
   creatingFolder.value = !creatingFolder.value;
@@ -209,12 +234,13 @@ function formatSize(bytes?: number | null): string {
           <ArrowUp class="w-4 h-4" />
         </button>
         <input
-          v-model="store.repoBrowseUrl"
+          v-model="draftUrl"
           type="text"
           :placeholder="t('repoUrlPlaceholder')"
           class="flex-1 bg-transparent text-xs font-mono-code outline-none px-2.5 py-1.5 rounded-md border"
           style="border-color: var(--border); background: var(--bg-surface)"
-          @keydown.enter="store.browseRepo(store.repoBrowseUrl)"
+          @keydown.enter="submitDraftUrl"
+          @blur="submitDraftUrl"
         />
       </div>
 
@@ -299,7 +325,7 @@ function formatSize(bytes?: number | null): string {
         :placeholder="t('newRemoteFolderPlaceholder')"
         class="flex-1 bg-transparent outline-none text-xs"
         @keydown.enter="submitNewFolder"
-        @keydown.esc="creatingFolder = false"
+        @keydown.esc.stop="creatingFolder = false"
         @blur="onNewFolderBlur"
       />
       <button
@@ -392,7 +418,8 @@ function formatSize(bytes?: number | null): string {
     <!-- Rename modal -->
     <div
       v-if="renamingEntry"
-      class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
+      tabindex="-1"
+      class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-[1px] outline-none"
       @click.self="renamingEntry = null"
       @keydown.esc.stop="renamingEntry = null"
     >
@@ -405,13 +432,14 @@ function formatSize(bytes?: number | null): string {
         </div>
         <div class="p-4">
           <input
+            ref="renameInputRef"
             v-model="renameValue"
             type="text"
             autofocus
             class="w-full px-3 py-1.5 rounded-md border text-xs font-mono-code outline-none"
             style="background: var(--bg-window); border-color: var(--border)"
             @keydown.enter="submitRename"
-            @keydown.esc="renamingEntry = null"
+            @keydown.esc.stop="renamingEntry = null"
           />
         </div>
         <div class="px-4 py-2.5 border-t flex justify-end gap-2" style="background: var(--bg-window); border-color: var(--border)">

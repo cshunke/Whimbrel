@@ -110,6 +110,12 @@ const filteredModels = computed(() => {
   return aiModels.value.filter((m) => m.toLowerCase().includes(q));
 });
 
+function onModelEsc(event: KeyboardEvent) {
+  if (!modelDropdownOpen.value) return;
+  event.stopPropagation();
+  modelDropdownOpen.value = false;
+}
+
 function openModelDropdown() {
   modelDropdownOpen.value = true;
   if (aiModels.value.length === 0 && !aiModelsLoading.value) {
@@ -1058,7 +1064,7 @@ function editAccount(params: {
                   @input="modelDropdownOpen = true"
                   @change="commitModelInput"
                   @keydown.enter="modelDropdownOpen = false; commitModelInput()"
-                  @keydown.esc="modelDropdownOpen = false"
+                  @keydown.esc="onModelEsc"
                 />
                 <button
                   type="button"
@@ -1093,7 +1099,7 @@ function editAccount(params: {
                     class="px-3 py-2 text-xs"
                     style="color: var(--text-muted)"
                   >
-                    {{ aiModels.length === 0 ? t("aiNoModels") : "No matching models" }}
+                    {{ aiModels.length === 0 ? t("aiNoModels") : t("noMatchingModels") }}
                   </div>
                   <button
                     v-for="m in filteredModels"
@@ -1391,7 +1397,7 @@ function editAccount(params: {
                   {{ t("appUpdateRestartNow") }}
                 </button>
                 <button
-                  v-if="appUpdateStore.status === 'install-failed'"
+                  v-if="appUpdateStore.status === 'install-failed' || appUpdateStore.status === 'relaunch-failed'"
                   class="px-3.5 py-1.5 rounded-md text-[13px] font-medium text-white"
                   style="background: var(--accent)"
                   @click="appUpdateStore.retryInstall()"

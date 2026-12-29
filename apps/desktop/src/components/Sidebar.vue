@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import {
   ChevronDown,
   ChevronRight,
@@ -41,6 +41,13 @@ const renamingGroup = ref<{ kind: "wc" | "repo"; name: string } | null>(null);
 const renameGroupInput = ref("");
 const collapsedGroups = ref<Set<string>>(new Set());
 const relocateModal = ref<{ wcPath: string; fromUrl: string; toUrl: string } | null>(null);
+const relocateFromRef = ref<HTMLInputElement | null>(null);
+watch(relocateModal, (modal) => {
+  store.setLocalModal("relocate", Boolean(modal), () => {
+    relocateModal.value = null;
+  });
+  if (modal) nextTick(() => relocateFromRef.value?.focus());
+});
 const showBatchMenu = ref(false);
 const wcPaneHeight = ref<number>(Number(localStorage.getItem("kestrel.sidebarWcHeight")) || 250);
 let stopWcPaneResize: (() => void) | null = null;
@@ -380,6 +387,7 @@ function shortBranch(url: string): string {
   if (parts.length <= 2) return url;
   return parts.slice(-2).join("/");
 }
+onUnmounted(() => store.setLocalModal("relocate", false));
 </script>
 
 <template>
@@ -471,7 +479,7 @@ function shortBranch(url: string): string {
             :placeholder="t('newGroupPlaceholder')"
             class="flex-1 min-w-0 bg-transparent outline-none text-xs px-1"
             @keydown.enter="submitNewGroup"
-            @keydown.esc="creatingGroupIn = null"
+            @keydown.esc.stop="creatingGroupIn = null"
             @blur="onNewGroupBlur"
           />
           <button
@@ -528,18 +536,18 @@ function shortBranch(url: string): string {
               style="border-color: var(--accent)"
               @click.stop
               @keydown.enter="submitRenameGroup"
-              @keydown.esc="renamingGroup = null"
+              @keydown.esc.stop="renamingGroup = null"
               @blur="submitRenameGroup"
             />
             <span v-else class="text-[12.5px] font-medium truncate flex-1" style="color: var(--text-secondary)">
               {{ g }}
             </span>
 
-            <span class="text-[11px] tabular-nums group-hover:hidden" style="color: var(--text-muted)">
+            <span class="text-[11px] tabular-nums group-hover:hidden group-focus-within:hidden" style="color: var(--text-muted)">
               {{ wcsInGroup(g).length }}
             </span>
 
-            <div class="hidden group-hover:flex items-center gap-0.5" @click.stop>
+            <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5" @click.stop>
               <button
                 class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
                 :title="t('addWcTip')"
@@ -590,7 +598,7 @@ function shortBranch(url: string): string {
               <div class="min-w-0 flex-1 leading-tight">
                 <div class="flex items-center justify-between gap-1.5">
                   <span class="text-[13px] font-medium truncate">{{ wc.name }}</span>
-                  <span class="flex group-hover:hidden items-center gap-1 shrink-0">
+                  <span class="flex group-hover:hidden group-focus-within:hidden items-center gap-1 shrink-0">
                     <span
                       v-if="wc.kind === 'git' && store.workspaceSummaries[wc.id] && (store.workspaceSummaries[wc.id].ahead > 0 || store.workspaceSummaries[wc.id].behind > 0)"
                       class="px-1 py-0.2 rounded text-[10px] font-mono-code tabular-nums"
@@ -617,7 +625,7 @@ function shortBranch(url: string): string {
                   <span class="truncate" :title="wc.path">{{ wc.kind === "git" ? wc.path : "r" + wc.revision + " · " + shortBranch(wc.url) }}</span>
                 </div>
               </div>
-              <div class="hidden group-hover:flex items-center gap-0.5 shrink-0">
+              <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5 shrink-0">
                 <button
                   class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
                   :title="t('openInEditor')"
@@ -678,7 +686,7 @@ function shortBranch(url: string): string {
             <div class="min-w-0 flex-1 leading-tight">
               <div class="flex items-center justify-between gap-1.5">
                 <span class="text-[13px] font-medium truncate">{{ wc.name }}</span>
-                <span class="flex group-hover:hidden items-center gap-1 shrink-0">
+                <span class="flex group-hover:hidden group-focus-within:hidden items-center gap-1 shrink-0">
                   <span
                     v-if="wc.kind === 'git' && store.workspaceSummaries[wc.id] && (store.workspaceSummaries[wc.id].ahead > 0 || store.workspaceSummaries[wc.id].behind > 0)"
                     class="px-1 py-0.2 rounded text-[10px] font-mono-code tabular-nums"
@@ -706,7 +714,7 @@ function shortBranch(url: string): string {
               </div>
             </div>
 
-            <div class="hidden group-hover:flex items-center gap-0.5 shrink-0">
+            <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5 shrink-0">
               <button
                 class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
                 :title="t('openInEditor')"
@@ -775,7 +783,7 @@ function shortBranch(url: string): string {
             :placeholder="t('newGroupPlaceholder')"
             class="flex-1 min-w-0 bg-transparent outline-none text-xs px-1"
             @keydown.enter="submitNewGroup"
-            @keydown.esc="creatingGroupIn = null"
+            @keydown.esc.stop="creatingGroupIn = null"
             @blur="onNewGroupBlur"
           />
           <button
@@ -832,18 +840,18 @@ function shortBranch(url: string): string {
               style="border-color: var(--accent)"
               @click.stop
               @keydown.enter="submitRenameGroup"
-              @keydown.esc="renamingGroup = null"
+              @keydown.esc.stop="renamingGroup = null"
               @blur="submitRenameGroup"
             />
             <span v-else class="text-[12.5px] font-medium truncate flex-1" style="color: var(--text-secondary)">
               {{ g }}
             </span>
 
-            <span class="text-[11px] tabular-nums group-hover:hidden" style="color: var(--text-muted)">
+            <span class="text-[11px] tabular-nums group-hover:hidden group-focus-within:hidden" style="color: var(--text-muted)">
               {{ reposInGroup(g).length }}
             </span>
 
-            <div class="hidden group-hover:flex items-center gap-0.5" @click.stop>
+            <div class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto items-center gap-0.5" @click.stop>
               <button
                 class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
                 :title="t('addRepoTip')"
@@ -896,7 +904,7 @@ function shortBranch(url: string): string {
                 <div class="text-[11px] truncate" style="color: var(--text-muted)">{{ repo.url }}</div>
               </div>
               <button
-                class="hidden group-hover:flex p-1 rounded hover:bg-danger/15"
+                class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto p-1 rounded hover:bg-danger/15"
                 :title="t('removeBookmark')"
                 @click.stop="confirmRemoveRepo(repo.id, repo.name)"
               >
@@ -942,7 +950,7 @@ function shortBranch(url: string): string {
               <div class="text-[11px] truncate" style="color: var(--text-muted)">{{ repo.url }}</div>
             </div>
             <button
-              class="hidden group-hover:flex p-1 rounded hover:bg-danger/15"
+              class="flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto p-1 rounded hover:bg-danger/15"
               :title="t('removeBookmark')"
               @click.stop="confirmRemoveRepo(repo.id, repo.name)"
             >
@@ -1061,7 +1069,8 @@ function shortBranch(url: string): string {
     <!-- Relocate modal -->
     <div
       v-if="relocateModal"
-      class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
+      tabindex="-1"
+      class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-[1px] outline-none"
       @click.self="relocateModal = null"
       @keydown.esc.stop="relocateModal = null"
     >
@@ -1076,6 +1085,7 @@ function shortBranch(url: string): string {
           <div class="space-y-1">
             <div style="color: var(--text-secondary)">{{ t("relocateFrom") }}</div>
             <input
+              ref="relocateFromRef"
               v-model="relocateModal.fromUrl"
               type="text"
               autofocus

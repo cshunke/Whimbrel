@@ -1,4 +1,4 @@
-use crate::{Result, SvnError, TranscriptEntry};
+use crate::{redact::redact_url_credentials, Result, SvnError, TranscriptEntry};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -96,15 +96,18 @@ pub async fn read_global_config() -> Result<GitGlobalConfig> {
         let out = command()
             .args(["config", "--global", "--get", key])
             .output()
-            .await;
-        match out {
-            Ok(o) if o.status.success() => {
-                String::from_utf8_lossy(&o.stdout).trim().to_string()
-            }
-            _ => String::new(),
+            .await?;
+        if out.status.success() {
+            Ok::<String, SvnError>(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        } else if out.status.code() == Some(1) {
+            // Exit code 1 means the key is not set; other failures are real errors.
+            Ok::<String, SvnError>(String::new())
+        } else {
+            checked(out)?;
+            Ok(String::new())
         }
     };
-    let (user_name, user_email) = tokio::join!(read_key("user.name"), read_key("user.email"));
+    let (user_name, user_email) = tokio::try_join!(read_key("user.name"), read_key("user.email"))?;
     Ok(GitGlobalConfig {
         user_name,
         user_email,
@@ -164,8 +167,15 @@ fn emit_transcript(args: &[&str], cwd: Option<&Path>, out: &Output, duration_ms:
             .collect::<Vec<_>>()
             .join(" ")
     );
-    let stdout = clip_transcript(String::from_utf8_lossy(&out.stdout).trim(), 4000);
-    let stderr = clip_transcript(String::from_utf8_lossy(&out.stderr).trim(), 4000);
+    let cmd_str = redact_url_credentials(&cmd_str);
+    let stdout = redact_url_credentials(&clip_transcript(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        4000,
+    ));
+    let stderr = redact_url_credentials(&clip_transcript(
+        String::from_utf8_lossy(&out.stderr).trim(),
+        4000,
+    ));
     sink(TranscriptEntry {
         id: Uuid::new_v4().to_string(),
         timestamp: Utc::now().to_rfc3339(),
@@ -275,7 +285,7 @@ fn checked(out: Output) -> Result<Output> {
     if out.status.success() {
         return Ok(out);
     }
-    let message = String::from_utf8_lossy(&out.stderr);
+    let message = redact_url_credentials(&String::from_utf8_lossy(&out.stderr));
     Err(SvnError::Git(if message.trim().is_empty() {
         format!("Command failed ({})", out.status)
     } else {
@@ -381,15 +391,15 @@ fn malformed() -> SvnError {
     SvnError::Git("Unexpected Git output".into())
 }
 
-/// Check which repository-relative paths are ignored by `.gitignore`, using the same
-/// hardened Git environment as `command()` (sync API for the file watcher).
+/// Check which repository-relative paths are ignored by `.gitignore` (sync API for the
+/// file watcher). Uses the hardened Git environment except `--literal-pathspecs`, which
+/// `git check-ignore` rejects with "pathspec magic not supported by this command".
 pub fn check_ignored_blocking(root: &Path, rels: &[String]) -> Result<Vec<String>> {
     use std::io::Write;
     if rels.is_empty() {
         return Ok(Vec::new());
     }
     let mut child = std::process::Command::new(binary())
-        .arg("--literal-pathspecs")
         .current_dir(root)
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
@@ -403,13 +413,19 @@ pub fn check_ignored_blocking(root: &Path, rels: &[String]) -> Result<Vec<String
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        for rel in rels {
-            let _ = stdin.write_all(rel.as_bytes());
-            let _ = stdin.write_all(&[0]);
+    let rels_owned: Vec<String> = rels.to_vec();
+    let stdin = child.stdin.take();
+    let writer = std::thread::spawn(move || {
+        if let Some(mut stdin) = stdin {
+            for rel in &rels_owned {
+                if stdin.write_all(rel.as_bytes()).is_err() || stdin.write_all(&[0]).is_err() {
+                    break;
+                }
+            }
         }
-    }
+    });
     let out = child.wait_with_output()?;
+    let _ = writer.join();
     if !out.status.success() {
         return Ok(Vec::new());
     }
@@ -751,8 +767,8 @@ pub async fn action(
 
 fn output_message(out: &Output) -> String {
     [
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
+        redact_url_credentials(&String::from_utf8_lossy(&out.stdout)),
+        redact_url_credentials(&String::from_utf8_lossy(&out.stderr)),
     ]
     .iter()
     .map(|s| s.trim())

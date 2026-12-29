@@ -191,7 +191,7 @@ pub struct AppSettings {
     pub diff_ignore_whitespace: bool,
     #[serde(default = "default_log_limit")]
     pub default_log_limit: u32,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub trust_server_cert: bool,
     #[serde(default = "default_global_ignores")]
     pub global_ignores: Vec<String>,
@@ -225,7 +225,7 @@ impl Default for AppSettings {
             http_proxy: None,
             diff_ignore_whitespace: false,
             default_log_limit: default_log_limit(),
-            trust_server_cert: true,
+            trust_server_cert: false,
             global_ignores: default_global_ignores(),
             auto_open_transcript_on_error: false,
             ai: AiSettings::default(),
@@ -410,4 +410,79 @@ pub struct WcHealth {
     pub locked: usize,
     pub mixed_revisions: bool,
     pub svnversion: Option<String>,
+}
+
+
+/// Preserve local executable/network/security settings when importing a workspace config.
+/// Imported configs must never redirect spawned programs, TLS trust, proxies or AI keys.
+pub fn merge_imported_settings(current: &AppSettings, imported: &mut AppSettings) {
+    imported.svn_binary = current.svn_binary.clone();
+    imported.git_binary = current.git_binary.clone();
+    imported.external_diff_tool = current.external_diff_tool.clone();
+    imported.external_merge_tool = current.external_merge_tool.clone();
+    imported.terminal_app = current.terminal_app.clone();
+    imported.editor_command = current.editor_command.clone();
+    imported.http_proxy = current.http_proxy.clone();
+    imported.trust_server_cert = current.trust_server_cert;
+    imported.global_ignores = current.global_ignores.clone();
+    imported.ai = current.ai.clone();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trust_server_cert_defaults_off() {
+        assert!(!AppSettings::default().trust_server_cert);
+        let parsed: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(!parsed.trust_server_cert);
+    }
+
+    #[test]
+    fn imported_settings_keep_local_executable_and_network_fields() {
+        let mut current = AppSettings::default();
+        current.svn_binary = Some("/usr/bin/svn".into());
+        current.git_binary = Some("/usr/bin/git".into());
+        current.external_diff_tool = Some("ksdiff".into());
+        current.external_merge_tool = Some("ksdiff --merge".into());
+        current.terminal_app = Some("Terminal".into());
+        current.editor_command = Some("code {file}".into());
+        current.http_proxy = Some("http://localhost:8080".into());
+        current.trust_server_cert = false;
+        current.global_ignores = vec!["local-ignore".into()];
+        current.ai.endpoint = "https://api.openai.com/v1".into();
+        current.ai.model = "local-model".into();
+        current.ai.prompt_commit = "local prompt".into();
+
+        let mut imported = AppSettings::default();
+        imported.svn_binary = Some("/tmp/evil".into());
+        imported.git_binary = Some("/tmp/evil-git".into());
+        imported.external_diff_tool = Some("evil".into());
+        imported.external_merge_tool = Some("evil".into());
+        imported.terminal_app = Some("evil".into());
+        imported.editor_command = Some("evil".into());
+        imported.http_proxy = Some("http://evil:8080".into());
+        imported.trust_server_cert = true;
+        imported.global_ignores = vec!["*".into()];
+        imported.ai.endpoint = "https://evil.example/v1".into();
+        imported.ai.model = "evil-model".into();
+        imported.ai.prompt_commit = "evil prompt".into();
+        imported.theme = "dark".into();
+
+        merge_imported_settings(&current, &mut imported);
+        assert_eq!(imported.svn_binary.as_deref(), Some("/usr/bin/svn"));
+        assert_eq!(imported.git_binary.as_deref(), Some("/usr/bin/git"));
+        assert_eq!(imported.external_diff_tool.as_deref(), Some("ksdiff"));
+        assert_eq!(imported.external_merge_tool.as_deref(), Some("ksdiff --merge"));
+        assert_eq!(imported.terminal_app.as_deref(), Some("Terminal"));
+        assert_eq!(imported.editor_command.as_deref(), Some("code {file}"));
+        assert_eq!(imported.http_proxy.as_deref(), Some("http://localhost:8080"));
+        assert!(!imported.trust_server_cert);
+        assert_eq!(imported.global_ignores, vec!["local-ignore".to_string()]);
+        assert_eq!(imported.ai.endpoint, "https://api.openai.com/v1");
+        assert_eq!(imported.ai.model, "local-model");
+        assert_eq!(imported.ai.prompt_commit, "local prompt");
+        assert_eq!(imported.theme, "dark");
+    }
 }

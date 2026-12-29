@@ -414,8 +414,8 @@ function actionClass(action: string): string {
                 >{{ part.text }}</span>
               </template>
             </span>
-            <span class="truncate muted w-[14%]" :title="entry.author || 'unknown'">
-              {{ entry.author || "unknown" }}
+            <span class="truncate muted w-[14%]" :title="entry.author || t('unknownLabel')">
+              {{ entry.author || t("unknownLabel") }}
             </span>
             <span class="muted tabular-nums shrink-0" :title="formatDateTime(entry.date)">
               {{ entry.date.slice(0, 10) }}
@@ -523,7 +523,7 @@ function actionClass(action: string): string {
               </div>
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] muted">
                 <span class="font-mono-code font-semibold" style="color: var(--accent)">r{{ selectedEntry.revision }}</span>
-                <span>{{ selectedEntry.author || "unknown" }}</span>
+                <span>{{ selectedEntry.author || t("unknownLabel") }}</span>
                 <span class="tabular-nums">{{ formatDateTime(selectedEntry.date) }}</span>
               </div>
               <pre

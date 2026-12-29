@@ -54,6 +54,18 @@ pub fn command_line(program: &str, args: &[String], cwd: Option<&str>) -> Comman
     {
         let lower = program.to_ascii_lowercase();
         if lower.ends_with(".cmd") || lower.ends_with(".bat") {
+            // Prefer a sibling .exe when present: cmd.exe expands `%VAR%` in arguments,
+            // which cannot be escaped reliably for arbitrary filenames.
+            let stem = &program[..program.len().saturating_sub(4)];
+            let exe = format!("{stem}.exe");
+            if Path::new(&exe).exists() {
+                let mut exe_cmd = Command::new(exe);
+                exe_cmd.args(args);
+                if let Some(dir) = cwd {
+                    exe_cmd.current_dir(dir);
+                }
+                return exe_cmd;
+            }
             use std::os::windows::process::CommandExt;
             cmd = Command::new("cmd");
             cmd.args(["/D", "/V:OFF", "/S", "/C"]);
@@ -227,10 +239,35 @@ pub fn editor_candidates() -> Vec<(String, &'static str)> {
     {
         let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
         vec![
-            ("code.cmd".to_string(), "vscode"),
-            ("cursor.cmd".to_string(), "vscode"),
+            // Prefer native .exe launchers over .cmd shims so arguments never pass through cmd.exe.
+            ("code.exe".to_string(), "vscode"),
+            ("cursor.exe".to_string(), "vscode"),
             ("zed.exe".to_string(), "line"),
             ("subl.exe".to_string(), "line"),
+            (
+                format!("{local}\\Programs\\Microsoft VS Code\\Code.exe"),
+                "vscode",
+            ),
+            (
+                format!("{local}\\Programs\\Cursor\\Cursor.exe"),
+                "vscode",
+            ),
+            (
+                format!(
+                    "{}\\Microsoft VS Code\\Code.exe",
+                    std::env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".into())
+                ),
+                "vscode",
+            ),
+            (
+                format!(
+                    "{}\\Cursor\\Cursor.exe",
+                    std::env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".into())
+                ),
+                "vscode",
+            ),
+            ("code.cmd".to_string(), "vscode"),
+            ("cursor.cmd".to_string(), "vscode"),
             (
                 format!("{local}\\Programs\\Microsoft VS Code\\bin\\code.cmd"),
                 "vscode",

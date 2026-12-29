@@ -2,7 +2,9 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
+import { pickScopedCredential, urlWithinScope } from "@/lib/repoAuth";
 import { effectiveLocale, setAppLocale, t, type MessageKey } from "@/lib/i18n";
+import { useAppUpdateStore } from "@/stores/appUpdate";
 import kestrelLightIcon from "@/assets/kestrel-light.png";
 import kestrelDarkIcon from "@/assets/kestrel-dark.png";
 import type {
@@ -73,6 +75,7 @@ export interface ConfirmDialogState {
   description: string;
   confirmLabel: string;
   danger?: boolean;
+  source?: "assistant";
   onConfirm: () => Promise<unknown> | unknown;
   onCancel?: () => Promise<unknown> | unknown;
 }
@@ -123,7 +126,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       httpProxy: null,
       diffIgnoreWhitespace: false,
       defaultLogLimit: 100,
-      trustServerCert: true,
+      trustServerCert: false,
       globalIgnores: [
         ".DS_Store",
         "*.swp",
@@ -173,6 +176,10 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   let blameRequestSeq = 0;
   let repoRequestSeq = 0;
   let logRangeRequestSeq = 0;
+  let propsRequestSeq = 0;
+  let aiResultSeq = 0;
+  let healthRequestSeq = 0;
+  let blameInfoRequestSeq = 0;
 
   // Log state
   const logEntries = ref<LogEntry[]>([]);
@@ -204,6 +211,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const showTranscript = ref(false);
   const gitConflictFile = ref<string | null>(null);
   const showGitCommitModal = ref(false);
+  const gitCommitInProgress = ref(false);
+  const gitCommitSucceededSeq = ref(0);
   const gitIntegrateMode = ref<"merge" | "rebase" | null>(null);
   const sidebarCollapsed = ref(localStorage.getItem("kestrel.sidebarCollapsed") === "1");
   function toggleSidebar() {
@@ -249,9 +258,33 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     retry?: (username?: string) => Promise<unknown> | unknown;
   } | null>(null);
 
+  const appUpdateStore = useAppUpdateStore();
+  const localModalState = ref<Record<string, boolean>>({});
+  const localModalClosers = new Map<string, () => void>();
+  function setLocalModal(key: string, open: boolean, close?: () => void) {
+    if (open && close) localModalClosers.set(key, close);
+    if (!open) localModalClosers.delete(key);
+    if (Boolean(localModalState.value[key]) === open) return;
+    localModalState.value = { ...localModalState.value, [key]: open };
+  }
+  function closeLocalModal(): boolean {
+    const openKey = Object.keys(localModalState.value).find((key) => localModalState.value[key]);
+    if (!openKey) return false;
+    const closer = localModalClosers.get(openKey);
+    setLocalModal(openKey, false);
+    closer?.();
+    return true;
+  }
+  function requestCloseGitConflict() {
+    gitConflictCloseSeq.value++;
+  }
+  const gitConflictCloseSeq = ref(0);
+
   const anyModalOpen = computed(() =>
     Boolean(
-      gitConflictFile.value ||
+      appUpdateStore.modalOpen ||
+        Object.values(localModalState.value).some(Boolean) ||
+        gitConflictFile.value ||
         showGitCommitModal.value ||
         gitIntegrateMode.value ||
         showCommitModal.value ||
@@ -292,6 +325,25 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const activeRepo = computed<RepoBookmark | null>(
     () => config.value.repositories.find((r) => r.id === activeRepoId.value) ?? null
   );
+
+  function scopedRepoAuth(target: string): { repoKey?: string; username?: string } {
+    const candidates = [];
+    if (activeRepo.value) {
+      candidates.push({
+        repoKey: activeRepo.value.url,
+        username: activeRepo.value.username,
+        roots: [activeRepo.value.url],
+      });
+    }
+    if (activeWc.value) {
+      candidates.push({
+        repoKey: activeWc.value.repoRoot || activeWc.value.url,
+        username: activeWc.value.username,
+        roots: [activeWc.value.repoRoot, activeWc.value.url, activeWc.value.path],
+      });
+    }
+    return pickScopedCredential(target, candidates);
+  }
 
   const isAiConfigured = computed(() => {
     const ai = config.value.settings.ai;
@@ -355,7 +407,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const fullPath =
       wc && !isAbsolute ? `${wc.path}/${relOrAbsPath}` : relOrAbsPath;
     api
-      .openInEditor(fullPath, line ?? null, config.value.settings.editorCommand ?? null)
+      .openInEditor(fullPath, line ?? null)
       .catch((e) => handleError(e, wc?.repoRoot));
   }
 
@@ -375,16 +427,19 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const parsed = err as Partial<AppError> | string;
     if (typeof parsed === "object" && parsed && parsed.code === "AUTH_REQUIRED") {
       const repoKey = contextRepoKey || parsed.url || activeWc.value?.repoRoot || activeRepo.value?.url || "";
+      const wc = activeWc.value;
+      const repo = activeRepo.value;
+      const wcMatches = Boolean(
+        wc &&
+          repoKey &&
+          ((wc.repoRoot && urlWithinScope(repoKey, wc.repoRoot)) ||
+            (wc.url && urlWithinScope(repoKey, wc.url)))
+      );
+      const repoMatches = Boolean(repo && repoKey && urlWithinScope(repoKey, repo.url));
       authPrompt.value = {
         repoKey,
-        workingCopyId:
-          activeWc.value && (activeWc.value.repoRoot === repoKey || activeWc.value.url === repoKey)
-            ? activeWc.value.id
-            : null,
-        repoId:
-          activeRepo.value && (activeRepo.value.url === repoKey || parsed.url === repoKey)
-            ? activeRepo.value.id
-            : null,
+        workingCopyId: wcMatches ? wc!.id : null,
+        repoId: repoMatches ? repo!.id : null,
         message: parsed.message,
         retry,
       };
@@ -396,6 +451,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
     const errorKeyByCode: Record<string, MessageKey> = {
       BINARY_NOT_FOUND: "errBinaryNotFound",
+      SVN_TOO_OLD: "errSvnTooOld",
       KEYCHAIN: "errKeychain",
       NOT_WORKING_COPY: "errNotWorkingCopy",
       WC_LOCKED: "errLocked",
@@ -645,7 +701,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     logRangeRequestSeq++;
     repoRequestSeq++;
     diffRequestSeq++;
+    propsRequestSeq++;
+    aiResultSeq++;
+    healthRequestSeq++;
+    blameInfoRequestSeq++;
+    statusLoading.value = false;
+    repoLoading.value = false;
     diffLoading.value = false;
+    healthLoading.value = false;
     logRequestSeq++;
     blameRequestSeq++;
     logDiffRequestSeq++;
@@ -687,7 +750,16 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     logRequestSeq++;
     blameRequestSeq++;
     logDiffRequestSeq++;
+    diffRequestSeq++;
+    propsRequestSeq++;
+    aiResultSeq++;
+    healthRequestSeq++;
+    blameInfoRequestSeq++;
+    diffLoading.value = false;
+    statusLoading.value = false;
+    repoLoading.value = false;
     logLoading.value = false;
+    healthLoading.value = false;
     blamePath.value = null;
     blameLines.value = [];
     blameRevision.value = null;
@@ -824,7 +896,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   async function runWcAction(
     label: string,
-    fn: () => Promise<string | void>,
+    fn: (usernameOverride?: string) => Promise<string | void>,
     successMessage?: string
   ): Promise<boolean> {
     busyAction.value = label;
@@ -834,7 +906,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       await refreshStatus();
       return true;
     } catch (e) {
-      handleError(e, activeWc.value?.repoRoot);
+      handleError(e, activeWc.value?.repoRoot, (username) =>
+        runWcAction(label, () => fn(username), successMessage)
+      );
       return false;
     } finally {
       busyAction.value = null;
@@ -897,8 +971,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   async function updateAllWorkingCopies() {
     const wcs = svnCopies.value;
-    if (wcs.length === 0) return;
-    const taskId = "batch-update";
+    if (wcs.length === 0 || busyAction.value) return;
+    const taskId = `batch-update-${Date.now()}`;
     batchCancelRequested = false;
     activeTaskId.value = taskId;
     busyAction.value = t("updateAll");
@@ -945,6 +1019,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (!cancelled) {
       notify(failed > 0 ? "error" : "success", t("updateAllDone", { n: done - failed, failed }));
     }
+    batchCancelRequested = false;
     if (activeWc.value) await refreshStatus();
     await refreshTranscript();
     setTimeout(() => {
@@ -954,7 +1029,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   async function cleanupAllWorkingCopies() {
     const wcs = svnCopies.value;
-    if (wcs.length === 0) return;
+    if (wcs.length === 0 || busyAction.value) return;
     busyAction.value = t("cleanupAll");
     let failed = 0;
     for (const wc of wcs) {
@@ -1000,8 +1075,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   async function fetchAllGitWorkingCopies() {
     const wcs = gitCopies.value;
-    if (wcs.length === 0) return;
-    const taskId = "batch-git-fetch";
+    if (wcs.length === 0 || busyAction.value) return;
+    const taskId = `batch-git-fetch-${Date.now()}`;
     batchCancelRequested = false;
     activeTaskId.value = taskId;
     busyAction.value = t("fetchAllGit");
@@ -1056,6 +1131,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (!cancelled) {
       notify(failed > 0 ? "error" : "success", t("fetchAllGitDone", { n: done - failed, failed }));
     }
+    batchCancelRequested = false;
     if (isGit.value) gitRefreshKey.value++;
     await refreshTranscript();
     setTimeout(() => {
@@ -1065,7 +1141,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   async function checkAllWorkingCopies() {
     const wcs = config.value.workingCopies;
-    if (wcs.length === 0) return;
+    if (wcs.length === 0 || busyAction.value) return;
     busyAction.value = t("checkAllWorkspaces");
     let total = 0;
     let failed = 0;
@@ -1159,16 +1235,16 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function lockFiles(paths: string[], steal = false): Promise<boolean> {
     const wc = activeWc.value;
     if (!wc || paths.length === 0) return false;
-    return await runWcAction(t("actionLock"), () =>
-      api.svnLock(wc.path, paths, null, steal, wc.repoRoot, wc.username)
+    return await runWcAction(t("actionLock"), (usernameOverride) =>
+      api.svnLock(wc.path, paths, null, steal, wc.repoRoot, usernameOverride ?? wc.username)
     );
   }
 
   async function unlockFiles(paths: string[], force = false): Promise<boolean> {
     const wc = activeWc.value;
     if (!wc || paths.length === 0) return false;
-    return await runWcAction(t("actionUnlock"), () =>
-      api.svnUnlock(wc.path, paths, force, wc.repoRoot, wc.username)
+    return await runWcAction(t("actionUnlock"), (usernameOverride) =>
+      api.svnUnlock(wc.path, paths, force, wc.repoRoot, usernameOverride ?? wc.username)
     );
   }
 
@@ -1199,10 +1275,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   function currentLogContext(): { target?: string; repoKey?: string; username?: string } {
     const target =
       logRemoteUrl.value ?? activeRepo.value?.url ?? activeWc.value?.path ?? undefined;
-    const repoKey =
-      activeRepo.value?.url ?? activeWc.value?.repoRoot ?? logRemoteUrl.value ?? undefined;
-    const username = activeRepo.value?.username ?? activeWc.value?.username ?? undefined;
-    return { target, repoKey, username };
+    if (!target) return {};
+    const auth = scopedRepoAuth(target);
+    return { target, repoKey: auth.repoKey, username: auth.username };
   }
 
   async function loadLog(limit?: number, append = false) {
@@ -1232,6 +1307,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       if (seq !== logRequestSeq) return;
       logEntries.value = append ? [...logEntries.value, ...next] : next;
       if (!append) {
+        logRangeRequestSeq++;
         logRangeDiff.value = null;
         logCompareLabel.value = null;
       }
@@ -1243,7 +1319,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       if (seq !== logRequestSeq) return;
       handleError(
         e,
-        activeRepo.value?.url ?? activeWc.value?.repoRoot ?? logRemoteUrl.value ?? undefined,
+        repoKey ?? logRemoteUrl.value ?? undefined,
         () => loadLog()
       );
     } finally {
@@ -1277,8 +1353,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const clean = folderName.trim().replace(/^\/+|\/+$/g, "");
     if (!clean) return;
     const targetUrl = `${parentUrl.replace(/\/+$/, "")}/${clean}`;
-    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? parentUrl;
-    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    const auth = scopedRepoAuth(parentUrl);
+    const repoKey = auth.repoKey ?? parentUrl;
+    const username = auth.username;
     try {
       await api.svnMkdirRemote(targetUrl, t("remoteMkdirMsg", { name: clean }), repoKey, username);
       notify("success", t("remoteFolderCreated"));
@@ -1303,14 +1380,34 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function openProps(relPath: string) {
     const wc = activeWc.value;
     if (!wc) return;
+    const seq = ++propsRequestSeq;
     try {
       const props = await api.svnListProps(wc.path, relPath);
+      if (seq !== propsRequestSeq) return;
       propsModal.value = { path: relPath, props };
     } catch (e) {
-      handleError(e, wc.repoRoot);
+      if (seq === propsRequestSeq) handleError(e, wc.repoRoot);
     } finally {
       await refreshTranscript();
     }
+  }
+
+  async function refreshProps(relPath: string) {
+    const wc = activeWc.value;
+    if (!wc || !propsModal.value) return;
+    const seq = ++propsRequestSeq;
+    try {
+      const props = await api.svnListProps(wc.path, relPath);
+      if (seq !== propsRequestSeq || !propsModal.value || propsModal.value.path !== relPath) return;
+      propsModal.value = { path: relPath, props };
+    } catch (e) {
+      if (seq === propsRequestSeq) handleError(e, wc.repoRoot);
+    }
+  }
+
+  function closeProps() {
+    propsRequestSeq += 1;
+    propsModal.value = null;
   }
 
   async function setProp(relPath: string, name: string, value: string) {
@@ -1319,23 +1416,25 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     try {
       await api.svnSetProp(wc.path, relPath, name, value);
       notify("success", t("propSaved"));
-      await openProps(relPath);
+      await refreshProps(relPath);
       await refreshStatus();
     } catch (e) {
       handleError(e, wc.repoRoot);
     }
   }
 
-  async function delProp(relPath: string, name: string) {
+  async function delProp(relPath: string, name: string): Promise<boolean> {
     const wc = activeWc.value;
-    if (!wc) return;
+    if (!wc) return false;
     try {
       await api.svnDelProp(wc.path, relPath, name);
       notify("success", t("propDeleted"));
-      await openProps(relPath);
+      await refreshProps(relPath);
       await refreshStatus();
+      return true;
     } catch (e) {
       handleError(e, wc.repoRoot);
+      return false;
     }
   }
 
@@ -1372,12 +1471,20 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
   }
 
+  function closeAiResult() {
+    aiResultSeq += 1;
+    aiResultModal.value = null;
+  }
+
   async function runAiResult(title: string, task: () => Promise<string>) {
+    const seq = ++aiResultSeq;
     aiResultModal.value = { title, loading: true, content: "", error: null };
     try {
       const content = await task();
+      if (seq !== aiResultSeq) return;
       aiResultModal.value = { title, loading: false, content, error: null };
     } catch (e: unknown) {
+      if (seq !== aiResultSeq) return;
       const msg =
         typeof e === "object" && e && "message" in e
           ? String((e as { message: string }).message)
@@ -1496,13 +1603,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       };
       logCompareLabel.value = `r${fromRev}:r${toRev}`;
     } catch (e) {
-      if (seq === logRangeRequestSeq) handleError(e, repoKey ?? undefined);
+      if (seq === logRangeRequestSeq) handleError(e, repoKey ?? target);
     } finally {
       await refreshTranscript();
     }
   }
 
   function clearLogRangeDiff() {
+    logRangeRequestSeq++;
     logRangeDiff.value = null;
     logCompareLabel.value = null;
   }
@@ -1523,8 +1631,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function deleteRemoteEntry(url: string) {
-    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? url;
-    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    const auth = scopedRepoAuth(url);
+    const repoKey = auth.repoKey ?? url;
+    const username = auth.username;
     const name = url.split("/").filter(Boolean).pop() || "item";
     try {
       await api.svnDeleteRemote(url, t("remoteDeleteMsg", { name }), repoKey, username);
@@ -1543,8 +1652,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const parent = srcUrl.replace(/\/+$/, "").split("/").slice(0, -1).join("/");
     const dstUrl = `${parent}/${clean}`;
     if (dstUrl === srcUrl) return;
-    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? parent;
-    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    const auth = scopedRepoAuth(srcUrl);
+    const repoKey = auth.repoKey ?? parent;
+    const username = auth.username;
     try {
       await api.svnMoveRemote(srcUrl, dstUrl, t("remoteRenameMsg", { name: clean }), repoKey, username);
       notify("success", t("remoteRenamed"));
@@ -1557,8 +1667,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function importRemoteFile(localPath: string, dstUrl: string) {
-    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? dstUrl;
-    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    const auth = scopedRepoAuth(dstUrl);
+    const repoKey = auth.repoKey ?? dstUrl;
+    const username = auth.username;
     try {
       const baseName = localPath.split(/[\\/]/).filter(Boolean).pop() || "file";
       await api.svnImportRemote(localPath, dstUrl, t("remoteImportMsg", { name: baseName }), repoKey, username);
@@ -1572,8 +1683,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function exportRemote(target: string, dest: string) {
-    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? target;
-    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    const auth = scopedRepoAuth(target);
+    const repoKey = auth.repoKey ?? target;
+    const username = auth.username;
     try {
       await api.svnExport(target, dest, null, repoKey, username);
       notify("success", t("exportDone"));
@@ -1622,16 +1734,20 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function checkHealth() {
     const wc = activeWc.value;
     if (!wc) return;
+    const seq = ++healthRequestSeq;
     healthLoading.value = true;
     health.value = null;
     showHealthModal.value = true;
     try {
-      health.value = await api.svnHealth(wc.path, wc.repoRoot, wc.username);
+      const result = await api.svnHealth(wc.path, wc.repoRoot, wc.username);
+      if (seq !== healthRequestSeq || activeWcId.value !== wc.id) return;
+      health.value = result;
     } catch (e) {
+      if (seq !== healthRequestSeq || activeWcId.value !== wc.id) return;
       handleError(e, wc.repoRoot);
       showHealthModal.value = false;
     } finally {
-      healthLoading.value = false;
+      if (seq === healthRequestSeq) healthLoading.value = false;
       await refreshTranscript();
     }
   }
@@ -1697,6 +1813,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function selectLogRevision(rev: number, pathFilter?: string | null) {
+    logRangeRequestSeq++;
     logRangeDiff.value = null;
     logCompareLabel.value = null;
     selectedLogRev.value = rev;
@@ -1709,7 +1826,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       logDiff.value = result;
     } catch (e) {
       if (seq !== logDiffRequestSeq) return;
-      handleError(e, repoKey ?? undefined, () => selectLogRevision(rev, pathFilter));
+      handleError(e, repoKey ?? target, () => selectLogRevision(rev, pathFilter));
     } finally {
       await refreshTranscript();
     }
@@ -1753,10 +1870,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function loadRevisionInfo(rev: number) {
     const target = activeWc.value?.path ?? logRemoteUrl.value ?? activeRepo.value?.url;
     if (!target) return;
-    const repoKey = activeWc.value?.repoRoot ?? activeRepo.value?.url ?? logRemoteUrl.value;
-    const username = activeWc.value?.username ?? activeRepo.value?.username;
+    const auth = scopedRepoAuth(target);
+    const repoKey = auth.repoKey;
+    const username = auth.username;
+    const seq = ++blameInfoRequestSeq;
     try {
-      blameInfo.value = await api.svnRevisionInfo(target, rev, repoKey, username);
+      const info = await api.svnRevisionInfo(target, rev, repoKey, username);
+      if (seq !== blameInfoRequestSeq) return;
+      blameInfo.value = info;
     } catch {
       // ignore
     }
@@ -1766,9 +1887,10 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const seq = ++repoRequestSeq;
     repoBrowseUrl.value = url;
     repoLoading.value = true;
-    // Always resolve the auth key from repository root, never from a subdirectory URL.
-    const repoKey = activeRepo.value?.url ?? activeWc.value?.repoRoot ?? url;
-    const username = activeRepo.value?.username ?? activeWc.value?.username;
+    // Only reuse stored credentials when the URL is inside a known repo scope.
+    const auth = scopedRepoAuth(url);
+    const repoKey = auth.repoKey ?? url;
+    const username = auth.username;
     try {
       const entries = await api.svnList(url, repoKey, username);
       if (seq !== repoRequestSeq) return;
@@ -1843,16 +1965,19 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function checkoutRepo(url: string, dest: string, username?: string, group?: string): Promise<boolean> {
+    if (busyAction.value) return false;
     busyAction.value = t("taskCheckout");
     const taskId = newTaskId();
-    const repoKey = activeRepo.value?.url ?? url;
+    const auth = scopedRepoAuth(url);
+    const repoKey = auth.repoKey ?? url;
+    const effectiveUsername = username || auth.username;
     try {
       config.value = await api.svnCheckoutTask(
         taskId,
         url,
         dest,
         repoKey,
-        username || null,
+        effectiveUsername || null,
         group || null
       );
       const added = config.value.workingCopies.find((w) => w.path === dest);
@@ -1861,7 +1986,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       notify("success", t("checkoutCompleted"));
       return true;
     } catch (e) {
-      handleError(e, repoKey, (u) => checkoutRepo(url, dest, u ?? username, group));
+      handleError(e, repoKey, (u) => checkoutRepo(url, dest, u ?? effectiveUsername, group));
       return false;
     } finally {
       busyAction.value = null;
@@ -1983,6 +2108,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     gitCloning,
     gitConflictFile,
     showGitCommitModal,
+    gitCommitInProgress,
+    gitCommitSucceededSeq,
     gitIntegrateMode,
     sidebarCollapsed,
     toggleSidebar,
@@ -2100,6 +2227,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     openExternalMerge,
     openWcInTerminal,
     checkHealth,
+    closeProps,
+    closeAiResult,
+    requestCloseGitConflict,
+    gitConflictCloseSeq,
+    setLocalModal,
+    closeLocalModal,
     loadShelves,
     openShelves,
     saveShelf,

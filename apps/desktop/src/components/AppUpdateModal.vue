@@ -10,7 +10,9 @@ const { t } = useI18n();
 const isWindows = typeof navigator !== "undefined" && /Win/.test(navigator.userAgent);
 
 const ready = computed(() => store.status === "ready");
-const failed = computed(() => store.status === "install-failed");
+const failed = computed(
+  () => store.status === "install-failed" || store.status === "relaunch-failed"
+);
 const installing = computed(() => store.status === "installing");
 const inProgress = computed(
   () => store.status === "downloading" || store.status === "installing"
@@ -102,7 +104,12 @@ const progressWidth = computed(() =>
         </p>
 
         <p v-if="failed" class="text-xs leading-relaxed text-danger">
-          {{ t("appUpdateInstallFailed") }} {{ store.errorMessage }}
+          {{
+            store.status === "relaunch-failed"
+              ? t("appUpdateRelaunchFailed")
+              : t("appUpdateInstallFailed")
+          }}
+          {{ store.errorMessage }}
         </p>
       </div>
 

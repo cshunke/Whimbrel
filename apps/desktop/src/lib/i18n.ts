@@ -91,6 +91,7 @@ const messages = {
     loadingLog: "Loading log…",
     noLogEntries: "No log entries found.",
     noCommitMessage: "(no commit message)",
+    unknownLabel: "unknown",
     filesCount: "{n} files",
     selectRevToDiff: "Select a revision to inspect its diff",
     // BlameView
@@ -184,6 +185,7 @@ const messages = {
     branchCreated: "Branch / Tag created",
     opFailed: "Operation failed",
     errBinaryNotFound: "SVN binary not found. Install Subversion and check the binary path in Settings.",
+    errSvnTooOld: "Stored credentials require SVN 1.10 or newer. Upgrade Subversion or clear stored credentials.",
     errKeychain: "Could not access the system credential store.",
     errNotWorkingCopy: "This folder is not a valid working copy.",
     errLocked: "The working copy is locked. Run Cleanup to recover.",
@@ -200,7 +202,6 @@ const messages = {
     errXmlParse: "Failed to parse SVN output.",
     errWatcher: "Failed to watch the working copy for changes.",
     errIcon: "Failed to update the application icon.",
-    settingsSaved: "Settings saved",
     // Settings Modal
     settingsTitle: "Settings",
     settingsTip: "Settings (⌘,)",
@@ -292,6 +293,7 @@ const messages = {
     aiKeyPlaceholder: "sk-…",
     aiFetchingModels: "Fetching…",
     aiNoModels: "No models returned",
+    noMatchingModels: "No matching models",
     aiReviewBtn: "AI Review",
     aiReviewing: "Reviewing…",
     aiReviewTitle: "AI Code Review",
@@ -350,6 +352,7 @@ const messages = {
     appUpdateRestartNow: "Restart Now",
     appUpdateRestartLater: "Later",
     appUpdateInstallFailed: "Update failed:",
+    appUpdateRelaunchFailed: "Restart failed:",
     appUpdateRetry: "Retry",
     appUpdateUnknownError: "Unknown error",
     appUpdateDevDisabled: "Application updates are disabled in development builds.",
@@ -476,7 +479,6 @@ const messages = {
     aiToolSummarySwitchTab: "Switched to {tab}",
     aiToolSummaryOpenFile: "Opened {path}",
     aiToolSummaryOpenRev: "Opened r{rev}",
-    aiToolSummaryOpenRevMiss: "r{rev} not loaded",
     aiToolSummaryUpdate: "Working copy updated",
     aiToolSummaryCleanup: "Cleanup done",
     aiToolSummaryCommit: "Committed {n} files",
@@ -701,6 +703,7 @@ const messages = {
     loadingLog: "加载中…",
     noLogEntries: "无提交记录",
     noCommitMessage: "（无说明）",
+    unknownLabel: "未知",
     filesCount: "{n} 个文件",
     selectRevToDiff: "选择提交记录查看差异",
     // BlameView
@@ -792,6 +795,7 @@ const messages = {
     branchCreated: "分支 / 标签已创建",
     opFailed: "操作失败",
     errBinaryNotFound: "未找到 SVN 可执行文件，请安装 Subversion 并检查设置中的路径。",
+    errSvnTooOld: "使用已保存的凭据需要 SVN 1.10 或更高版本，请升级 Subversion 或清除已保存的凭据。",
     errKeychain: "无法访问系统凭据存储。",
     errNotWorkingCopy: "该文件夹不是有效的工作副本。",
     errLocked: "工作副本已锁定，请运行 Cleanup 恢复。",
@@ -808,7 +812,6 @@ const messages = {
     errXmlParse: "解析 SVN 输出失败。",
     errWatcher: "监听工作副本变更失败。",
     errIcon: "更新应用图标失败。",
-    settingsSaved: "设置已保存",
     // Settings Modal
     settingsTitle: "偏好设置",
     settingsTip: "偏好设置 (⌘,)",
@@ -896,6 +899,7 @@ const messages = {
     aiKeyPlaceholder: "sk-…",
     aiFetchingModels: "获取中…",
     aiNoModels: "未返回任何模型",
+    noMatchingModels: "没有匹配的模型",
     aiReviewBtn: "AI 审查",
     aiReviewing: "审查中…",
     aiReviewTitle: "AI 代码审查",
@@ -954,6 +958,7 @@ const messages = {
     appUpdateRestartNow: "立即重启",
     appUpdateRestartLater: "稍后",
     appUpdateInstallFailed: "更新失败：",
+    appUpdateRelaunchFailed: "重启失败：",
     appUpdateRetry: "重试",
     appUpdateUnknownError: "未知错误",
     appUpdateDevDisabled: "开发模式下不检查应用更新。",
@@ -1079,7 +1084,6 @@ const messages = {
     aiToolSummarySwitchTab: "已切换到 {tab}",
     aiToolSummaryOpenFile: "已打开 {path}",
     aiToolSummaryOpenRev: "已打开 r{rev}",
-    aiToolSummaryOpenRevMiss: "r{rev} 未在当前日志中",
     aiToolSummaryUpdate: "工作副本已更新",
     aiToolSummaryCleanup: "清理完成",
     aiToolSummaryCommit: "已提交 {n} 个文件",
@@ -1244,13 +1248,13 @@ export function getAppLocale(): LocaleSetting {
 
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
   const dict = messages[effectiveLocale.value] ?? messages["en-US"];
-  let text: string = dict[key] ?? messages["en-US"][key] ?? key;
-  if (params) {
-    for (const [k, v] of Object.entries(params)) {
-      text = text.replaceAll(`{${k}}`, String(v));
-    }
-  }
-  return text;
+  const text: string = dict[key] ?? messages["en-US"][key] ?? key;
+  if (!params) return text;
+  // Replace in one pass with a callback so values containing `$&`, `$'` or `{other}`
+  // are kept literal and never re-expanded by later parameters.
+  return text.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name: string) =>
+    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
+  );
 }
 
 export function useI18n() {

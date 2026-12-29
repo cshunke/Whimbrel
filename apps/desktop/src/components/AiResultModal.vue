@@ -21,7 +21,7 @@ async function copyContent() {
   <div
     v-if="store.aiResultModal"
     class="fixed inset-0 z-[65] flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
-    @click.self="store.aiResultModal = null"
+    @click.self="store.closeAiResult()"
   >
     <div
       class="w-[620px] max-w-[92vw] max-h-[82vh] rounded-xl border shadow-2xl overflow-hidden flex flex-col"
@@ -46,7 +46,7 @@ async function copyContent() {
           </button>
           <button
             class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
-            @click="store.aiResultModal = null"
+            @click="store.closeAiResult()"
           >
             <X class="w-4 h-4" />
           </button>
@@ -73,7 +73,7 @@ async function copyContent() {
             class="px-3 py-1.5 rounded-md border text-xs font-medium"
             style="border-color: var(--border); color: var(--accent)"
             @click="
-              store.aiResultModal = null;
+              store.closeAiResult();
               store.openSettings('ai');
             "
           >
@@ -94,7 +94,7 @@ async function copyContent() {
         <button
           class="px-3 py-1.5 rounded-md text-xs font-medium border"
           style="border-color: var(--border)"
-          @click="store.aiResultModal = null"
+          @click="store.closeAiResult()"
         >
           {{ t("close") }}
         </button>

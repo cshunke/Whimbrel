@@ -31,6 +31,7 @@ import GitCommitModal from "./GitCommitModal.vue";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { isGitChangedCode } from "@/lib/commitSelection";
 import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
 
@@ -45,6 +46,7 @@ onUnmounted(() => {
   disposed = true;
   store.gitConflictFile = null;
   store.showGitCommitModal = false;
+  store.gitCommitInProgress = false;
   store.gitIntegrateMode = null;
 });
 
@@ -165,7 +167,7 @@ watch([() => store.gitRefreshKey, action], async ([refreshKey, curAction], [prev
 }, { immediate: true });
 
 const files = computed(() => status.value?.files ?? []);
-const changed = (code: string) => !["", ".", "!"].includes(code.trim());
+const changed = isGitChangedCode;
 const untracked = (file: GitFile) => file.index === "?" || file.worktree === "?";
 const canDiscard = (file: GitFile) =>
   !file.conflicted && !untracked(file) && changed(file.worktree) && !["R", "C"].includes(file.worktree);
@@ -222,10 +224,12 @@ const selectedChange = computed(() => {
 async function execute(name: NonNullable<typeof action.value>, command: () => Promise<string | void>) {
   if (disposed || disabled.value) return;
   action.value = name;
+  if (name === "commit" || name === "amend") store.gitCommitInProgress = true;
   try {
     const result = await command();
     if (disposed) return;
     if (name === "commit" || name === "amend") {
+      store.gitCommitSucceededSeq++;
       store.showGitCommitModal = false;
       void store.refreshRecentMessages();
     }
@@ -239,6 +243,7 @@ async function execute(name: NonNullable<typeof action.value>, command: () => Pr
   } catch (error) {
     store.handleError(error);
   } finally {
+    if (name === "commit" || name === "amend") store.gitCommitInProgress = false;
     action.value = null;
     void store.refreshTranscript();
   }

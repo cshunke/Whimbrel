@@ -90,6 +90,13 @@ watch(
 );
 
 watch(
+  () => store.gitCommitSucceededSeq,
+  () => {
+    message.value = "";
+  }
+);
+
+watch(
   () => props.staged.map((f) => f.path).join("|"),
   () => {
     if (props.open) void refreshHygiene();
@@ -122,15 +129,12 @@ async function generateMessage() {
 
 function submitCommit() {
   if (!canCommit.value) return;
-  const msg = message.value.trim();
-  message.value = "";
-  emit("commit", msg);
+  emit("commit", message.value.trim());
 }
 
 function submitAmend() {
   if (!canAmend.value) return;
-  const msg = message.value.trim();
-  emit("amend", msg);
+  emit("amend", message.value.trim());
 }
 
 function close() {

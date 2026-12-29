@@ -106,6 +106,13 @@ function leave(action: "close" | "reload") {
   });
 }
 
+watch(
+  () => store.gitConflictCloseSeq,
+  () => {
+    leave("close");
+  }
+);
+
 function resolve(choice: GitResolution["choice"]) {
   const conflict = props.conflict;
   if (!conflict || locked.value) return;

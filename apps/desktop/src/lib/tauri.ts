@@ -661,10 +661,9 @@ export const api = {
   clearTranscript: () => invoke<void>("clear_transcript"),
   revealInFinder: (path: string) => invoke<void>("reveal_in_finder", { path }),
   openInTerminal: (path: string) => invoke<void>("open_in_terminal", { path }),
-  openInEditor: (filePath: string, line?: number | null, editorCmd?: string | null) =>
+  openInEditor: (filePath: string, line?: number | null) =>
     invoke<void>("open_in_editor", {
       filePath,
       line: line ?? null,
-      editorCmd: editorCmd ?? null,
     }),
 };

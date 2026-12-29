@@ -23,9 +23,7 @@ export function parseCommitRefs(raw: string, remoteNames: readonly string[] = []
   for (const token of tokens) {
     const isRemote =
       token.includes("/") &&
-      (remoteNames.length > 0
-        ? remoteNames.some((remote) => token.startsWith(`${remote}/`))
-        : /^(origin|upstream)\//.test(token) || token.split("/").length > 2);
+      remoteNames.some((remote) => token.startsWith(`${remote}/`));
     if (token.startsWith("HEAD -> ")) {
       const name = token.slice("HEAD -> ".length).trim();
       if (name) pills.push({ kind: "head", label: name, title: token });

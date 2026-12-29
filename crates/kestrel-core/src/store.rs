@@ -63,6 +63,18 @@ impl ConfigStore {
         self.save_raw(config)
     }
 
+    /// Atomically load, mutate and persist the config under a single lock.
+    pub fn mutate<F>(&self, f: F) -> Result<WorkspaceConfig>
+    where
+        F: FnOnce(&mut WorkspaceConfig),
+    {
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
+        f(&mut cfg);
+        self.save_raw(&cfg)?;
+        Ok(cfg)
+    }
+
     pub fn upsert_working_copy(&self, mut wc: WorkingCopy) -> Result<WorkspaceConfig> {
         let _guard = self.lock()?;
         let mut cfg = self.load_raw()?;
@@ -279,8 +291,12 @@ impl ConfigStore {
         };
         let mut shelves = self.read_shelves()?;
         shelves.push(shelf.clone());
-        self.write_shelves(&shelves)?;
-        write_atomic(&dir.join(format!("{}.patch", shelf.id)), patch.as_bytes())?;
+        let patch_path = dir.join(format!("{}.patch", shelf.id));
+        write_atomic(&patch_path, patch.as_bytes())?;
+        if let Err(err) = self.write_shelves(&shelves) {
+            let _ = fs::remove_file(&patch_path);
+            return Err(err);
+        }
         Ok(shelf)
     }
 
@@ -376,4 +392,33 @@ fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
         return Err(err.into());
     }
     Ok(())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mutate_is_atomic_and_shelves_write_patch_before_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::with_path(dir.path().join("workspace.json"));
+        let cfg = store
+            .mutate(|cfg| {
+                cfg.settings.theme = "dark".into();
+            })
+            .unwrap();
+        assert_eq!(cfg.settings.theme, "dark");
+        assert_eq!(store.load().unwrap().settings.theme, "dark");
+
+        let shelf = store
+            .create_shelf("/wc", "demo", vec!["a.txt".into()], "diff --git a/a.txt b/a.txt\n")
+            .unwrap();
+        let listed = store.list_shelves(Some("/wc"));
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, shelf.id);
+        assert!(store.shelves_dir().join(format!("{}.patch", shelf.id)).exists());
+        store.delete_shelf(&shelf.id).unwrap();
+        assert!(store.list_shelves(None).is_empty());
+    }
 }

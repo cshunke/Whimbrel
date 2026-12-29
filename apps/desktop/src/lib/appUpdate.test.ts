@@ -4,6 +4,7 @@ import {
   appUpdateErrorText,
   appUpdateModalDismissable,
   appUpdateProgressPercent,
+  appUpdateRetryKind,
 } from "./appUpdate";
 
 describe("appUpdateProgressPercent", () => {
@@ -53,6 +54,7 @@ describe("appUpdateBusy", () => {
     expect(appUpdateBusy("ready")).toBe(false);
     expect(appUpdateBusy("check-failed")).toBe(false);
     expect(appUpdateBusy("install-failed")).toBe(false);
+    expect(appUpdateBusy("relaunch-failed")).toBe(false);
   });
 });
 
@@ -60,7 +62,18 @@ describe("appUpdateModalDismissable", () => {
   it("only allows dismissing after install or on failure", () => {
     expect(appUpdateModalDismissable("ready")).toBe(true);
     expect(appUpdateModalDismissable("install-failed")).toBe(true);
+    expect(appUpdateModalDismissable("relaunch-failed")).toBe(true);
     expect(appUpdateModalDismissable("downloading")).toBe(false);
     expect(appUpdateModalDismissable("installing")).toBe(false);
+  });
+});
+
+
+describe("appUpdateRetryKind", () => {
+  it("retries only the restart after a relaunch failure and redownloads after install failure", () => {
+    expect(appUpdateRetryKind("relaunch-failed")).toBe("relaunch");
+    expect(appUpdateRetryKind("install-failed")).toBe("download");
+    expect(appUpdateRetryKind("ready")).toBeNull();
+    expect(appUpdateRetryKind("idle")).toBeNull();
   });
 });

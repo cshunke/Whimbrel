@@ -32,12 +32,11 @@ pub fn run() {
         runner,
         store,
         watcher: WcWatcher::default(),
-        tasks: Mutex::new(HashMap::new()),
+        tasks: Arc::new(Mutex::new(HashMap::new())),
     };
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
@@ -54,7 +53,6 @@ pub fn run() {
             git_commands::git_history,
             git_commands::git_commit_files,
             git_commands::git_blame,
-            git_commands::git_branches,
             git_commands::git_refs,
             git_commands::git_remotes,
             git_commands::git_remote_manage,

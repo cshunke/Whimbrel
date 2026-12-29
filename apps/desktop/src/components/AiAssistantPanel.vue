@@ -12,6 +12,7 @@ import {
 import { useAssistantStore } from "@/stores/assistant";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
+import { renderAssistantMarkdown } from "@/lib/aiMarkdown";
 
 const assistant = useAssistantStore();
 const ws = useWorkspaceStore();
@@ -44,29 +45,8 @@ const contextChips = computed(() => {
   return chips;
 });
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
 function renderRich(text: string): string {
-  let html = escapeHtml(text);
-  const blocks: string[] = [];
-  html = html.replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, (_m, code: string) => {
-    blocks.push(`<pre class="ai-code">${code}</pre>`);
-    return `@@BLOCK${blocks.length - 1}@@`;
-  });
-  html = html.replace(/`([^`\n]+)`/g, '<code class="ai-inline">$1</code>');
-  html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/\n/g, "<br/>");
-  blocks.forEach((b, i) => {
-    html = html.replace(`@@BLOCK${i}@@`, b);
-  });
-  return html;
+  return renderAssistantMarkdown(text);
 }
 
 function scrollToBottom() {
@@ -81,16 +61,17 @@ watch(
   () => scrollToBottom()
 );
 
-async function submit() {
+function submit() {
   const text = input.value;
   if (!text.trim() || assistant.busy || assistant.pendingAction) return;
-  input.value = "";
-  await assistant.send(text);
+  if (assistant.send(text)) {
+    input.value = "";
+  }
 }
 
-async function quick(prompt: string) {
+function quick(prompt: string) {
   if (assistant.busy || assistant.pendingAction) return;
-  await assistant.send(prompt);
+  assistant.send(prompt);
 }
 
 function onKeydown(e: KeyboardEvent) {

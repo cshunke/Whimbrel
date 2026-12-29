@@ -124,11 +124,6 @@ pub async fn git_blame(path: String, file: String) -> CmdResult<Vec<git::BlameLi
 }
 
 #[tauri::command]
-pub async fn git_branches(path: String) -> CmdResult<Vec<String>> {
-    git::branches(Path::new(&path)).await.map_err(Into::into)
-}
-
-#[tauri::command]
 pub async fn git_refs(path: String) -> CmdResult<git::Refs> {
     git::refs(Path::new(&path)).await.map_err(Into::into)
 }

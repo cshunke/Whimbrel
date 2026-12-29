@@ -7,6 +7,7 @@ pub mod keychain;
 pub mod models;
 pub mod ops;
 pub mod path_safety;
+pub mod redact;
 pub mod runner;
 pub mod store;
 mod workspace;

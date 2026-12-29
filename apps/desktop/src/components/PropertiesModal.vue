@@ -8,6 +8,7 @@ const store = useWorkspaceStore();
 const { t } = useI18n();
 
 const drafts = ref<Record<string, string>>({});
+const localAdded = ref<Set<string>>(new Set());
 const showTemplates = ref(false);
 
 interface ExternalRow {
@@ -61,15 +62,16 @@ function removeExternalRow(idx: number) {
 }
 
 watch(
-  () => store.propsModal,
-  (modal) => {
+  () => store.propsModal?.path ?? null,
+  (path) => {
     const map: Record<string, string> = {};
-    if (modal) {
-      for (const p of modal.props) {
+    if (path) {
+      for (const p of store.propsModal?.props ?? []) {
         map[p.name] = p.value;
       }
     }
     drafts.value = map;
+    localAdded.value = new Set();
     externalRows.value = parseExternals(map["svn:externals"] ?? "");
     showTemplates.value = false;
   },
@@ -92,8 +94,8 @@ function applyTemplate(name: string, value: string) {
   showTemplates.value = false;
   if (!store.propsModal) return;
   if (!(name in drafts.value)) {
-    store.propsModal.props.push({ name, value });
     drafts.value[name] = value;
+    localAdded.value = new Set([...localAdded.value, name]);
   } else if (value) {
     drafts.value[name] = value;
   } else {
@@ -111,12 +113,20 @@ async function saveProp(name: string) {
 
 function removeProp(name: string) {
   if (!store.propsModal) return;
+  const path = store.propsModal.path;
   store.askConfirm({
     title: t("confirmDeletePropTitle", { name }),
     description: t("confirmDeletePropDesc"),
     confirmLabel: t("confirmDelete"),
     danger: true,
-    onConfirm: () => store.delProp(store.propsModal!.path, name),
+    onConfirm: async () => {
+      const removed = await store.delProp(path, name);
+      if (!removed) return;
+      localAdded.value = new Set([...localAdded.value].filter((key) => key !== name));
+      const nextDrafts = { ...drafts.value };
+      delete nextDrafts[name];
+      drafts.value = nextDrafts;
+    },
   });
 }
 
@@ -125,11 +135,20 @@ function addCustomProp() {
   const name = customPropName.value.trim();
   if (!name || !store.propsModal) return;
   if (!(name in drafts.value)) {
-    store.propsModal.props.push({ name, value: "" });
     drafts.value[name] = "";
+    localAdded.value = new Set([...localAdded.value, name]);
   }
   customPropName.value = "";
 }
+
+const visibleProps = computed(() => {
+  const server = store.propsModal?.props ?? [];
+  const existing = new Set(server.map((p) => p.name));
+  const extras = [...localAdded.value]
+    .filter((name) => !existing.has(name))
+    .map((name) => ({ name, value: drafts.value[name] ?? "" }));
+  return [...server, ...extras];
+});
 
 const hasMergeInfo = computed(() => "svn:mergeinfo" in drafts.value);
 </script>
@@ -138,7 +157,7 @@ const hasMergeInfo = computed(() => "svn:mergeinfo" in drafts.value);
   <div
     v-if="store.propsModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
-    @click.self="store.propsModal = null"
+    @click.self="store.closeProps()"
   >
     <div
       class="w-[600px] max-w-[94vw] max-h-[84vh] rounded-xl border shadow-2xl overflow-hidden flex flex-col"
@@ -179,7 +198,7 @@ const hasMergeInfo = computed(() => "svn:mergeinfo" in drafts.value);
           </div>
           <button
             class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
-            @click="store.propsModal = null"
+            @click="store.closeProps()"
           >
             <X class="w-4 h-4" />
           </button>
@@ -188,14 +207,14 @@ const hasMergeInfo = computed(() => "svn:mergeinfo" in drafts.value);
 
       <div class="flex-1 overflow-y-auto p-4 space-y-3">
         <div
-          v-if="store.propsModal.props.length === 0"
+          v-if="visibleProps.length === 0"
           class="py-8 text-center text-xs"
           style="color: var(--text-muted)"
         >
           {{ t("noProps") }}
         </div>
         <div
-          v-for="p in store.propsModal.props"
+          v-for="p in visibleProps"
           :key="p.name"
           class="rounded-lg border overflow-hidden"
           style="border-color: var(--border)"
@@ -323,7 +342,7 @@ const hasMergeInfo = computed(() => "svn:mergeinfo" in drafts.value);
         <button
           class="px-3 py-1.5 rounded-md text-xs font-medium border"
           style="border-color: var(--border)"
-          @click="store.propsModal = null"
+          @click="store.closeProps()"
         >
           {{ t("close") }}
         </button>
