@@ -38,8 +38,16 @@ jobs:
         run: |
           if ! command -v svn >/dev/null 2>&1 || ! command -v svnadmin >/dev/null 2>&1; then
             if [ "$RUNNER_OS" = "Windows" ]; then
-              choco install svn -y --no-progress
-              export PATH="/c/ProgramData/chocolatey/bin:/c/Program Files/Subversion/bin:/c/Program Files/SlikSvn/bin:$PATH"
+              # windows-latest does not ship Subversion, and the chocolatey `svn` package is 1.8.x
+              # (too old for --password-from-stdin). SlikSVN provides current svn + svnadmin.
+              choco install sliksvn -y --no-progress
+              for dir in "/c/Program Files/SlikSvn/bin" "/c/Program Files (x86)/SlikSvn/bin"; do
+                if [ -x "$dir/svn.exe" ]; then
+                  export PATH="$dir:$PATH"
+                  cygpath -w "$dir" >> "$GITHUB_PATH"
+                  break
+                fi
+              done
             elif [ "$RUNNER_OS" = "macOS" ]; then
               brew install subversion
             else
