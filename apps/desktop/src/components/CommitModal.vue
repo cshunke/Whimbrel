@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { X, History, Sparkles, EyeOff, AlertTriangle } from "lucide-vue-next";
+import FileTypeIcon from "./FileTypeIcon.vue";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
@@ -232,8 +233,7 @@ async function submit() {
             {{ t("filesToCommit") }}
           </div>
           <div
-            class="max-h-36 overflow-y-auto rounded-lg border divide-y font-mono-code text-[11px]"
-            style="border-color: var(--border); background: var(--bg-window)"
+            class="box-content max-h-[8.75rem] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-window)] text-xs"
           >
             <div
               v-if="allCommitPaths.length === 0"
@@ -242,8 +242,17 @@ async function submit() {
             >
               {{ t("noFilesChecked") }}
             </div>
-            <div v-for="p in allCommitPaths" :key="p" class="px-2.5 py-1.5 truncate">
-              {{ p }}
+            <div
+              v-for="path in allCommitPaths"
+              :key="path"
+              :title="path"
+              class="flex h-7 items-center gap-2 px-2.5 hover:bg-[var(--bg-hover)]"
+            >
+              <FileTypeIcon :name="path" :size="14" />
+              <span class="truncate font-medium">{{ path.slice(path.lastIndexOf('/') + 1) }}</span>
+              <span v-if="path.includes('/')" class="truncate text-[11px] text-[var(--text-muted)]">
+                {{ path.slice(0, path.lastIndexOf('/')) }}
+              </span>
             </div>
           </div>
         </div>
