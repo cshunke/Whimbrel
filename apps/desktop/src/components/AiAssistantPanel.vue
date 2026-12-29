@@ -5,6 +5,7 @@ import {
   X,
   Trash2,
   Send,
+  Square,
   Loader2,
   Check,
   AlertCircle,
@@ -33,12 +34,20 @@ const quickPrompts = computed(() => [
 const contextChips = computed(() => {
   const chips: string[] = [];
   if (ws.activeWc) {
-    chips.push(`${ws.activeWc.name} · r${ws.activeWc.revision}`);
-    if (ws.changedCount > 0) {
-      chips.push(t("aiContextChanged", { n: ws.changedCount }));
+    if (ws.isGit) {
+      const summary = ws.workspaceSummaries[ws.activeWc.id];
+      chips.push(summary?.branch ? `${ws.activeWc.name} · ${summary.branch}` : ws.activeWc.name);
+      if ((summary?.changed ?? 0) > 0) {
+        chips.push(t("aiContextChanged", { n: summary!.changed }));
+      }
+    } else {
+      chips.push(`${ws.activeWc.name} · r${ws.activeWc.revision}`);
+      if (ws.changedCount > 0) {
+        chips.push(t("aiContextChanged", { n: ws.changedCount }));
+      }
+      if (ws.selectedFilePath) chips.push(ws.selectedFilePath);
+      if (ws.checkedPaths.size > 0) chips.push(t("aiContextChecked", { n: ws.checkedPaths.size }));
     }
-    if (ws.selectedFilePath) chips.push(ws.selectedFilePath);
-    if (ws.checkedPaths.size > 0) chips.push(t("aiContextChecked", { n: ws.checkedPaths.size }));
   } else {
     chips.push(t("aiAssistantNoWc"));
   }
@@ -57,7 +66,13 @@ function scrollToBottom() {
 }
 
 watch(
-  () => [assistant.messages.length, assistant.busy, assistant.pendingAction, assistant.error],
+  () => [
+    assistant.messages.length,
+    assistant.messages[assistant.messages.length - 1]?.content.length ?? 0,
+    assistant.busy,
+    assistant.pendingAction,
+    assistant.error,
+  ],
   () => scrollToBottom()
 );
 
@@ -250,9 +265,19 @@ function visibleTextForAssistant(m: {
         />
         <div class="px-2 pb-1.5 flex justify-end">
           <button
+            v-if="assistant.busy"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white flex items-center gap-1"
+            style="background: var(--danger)"
+            @click="assistant.stop()"
+          >
+            <Square class="w-3 h-3" />
+            {{ t("aiAssistantStop") }}
+          </button>
+          <button
+            v-else
             class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white flex items-center gap-1 disabled:opacity-40"
             style="background: var(--accent)"
-            :disabled="!input.trim() || assistant.busy || Boolean(assistant.pendingAction)"
+            :disabled="!input.trim() || Boolean(assistant.pendingAction)"
             @click="submit"
           >
             <Send class="w-3 h-3" />

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { ArrowDown, ArrowUp, Check, FileDiff, Loader2, RotateCcw, X } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Check, FileDiff, Loader2, RotateCcw, Sparkles, X } from "lucide-vue-next";
 import type { GitConflict, GitRefs, GitResolution } from "@/lib/git";
 import { chooseConflict, editConflictText, scanConflictMarkers } from "@/lib/gitConflict";
-import { useI18n } from "@/lib/i18n";
+import { api } from "@/lib/tauri";
+import { effectiveLocale, useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
 
 const props = defineProps<{
@@ -16,7 +17,32 @@ const props = defineProps<{
 const emit = defineEmits<{ resolve: [request: GitResolution]; close: []; reload: [] }>();
 const store = useWorkspaceStore();
 const { t } = useI18n();
-const locked = computed(() => props.disabled || props.loading);
+const locked = computed(() => props.disabled || props.loading || aiMerging.value);
+const aiMerging = ref(false);
+
+async function runAiMerge() {
+  const conflict = props.conflict;
+  if (!conflict || conflict.binary || locked.value) return;
+  if (!store.ensureAiConfigured()) return;
+  aiMerging.value = true;
+  try {
+    const merged = await api.aiMergeGitConflict(
+      props.file,
+      conflict.base,
+      conflict.ours,
+      conflict.theirs,
+      conflict.working,
+      effectiveLocale.value
+    );
+    const eol = initial.value.includes("\r\n") ? "\r\n" : "\n";
+    draft.value = eol === "\r\n" ? merged.replace(/\r?\n/g, "\r\n") : merged.replace(/\r\n/g, "\n");
+    index.value = 0;
+  } catch (e) {
+    store.handleError(e);
+  } finally {
+    aiMerging.value = false;
+  }
+}
 const columns = ["ours", "result", "theirs"] as const;
 const names = computed(() => ({
   ours: props.operation === "rebase" ? t("gitConflictOursRebase") : t("gitConflictOurs"),
@@ -176,6 +202,15 @@ function resolve(choice: GitResolution["choice"]) {
         <span v-else role="status" :class="{ 'text-danger': markers.hasMarkers }">
           {{ markers.hasMarkers ? t('gitConflictRemoveMarkers') : t('gitConflictNoMarkers') }}
         </span>
+        <button
+          class="border ml-auto"
+          :disabled="locked"
+          @click="runAiMerge"
+        >
+          <Loader2 v-if="aiMerging" class="size-3.5 animate-spin" />
+          <Sparkles v-else class="size-3.5" style="color: var(--accent)" />
+          {{ aiMerging ? t('gitConflictAiMerging') : t('gitConflictAiMerge') }}
+        </button>
       </div>
       <div ref="panes" class="grid grid-cols-3 flex-1 min-h-0 divide-x">
         <section v-for="column in columns" :key="column" class="flex flex-col min-w-0 min-h-0">

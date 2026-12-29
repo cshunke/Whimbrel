@@ -146,6 +146,10 @@ pub fn run() {
             commands::restore_shelf,
             commands::delete_shelf,
             commands::ai_chat_with_tools,
+            commands::ai_chat_with_tools_stream,
+            commands::ai_merge_git_conflict,
+            commands::read_repo_file,
+            commands::search_in_repo,
             commands::open_in_editor,
             commands::set_app_icon,
         ])

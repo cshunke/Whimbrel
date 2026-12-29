@@ -264,6 +264,44 @@ export const api = {
         function: { name: string; arguments: string };
       }>;
     }>("ai_chat_with_tools", { messages, tools }),
+  aiChatWithToolsStream: (requestId: string, messages: unknown[], tools: unknown[]) =>
+    invoke<{
+      content: string | null;
+      toolCalls: Array<{
+        id: string;
+        type: string;
+        function: { name: string; arguments: string };
+      }>;
+    }>("ai_chat_with_tools_stream", { requestId, messages, tools }),
+  aiMergeGitConflict: (
+    filePath: string,
+    base: string | null,
+    ours: string | null,
+    theirs: string | null,
+    working: string | null,
+    locale: string
+  ) =>
+    invoke<string>("ai_merge_git_conflict", {
+      filePath,
+      base,
+      ours,
+      theirs,
+      working,
+      locale,
+    }),
+  readRepoFile: (wcPath: string, relPath: string, startLine?: number, endLine?: number) =>
+    invoke<string>("read_repo_file", {
+      wcPath,
+      relPath,
+      startLine: startLine ?? null,
+      endLine: endLine ?? null,
+    }),
+  searchInRepo: (wcPath: string, query: string, maxResults?: number) =>
+    invoke<string>("search_in_repo", {
+      wcPath,
+      query,
+      maxResults: maxResults ?? null,
+    }),
   getConfigPath: () => invoke<string>("get_config_path"),
   exportWorkspaceConfig: (destFile: string) =>
     invoke<void>("export_workspace_config", { destFile }),

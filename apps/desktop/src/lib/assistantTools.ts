@@ -39,6 +39,41 @@ export const ASSISTANT_TOOLS: AssistantToolDef[] = [
     { path: { type: "string", description: "Working-copy relative path; defaults to the selected file." } }
   ),
   tool(
+    "read_repo_file",
+    "Read a line range from a text file in the current repository to inspect surrounding code and context.",
+    {
+      path: { type: "string", description: "Repository-relative file path." },
+      startLine: { type: "integer", description: "1-based start line (default 1)." },
+      endLine: { type: "integer", description: "1-based end line (default 120, max 250 lines per call)." },
+    },
+    ["path"]
+  ),
+  tool(
+    "search_in_repo",
+    "Search for a symbol, function name, or text across files in the current repository.",
+    {
+      query: { type: "string", description: "Case-insensitive search text or symbol name." },
+      maxResults: { type: "integer", description: "Max matching lines to return (1-80, default 40)." },
+    },
+    ["query"]
+  ),
+  tool(
+    "git_list_refs",
+    "List local branches, remote branches, tags, stashes, and any active merge/rebase operation in a Git repository."
+  ),
+  tool(
+    "git_stage_files",
+    "Stage specific files in a Git repository.",
+    { paths: { type: "array", items: { type: "string" }, description: "Repository-relative file paths to stage." } },
+    ["paths"]
+  ),
+  tool(
+    "git_unstage_files",
+    "Unstage specific files in a Git repository.",
+    { paths: { type: "array", items: { type: "string" }, description: "Repository-relative file paths to unstage." } },
+    ["paths"]
+  ),
+  tool(
     "get_log",
     "Read recent SVN revision log entries.",
     {
@@ -170,6 +205,50 @@ export const ASSISTANT_TOOLS: AssistantToolDef[] = [
     ["path"]
   ),
 ];
+
+export const GIT_TOOL_NAMES = new Set<string>([
+  "get_working_copy_status",
+  "get_file_diff",
+  "read_repo_file",
+  "search_in_repo",
+  "get_log",
+  "get_blame",
+  "git_list_refs",
+  "git_stage_files",
+  "git_unstage_files",
+  "list_shelves",
+  "switch_tab",
+  "draft_commit",
+]);
+
+export const SVN_ONLY_TOOL_NAMES = new Set<string>([
+  "get_properties",
+  "get_wc_health",
+  "list_remote",
+  "open_file",
+  "open_revision",
+  "add_files",
+  "delete_files",
+  "open_branch_dialog",
+  "update_working_copy",
+  "cleanup_working_copy",
+  "commit_changes",
+  "revert_files",
+  "resolve_conflict",
+  "add_ignore",
+]);
+
+export const GIT_ONLY_TOOL_NAMES = new Set<string>([
+  "git_list_refs",
+  "git_stage_files",
+  "git_unstage_files",
+]);
+
+export function getAssistantTools(isGit: boolean): AssistantToolDef[] {
+  return isGit
+    ? ASSISTANT_TOOLS.filter((item) => GIT_TOOL_NAMES.has(item.function.name))
+    : ASSISTANT_TOOLS.filter((item) => !GIT_ONLY_TOOL_NAMES.has(item.function.name));
+}
 
 export const CONFIRM_TOOLS = new Set<string>([
   "commit_changes",

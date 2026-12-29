@@ -2218,3 +2218,96 @@ pub async fn ai_chat_with_tools(
     .await
     .map_err(Into::into)
 }
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AiStreamDeltaEvent {
+    request_id: String,
+    delta: String,
+}
+
+#[tauri::command]
+pub async fn ai_chat_with_tools_stream(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request_id: String,
+    messages: Vec<serde_json::Value>,
+    tools: Vec<serde_json::Value>,
+) -> CmdResult<ai::AssistantTurn> {
+    let cfg = state.store.load()?;
+    let api_key = load_ai_key().await?;
+    let task = register_task(&state, &request_id);
+    let rid = request_id.clone();
+    ai::chat_with_tools_streaming(
+        &cfg.settings.ai,
+        api_key.as_deref(),
+        cfg.settings.http_proxy.as_deref(),
+        messages,
+        tools,
+        Some(task.token()),
+        move |delta| {
+            let _ = app.emit(
+                "ai-chat-delta",
+                AiStreamDeltaEvent {
+                    request_id: rid.clone(),
+                    delta: delta.to_string(),
+                },
+            );
+        },
+    )
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn ai_merge_git_conflict(
+    state: State<'_, AppState>,
+    file_path: String,
+    base: Option<String>,
+    ours: Option<String>,
+    theirs: Option<String>,
+    working: Option<String>,
+    locale: String,
+) -> CmdResult<String> {
+    let cfg = state.store.load()?;
+    let api_key = load_ai_key().await?;
+    ai::merge_conflict_code(
+        &cfg.settings.ai,
+        api_key.as_deref(),
+        cfg.settings.http_proxy.as_deref(),
+        &file_path,
+        base.as_deref(),
+        ours.as_deref(),
+        theirs.as_deref(),
+        working.as_deref(),
+        &locale,
+    )
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn read_repo_file(
+    wc_path: String,
+    rel_path: String,
+    start_line: Option<usize>,
+    end_line: Option<usize>,
+) -> CmdResult<String> {
+    ai::read_repo_file(
+        Path::new(&wc_path),
+        &rel_path,
+        start_line.unwrap_or(1),
+        end_line.unwrap_or(120),
+    )
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn search_in_repo(
+    wc_path: String,
+    query: String,
+    max_results: Option<usize>,
+) -> CmdResult<String> {
+    ai::search_in_repo(Path::new(&wc_path), &query, max_results.unwrap_or(40))
+        .map_err(Into::into)
+}

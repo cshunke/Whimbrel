@@ -1,10 +1,11 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { t, effectiveLocale } from "@/lib/i18n";
-import { ASSISTANT_TOOLS, CONFIRM_TOOLS, DANGER_TOOLS } from "@/lib/assistantTools";
+import { CONFIRM_TOOLS, DANGER_TOOLS, getAssistantTools } from "@/lib/assistantTools";
 import { quoteUntrusted } from "@/lib/assistantPrompt";
 import { isGitStagedChange, isSvnCommittableStatus } from "@/lib/commitSelection";
 import type { HygieneIssue } from "@/types/svn";
@@ -76,17 +77,27 @@ export const useAssistantStore = defineStore("assistant", () => {
   let queue: QueuedCall[] = [];
   let stepCount = 0;
   let activeGeneration = 0;
+  let activeRequestId: string | null = null;
 
   function togglePanel() {
     showPanel.value = !showPanel.value;
   }
 
-  function clearChat() {
+  function stop() {
     activeGeneration += 1;
-    messages.value = [];
+    const rid = activeRequestId;
+    activeRequestId = null;
+    if (rid) {
+      api.cancelTask(rid).catch(() => {});
+    }
     queue = [];
-    pendingAction.value = null;
     busy.value = false;
+  }
+
+  function clearChat() {
+    stop();
+    messages.value = [];
+    pendingAction.value = null;
     error.value = null;
     stepCount = 0;
     const ws = useWorkspaceStore();
@@ -211,6 +222,16 @@ export const useAssistantStore = defineStore("assistant", () => {
         return t("aiToolStatus");
       case "get_file_diff":
         return t("aiToolDiff");
+      case "read_repo_file":
+        return t("aiToolReadFile");
+      case "search_in_repo":
+        return t("aiToolSearchRepo");
+      case "git_list_refs":
+        return t("aiToolGitRefs");
+      case "git_stage_files":
+        return t("aiToolGitStage");
+      case "git_unstage_files":
+        return t("aiToolGitUnstage");
       case "get_log":
         return t("aiToolLog");
       case "get_blame":
@@ -288,9 +309,67 @@ export const useAssistantStore = defineStore("assistant", () => {
       return wc;
     };
 
+    if (name === "read_repo_file") {
+      const cur = requireWc();
+      const path = typeof args.path === "string" ? args.path.trim() : "";
+      if (!path) throw new Error("path is required.");
+      const startLine = typeof args.startLine === "number" ? Math.max(1, Math.round(args.startLine)) : 1;
+      const endLine = typeof args.endLine === "number" ? Math.max(startLine, Math.round(args.endLine)) : startLine + 119;
+      const content = await api.readRepoFile(cur.path, path, startLine, endLine);
+      return { content: clip(content), summary: `${t("aiToolReadFile")}: ${path}` };
+    }
+    if (name === "search_in_repo") {
+      const cur = requireWc();
+      const query = typeof args.query === "string" ? args.query.trim() : "";
+      if (!query) throw new Error("query is required.");
+      const maxResults = typeof args.maxResults === "number" ? Math.round(args.maxResults) : 40;
+      const content = await api.searchInRepo(cur.path, query, maxResults);
+      return { content: clip(content), summary: `${t("aiToolSearchRepo")}: ${query}` };
+    }
+
     if (ws.isGit) {
       const cur = requireWc();
       switch (name) {
+        case "git_list_refs": {
+          const refs = await git.refs(cur.path);
+          return {
+            content: JSON.stringify(
+              {
+                local: refs.local.slice(0, 60),
+                localTotal: refs.local.length,
+                remote: refs.remote.slice(0, 60),
+                remoteTotal: refs.remote.length,
+                tags: refs.tags.slice(0, 40),
+                tagsTotal: refs.tags.length,
+                stashes: refs.stashes.slice(0, 20),
+                operation: refs.operation,
+              },
+              null,
+              2
+            ),
+            summary: `${t("aiToolGitRefs")} (${refs.local.length})`,
+          };
+        }
+        case "git_stage_files": {
+          const paths = Array.isArray(args.paths) ? args.paths.map(String).filter(Boolean) : [];
+          if (paths.length === 0) throw new Error("paths is required.");
+          await git.action(cur.path, { action: "stage", files: paths });
+          ws.gitRefreshKey++;
+          return {
+            content: JSON.stringify({ staged: paths }),
+            summary: `${t("aiToolGitStage")} (${paths.length})`,
+          };
+        }
+        case "git_unstage_files": {
+          const paths = Array.isArray(args.paths) ? args.paths.map(String).filter(Boolean) : [];
+          if (paths.length === 0) throw new Error("paths is required.");
+          await git.action(cur.path, { action: "unstage", files: paths });
+          ws.gitRefreshKey++;
+          return {
+            content: JSON.stringify({ unstaged: paths }),
+            summary: `${t("aiToolGitUnstage")} (${paths.length})`,
+          };
+        }
         case "get_working_copy_status": {
           const st = await git.status(cur.path);
           const q = typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
@@ -1089,7 +1168,7 @@ export const useAssistantStore = defineStore("assistant", () => {
 
   async function runModelStep(gen: number) {
     if (gen !== activeGeneration) return;
-    if (stepCount >= 8) {
+    if (stepCount >= 10) {
       error.value = t("aiAssistantTooManySteps");
       busy.value = false;
       return;
@@ -1097,28 +1176,41 @@ export const useAssistantStore = defineStore("assistant", () => {
     stepCount += 1;
     busy.value = true;
     error.value = null;
+
+    const requestId = `ai-${uid()}`;
+    activeRequestId = requestId;
+    const msgId = uid();
+    const draftMsg: AssistantMessage = { id: msgId, role: "assistant", content: "" };
+    messages.value.push(draftMsg);
+
+    let unlisten: UnlistenFn | null = null;
     try {
-      const gitTools = new Set([
-        "get_working_copy_status",
-        "get_file_diff",
-        "get_log",
-        "get_blame",
-        "list_shelves",
-        "switch_tab",
-        "draft_commit",
-      ]);
-      const tools = useWorkspaceStore().isGit
-        ? ASSISTANT_TOOLS.filter((tool) => gitTools.has(tool.function.name))
-        : ASSISTANT_TOOLS;
-      const turn = await api.aiChatWithTools(buildApiMessages(), tools);
+      const tools = getAssistantTools(useWorkspaceStore().isGit);
+      try {
+        unlisten = await listen<{ requestId: string; delta: string }>("ai-chat-delta", (event) => {
+          if (gen !== activeGeneration || event.payload.requestId !== requestId) return;
+          const target = messages.value.find((m) => m.id === msgId);
+          if (target) target.content += event.payload.delta;
+        });
+      } catch {
+        // Non-Tauri browser preview
+      }
+
+      const turn = await api.aiChatWithToolsStream(requestId, buildApiMessages(), tools);
+      if (activeRequestId === requestId) activeRequestId = null;
       if (gen !== activeGeneration) return;
+
       const calls = turn.toolCalls ?? [];
-      messages.value.push({
-        id: uid(),
-        role: "assistant",
-        content: turn.content ?? "",
-        toolCalls: calls.length > 0 ? calls : undefined,
-      });
+      const target = messages.value.find((m) => m.id === msgId);
+      if (target) {
+        if (turn.content != null && turn.content.length > target.content.length) {
+          target.content = turn.content;
+        }
+        if (calls.length > 0) target.toolCalls = calls;
+        if (!target.content && calls.length === 0) {
+          messages.value = messages.value.filter((m) => m.id !== msgId);
+        }
+      }
       if (calls.length === 0) {
         busy.value = false;
         return;
@@ -1130,9 +1222,19 @@ export const useAssistantStore = defineStore("assistant", () => {
       }));
       await processQueue(gen);
     } catch (e) {
+      if (activeRequestId === requestId) activeRequestId = null;
+      const target = messages.value.find((m) => m.id === msgId);
+      if (target && !target.content && !target.toolCalls?.length) {
+        messages.value = messages.value.filter((m) => m.id !== msgId);
+      }
       if (gen !== activeGeneration) return;
-      error.value = errorText(e);
+      const code = typeof e === "object" && e && "code" in e ? (e as { code: unknown }).code : null;
+      if (code !== "CANCELLED") {
+        error.value = errorText(e);
+      }
       busy.value = false;
+    } finally {
+      if (unlisten) unlisten();
     }
   }
 
@@ -1157,6 +1259,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     error,
     pendingAction,
     togglePanel,
+    stop,
     clearChat,
     send,
     toolLabel,
