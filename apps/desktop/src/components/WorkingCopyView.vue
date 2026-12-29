@@ -117,6 +117,12 @@ function onSearchChange() {
   }
 }
 
+async function clearStatusFilters() {
+  store.clearStatusFilters();
+  onSearchChange();
+  await store.refreshStatus();
+}
+
 const treeRows = computed<StatusTreeRow<StatusEntry>[]>(() => {
   if (store.statusViewMode !== "tree") return [];
   return buildStatusTreeRows(
@@ -492,10 +498,20 @@ onUnmounted(() => {
         <div ref="listScrollEl" class="flex-1 overflow-y-auto" @scroll.passive="onListScroll">
           <div
             v-if="store.filteredStatus.length === 0"
-            class="p-6 text-center text-xs"
+            class="p-6 text-center text-xs flex flex-col items-center gap-2"
             style="color: var(--text-muted)"
           >
-            {{ t("wcClean") }}
+            <template v-if="store.statusNoMatches">
+              <span>{{ t("wcNoMatches") }}</span>
+              <button
+                class="px-2.5 py-1 rounded-md border text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5"
+                style="border-color: var(--border); color: var(--text-secondary)"
+                @click="clearStatusFilters"
+              >
+                {{ t("wcClearFilters") }}
+              </button>
+            </template>
+            <span v-else>{{ t("wcClean") }}</span>
           </div>
 
           <!-- Real Collapsible Tree Mode -->

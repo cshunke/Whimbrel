@@ -380,6 +380,16 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       ).length
   );
 
+  const statusNoMatches = computed(
+    () => filteredStatus.value.length === 0 && changedCount.value > 0
+  );
+
+  function clearStatusFilters() {
+    searchQuery.value = "";
+    statusFilter.value = "changed";
+    statusChangelistFilter.value = null;
+  }
+
   function openInEditor(relOrAbsPath: string, line?: number | null) {
     const wc = activeWc.value;
     const isAbsolute =
@@ -644,16 +654,23 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
   }
 
+  function resetTransientFilters() {
+    searchQuery.value = "";
+    logSearch.value = "";
+    statusFilter.value = "changed";
+    statusChangelistFilter.value = null;
+  }
+
   async function selectWorkingCopy(id: string) {
     activeWcId.value = id;
     activeRepoId.value = null;
     if (isGit.value || activeTab.value === "repo") {
       activeTab.value = "changes";
     }
+    resetTransientFilters();
     selectedFilePath.value = null;
     currentDiff.value = null;
     checkedPaths.value = new Set();
-    statusChangelistFilter.value = null;
     statusEntries.value = [];
     statusRequestSeq++;
     logRangeRequestSeq++;
@@ -703,6 +720,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (isGit.value) activeWcId.value = null;
     activeRepoId.value = id;
     activeTab.value = "repo";
+    resetTransientFilters();
     statusRequestSeq++;
     logRangeRequestSeq++;
     logRequestSeq++;
@@ -2131,6 +2149,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     filteredStatus,
     changedCount,
     conflictCount,
+    statusNoMatches,
+    clearStatusFilters,
     statusFilter,
     statusViewMode,
     setStatusViewMode,
