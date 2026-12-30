@@ -16,6 +16,21 @@ function hasBinaryExtension(path: string): boolean {
 }
 
 /**
+ * One conflicted-path predicate for the application: a path is conflicted when
+ * its item status is conflicted, its property status is conflicted, or SVN
+ * reported a tree conflict.
+ */
+export function isSvnConflicted(
+  entry: Pick<StatusEntry, "itemStatus" | "propsStatus" | "treeConflicted">
+): boolean {
+  return (
+    entry.itemStatus === "conflicted" ||
+    entry.propsStatus === "conflicted" ||
+    entry.treeConflicted
+  );
+}
+
+/**
  * SVN text-content conflicts are the only conflicts the AI merge path accepts.
  * Tree, property, directory, and obvious binary conflicts keep manual handling.
  */

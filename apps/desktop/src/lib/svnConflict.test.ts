@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPreviewDiff, isSvnTextConflict } from "./svnConflict";
+import { buildPreviewDiff, isSvnConflicted, isSvnTextConflict } from "./svnConflict";
 
 const base = {
   path: "src/app.ts",
@@ -8,6 +8,21 @@ const base = {
   treeConflicted: false,
   isDir: false,
 };
+
+describe("isSvnConflicted", () => {
+  it("covers content, property, and tree conflicts", () => {
+    expect(isSvnConflicted(base)).toBe(true);
+    expect(isSvnConflicted({ ...base, itemStatus: "normal", propsStatus: "conflicted" })).toBe(true);
+    expect(isSvnConflicted({ ...base, itemStatus: "normal", treeConflicted: true })).toBe(true);
+  });
+
+  it("excludes non-conflicted entries", () => {
+    expect(isSvnConflicted({ ...base, itemStatus: "modified", propsStatus: "modified" })).toBe(false);
+    expect(isSvnConflicted({ ...base, itemStatus: "unversioned", propsStatus: "none" })).toBe(false);
+    expect(isSvnConflicted({ ...base, itemStatus: "ignored", propsStatus: "none" })).toBe(false);
+    expect(isSvnConflicted({ ...base, itemStatus: "normal", propsStatus: "none" })).toBe(false);
+  });
+});
 
 describe("isSvnTextConflict", () => {
   it("accepts only conflicted regular text files", () => {

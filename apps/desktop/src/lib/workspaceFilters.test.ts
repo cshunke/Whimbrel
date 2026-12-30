@@ -98,6 +98,40 @@ describe("workspace filter isolation", () => {
   });
 });
 
+describe("unified conflicted-path predicate", () => {
+  it("counts and filters property-only, text, and tree conflicts through the shared predicate", () => {
+    const store = setupStore();
+    store.statusEntries = [
+      entry({ path: "src/props.txt", itemStatus: "normal", propsStatus: "conflicted" }),
+      entry({ path: "src/text.txt", itemStatus: "conflicted" }),
+      entry({ path: "src/tree.txt", itemStatus: "normal", treeConflicted: true }),
+      entry({ path: "src/mod.txt", itemStatus: "modified" }),
+    ];
+    store.statusFilter = "conflicted";
+
+    expect(store.conflictCount).toBe(3);
+    expect(store.filteredStatus.map((e) => e.path)).toEqual([
+      "src/props.txt",
+      "src/text.txt",
+      "src/tree.txt",
+    ]);
+  });
+
+  it("updates the workspace summary conflict count with property-only conflicts", async () => {
+    const status = vi.spyOn(api, "svnStatus").mockResolvedValue([
+      entry({ path: "src/props.txt", itemStatus: "normal", propsStatus: "conflicted" }),
+    ]);
+    const store = setupStore();
+    store.activeWcId = "wc-svn-1";
+    store.statusFilter = "conflicted";
+
+    await store.refreshStatus();
+
+    expect(status).toHaveBeenCalled();
+    expect(store.workspaceSummaries["wc-svn-1"]?.conflicted).toBe(1);
+  });
+});
+
 describe("status empty state and clear filters", () => {
   it("flags hidden raw entries as no matches and restores the full list when filters clear", () => {
     const store = setupStore();

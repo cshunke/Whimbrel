@@ -7,6 +7,7 @@ import { t, effectiveLocale } from "@/lib/i18n";
 import { CONFIRM_TOOLS, DANGER_TOOLS, getAssistantTools } from "@/lib/assistantTools";
 import { AI_OUTPUT_CONTRACT, quoteUntrusted } from "@/lib/assistantPrompt";
 import { isSvnCommittableStatus } from "@/lib/commitSelection";
+import { isSvnConflicted } from "@/lib/svnConflict";
 import {
   errorText,
   executeAssistantTool,
@@ -445,7 +446,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     }
     const conflicts = requested.filter((p) => {
       const e = statusMap.get(p);
-      return e && (e.itemStatus === "conflicted" || e.treeConflicted);
+      return e && isSvnConflicted(e);
     });
     if (conflicts.length > 0) {
       throw new Error(`Resolve conflicts before committing: ${conflicts.join(", ")}`);

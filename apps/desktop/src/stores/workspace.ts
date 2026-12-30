@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from "vue";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import { pickScopedCredential, urlWithinScope } from "@/lib/repoAuth";
+import { isSvnConflicted } from "@/lib/svnConflict";
 import { effectiveLocale, setAppLocale, t } from "@/lib/i18n";
 import { applyAppearanceCssVars, resolveAppIconVariant } from "@/lib/appearance";
 import { routeAppError } from "@/lib/errorRouting";
@@ -489,7 +490,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         case "changed":
           return entry.itemStatus !== "normal" && entry.itemStatus !== "ignored";
         case "conflicted":
-          return entry.itemStatus === "conflicted" || entry.treeConflicted;
+          return isSvnConflicted(entry);
         case "unversioned":
           return entry.itemStatus === "unversioned";
         case "locked":
@@ -510,7 +511,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const conflictCount = computed(
     () =>
       statusEntries.value.filter(
-        (e) => e.itemStatus === "conflicted" || e.treeConflicted
+        (e) => isSvnConflicted(e)
       ).length
   );
 
@@ -935,7 +936,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       statusEntries.value = entries;
       updateWorkspaceSummary(wc.id, {
         changed: entries.filter((e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored").length,
-        conflicted: entries.filter((e) => e.itemStatus === "conflicted" || e.treeConflicted).length,
+        conflicted: entries.filter((e) => isSvnConflicted(e)).length,
         ahead: 0,
         behind: 0,
       });
@@ -1227,7 +1228,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
           const entries = await api.svnStatus(wc.path, false, wc.repoRoot, wc.username);
           updateWorkspaceSummary(wc.id, {
             changed: entries.filter((e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored").length,
-            conflicted: entries.filter((e) => e.itemStatus === "conflicted" || e.treeConflicted).length,
+            conflicted: entries.filter((e) => isSvnConflicted(e)).length,
             ahead: 0,
             behind: 0,
           });
@@ -1328,7 +1329,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
             (e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored"
           ).length;
           const conflicted = entries.filter(
-            (e) => e.itemStatus === "conflicted" || e.treeConflicted
+            (e) => isSvnConflicted(e)
           ).length;
           total += changed;
           updateWorkspaceSummary(wc.id, { changed, conflicted, ahead: 0, behind: 0 });

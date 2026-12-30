@@ -37,7 +37,7 @@ import {
   type ContextMenuOpenSource,
 } from "@/lib/contextMenu";
 import { resolveChangesListKey, type KeyboardTargetLike } from "@/lib/changesKeyboard";
-import { isSvnTextConflict } from "@/lib/svnConflict";
+import { isSvnConflicted, isSvnTextConflict } from "@/lib/svnConflict";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
@@ -532,7 +532,7 @@ onUnmounted(() => {
                 paddingLeft: `${8 + row.depth * 16}px`,
               }"
               tabindex="0"
-              :data-guide-control="row.entry && (row.entry.itemStatus === 'conflicted' || row.entry.treeConflicted) ? 'control-svn-resolve-buttons' : 'control-svn-row-actions'"
+              :data-guide-control="row.entry && isSvnConflicted(row.entry) ? 'control-svn-resolve-buttons' : 'control-svn-row-actions'"
               @click="handleTreeRowClick(row)"
               @keydown="row.entry && openContextMenu($event, row.entry)"
               @contextmenu="row.entry && openContextMenu($event, row.entry)"
@@ -662,7 +662,7 @@ onUnmounted(() => {
                 paddingLeft: `${10 + depthIndent(entry.path)}px`,
               }"
               tabindex="0"
-              :data-guide-control="entry.itemStatus === 'conflicted' || entry.treeConflicted ? 'control-svn-resolve-buttons' : 'control-svn-row-actions'"
+              :data-guide-control="isSvnConflicted(entry) ? 'control-svn-resolve-buttons' : 'control-svn-row-actions'"
               @click="store.selectFile(entry.path)"
               @keydown="openContextMenu($event, entry)"
               @contextmenu="openContextMenu($event, entry)"
@@ -707,7 +707,7 @@ onUnmounted(() => {
                   <span>{{ t("lockedBy", { owner: entry.lock.owner }) }}</span>
                 </div>
                 <div
-                  v-if="entry.itemStatus === 'conflicted' || entry.treeConflicted"
+                  v-if="isSvnConflicted(entry)"
                   class="mt-1 flex items-center gap-1"
                   data-guide-control="control-svn-resolve-buttons"
                   @click.stop

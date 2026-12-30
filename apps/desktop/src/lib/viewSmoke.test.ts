@@ -12,6 +12,7 @@ import GitRefsPanel from "@/components/GitRefsPanel.vue";
 import GuidePanel from "@/components/GuidePanel.vue";
 import GuidePicker from "@/components/GuidePicker.vue";
 import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
+import WorkingCopyView from "@/components/WorkingCopyView.vue";
 import { useGuideStore } from "@/stores/guide";
 import { getAppLocale, setAppLocale } from "@/lib/i18n";
 import { useAssistantStore } from "@/stores/assistant";
@@ -312,6 +313,49 @@ describe("core view SSR mount smoke tests", () => {
       for (const tag of menuTargets) {
         expect(tag).toContain('tabindex="0"');
       }
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
+  it("shows property-only conflicts with row conflict controls in Working Copy view", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const ws = useWorkspaceStore(pinia);
+      ws.config.workingCopies = [
+        {
+          kind: "svn",
+          id: "wc-1",
+          name: "demo",
+          path: "/tmp/demo",
+          url: "file:///tmp/repo",
+          repoRoot: "file:///tmp/repo",
+          revision: 2,
+        },
+      ];
+      ws.activeWcId = "wc-1";
+      ws.statusFilter = "conflicted";
+      ws.statusEntries = [
+        {
+          path: "src/props.txt",
+          itemStatus: "normal",
+          propsStatus: "conflicted",
+          copied: false,
+          treeConflicted: false,
+          isDir: false,
+        },
+      ];
+
+      const app = createSSRApp(WorkingCopyView);
+      app.use(pinia);
+      const html = await renderToString(app);
+      expect(html).toContain("src/props.txt");
+      expect(html).toContain("Mine");
+      expect(html).toContain("Theirs");
+      expect(html).toContain("Resolved");
+      expect(html).toContain('data-guide-control="control-svn-resolve-buttons"');
     } finally {
       setAppLocale(previousLocale);
     }

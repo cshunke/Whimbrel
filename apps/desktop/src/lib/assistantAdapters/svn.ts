@@ -1,6 +1,7 @@
 import { api } from "@/lib/tauri";
 import { t } from "@/lib/i18n";
 import { isSvnCommittableStatus } from "@/lib/commitSelection";
+import { isSvnConflicted } from "@/lib/svnConflict";
 import type { WorkingCopy } from "@/types/svn";
 import { clip, type AssistantToolResult, type ConfirmDetails, type WorkspaceStoreLike } from "./types";
 
@@ -313,7 +314,7 @@ export async function runSvnAssistantTool(
           const unique = Array.from(new Set(requested));
           tracked = unique.filter((p) => {
             const e = statusMap.get(p);
-            return Boolean(e && isSvnCommittableStatus(e.itemStatus) && !e.treeConflicted);
+            return Boolean(e && isSvnCommittableStatus(e.itemStatus) && !isSvnConflicted(e));
           });
           unversioned = unique.filter((p) => statusMap.get(p)?.itemStatus === "unversioned");
           ignored = unique.length - tracked.length - unversioned.length;
@@ -322,7 +323,7 @@ export async function runSvnAssistantTool(
           }
         } else {
           tracked = entries
-            .filter((e) => isSvnCommittableStatus(e.itemStatus) && !e.treeConflicted)
+            .filter((e) => isSvnCommittableStatus(e.itemStatus) && !isSvnConflicted(e))
             .map((e) => e.path);
           if (tracked.length === 0) {
             throw new Error("No changed files to commit.");
@@ -412,8 +413,7 @@ export async function runSvnAssistantTool(
                   e.itemStatus !== "unversioned" &&
                   e.itemStatus !== "normal" &&
                   e.itemStatus !== "ignored" &&
-                  e.itemStatus !== "conflicted" &&
-                  !e.treeConflicted
+                  !isSvnConflicted(e)
               )
               .map((e) => e.path);
           }
