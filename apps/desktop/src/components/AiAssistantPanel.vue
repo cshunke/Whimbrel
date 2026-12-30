@@ -4,6 +4,10 @@ import {
   Sparkles,
   X,
   Trash2,
+  SquarePen,
+  History,
+  Maximize2,
+  Minimize2,
   Send,
   Square,
   Loader2,
@@ -23,7 +27,24 @@ const ws = useWorkspaceStore();
 const { t } = useI18n();
 
 const input = ref("");
+const showHistory = ref(false);
 const expandedDetails = ref<Record<string, boolean>>({});
+
+watch(
+  () => assistant.showPanel,
+  (open) => {
+    if (!open) showHistory.value = false;
+  }
+);
+
+function openConversation(id: string) {
+  assistant.loadConversation(id);
+  showHistory.value = false;
+}
+
+function formatConversationTime(ts: number): string {
+  return new Date(ts).toLocaleDateString();
+}
 const answerPartsById = computed(() => {
   const map: Record<string, { summary: string; detail: string }> = {};
   for (const message of assistant.messages) {
@@ -271,18 +292,39 @@ function visibleTextForAssistant(m: {
   <aside
     v-if="assistant.showPanel"
     class="ai-panel shrink-0 h-full border-l flex flex-col overflow-hidden"
-    style="width: 360px; background: var(--bg-window); border-color: var(--border)"
+    :style="{
+      width: assistant.panelWidth + 'px',
+      background: 'var(--bg-window)',
+      borderColor: 'var(--border)',
+    }"
   >
     <!-- Header -->
     <div
-      class="h-10 shrink-0 px-3 border-b flex items-center justify-between gap-2"
+      class="relative h-10 shrink-0 px-3 border-b flex items-center justify-between gap-2"
       style="border-color: var(--border); background: var(--bg-window)"
     >
-      <span class="text-xs font-semibold flex items-center gap-1.5">
-        <Sparkles class="w-3.5 h-3.5" style="color: var(--accent)" />
-        {{ t("aiAssistantTitle") }}
+      <span class="text-xs font-semibold flex items-center gap-1.5 min-w-0">
+        <Sparkles class="w-3.5 h-3.5 shrink-0" style="color: var(--accent)" />
+        <span class="truncate" :title="assistant.conversationTitle || t('aiNewChat')">
+          {{ assistant.conversationTitle || t("aiNewChat") }}
+        </span>
       </span>
-      <div class="flex items-center gap-0.5">
+      <div class="flex items-center gap-0.5 shrink-0">
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+          :title="t('aiNewChat')"
+          @click="assistant.newChat()"
+        >
+          <SquarePen class="w-3.5 h-3.5" style="color: var(--text-muted)" />
+        </button>
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+          :title="t('aiConversationHistory')"
+          :aria-expanded="showHistory"
+          @click="showHistory = !showHistory"
+        >
+          <History class="w-3.5 h-3.5" style="color: var(--text-muted)" />
+        </button>
         <button
           class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
           :title="t('aiAssistantClear')"
@@ -292,10 +334,58 @@ function visibleTextForAssistant(m: {
         </button>
         <button
           class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+          :title="t(assistant.panelExpanded ? 'aiCollapsePanel' : 'aiExpandPanel')"
+          @click="assistant.togglePanelWidth()"
+        >
+          <Minimize2 v-if="assistant.panelExpanded" class="w-3.5 h-3.5" style="color: var(--text-muted)" />
+          <Maximize2 v-else class="w-3.5 h-3.5" style="color: var(--text-muted)" />
+        </button>
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
           @click="assistant.showPanel = false"
         >
           <X class="w-4 h-4" />
         </button>
+      </div>
+
+      <div v-if="showHistory" class="fixed inset-0 z-40" @click="showHistory = false" />
+      <div
+        v-if="showHistory"
+        class="absolute right-2 top-full mt-1 z-50 w-72 max-h-80 overflow-y-auto rounded-lg border shadow-xl p-1"
+        style="background: var(--bg-surface); border-color: var(--border)"
+      >
+        <div
+          v-if="assistant.conversations.length === 0"
+          class="px-2 py-4 text-center text-[11px]"
+          style="color: var(--text-muted)"
+        >
+          {{ t("aiConversationHistoryEmpty") }}
+        </div>
+        <div
+          v-for="conv in assistant.conversations"
+          :key="conv.id"
+          class="flex items-center gap-1 rounded-md px-1"
+          :style="conv.id === assistant.activeConversationId ? 'background: var(--bg-selected)' : ''"
+        >
+          <button
+            type="button"
+            class="flex-1 min-w-0 text-left px-1.5 py-1.5 text-[11.5px]"
+            @click="openConversation(conv.id)"
+          >
+            <div class="truncate font-medium">{{ conv.title || t("aiNewChat") }}</div>
+            <div class="text-[10px] tabular-nums" style="color: var(--text-muted)">
+              {{ formatConversationTime(conv.updatedAt) }}
+            </div>
+          </button>
+          <button
+            type="button"
+            class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 shrink-0"
+            :title="t('aiDeleteConversation')"
+            @click.stop="assistant.deleteConversation(conv.id)"
+          >
+            <Trash2 class="w-3 h-3" style="color: var(--text-muted)" />
+          </button>
+        </div>
       </div>
     </div>
 
@@ -483,6 +573,9 @@ function visibleTextForAssistant(m: {
 </template>
 
 <style scoped>
+.ai-panel {
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
 .ai-panel-enter-active,
 .ai-panel-leave-active {
   transition: margin-right 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
@@ -494,6 +587,7 @@ function visibleTextForAssistant(m: {
   opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
+  .ai-panel,
   .ai-panel-enter-active,
   .ai-panel-leave-active {
     transition: none;

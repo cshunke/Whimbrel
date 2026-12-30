@@ -95,6 +95,7 @@ onBeforeUnmount(detach);
     data-guide-pick-toggle
     class="guide-pick-toggle"
     :class="{ active: guide.picking, shifted: assistant.showPanel }"
+    :style="{ right: assistant.showPanel ? `${assistant.panelWidth + 14}px` : undefined }"
     :title="t('guideOpenTip')"
     :aria-label="t('guideOpenTip')"
     :aria-pressed="guide.picking"
@@ -127,9 +128,6 @@ onBeforeUnmount(detach);
   box-shadow: var(--shadow-md);
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease,
     right 360ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.guide-pick-toggle.shifted {
-  right: calc(360px + 14px);
 }
 @media (prefers-reduced-motion: reduce) {
   .guide-pick-toggle {

@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "@/lib/tauri";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -41,8 +41,86 @@ interface QueuedCall {
   details?: ConfirmDetails;
 }
 
+interface AssistantConversation {
+  id: string;
+  title: string;
+  messages: AssistantMessage[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+const CONVERSATIONS_STORAGE_KEY = "kestrel.aiConversations";
+const MAX_CONVERSATIONS = 30;
+
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function parseStoredMessages(value: unknown): AssistantMessage[] {
+  if (!Array.isArray(value)) return [];
+  const out: AssistantMessage[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (item.role !== "user" && item.role !== "assistant") continue;
+    if (typeof item.content !== "string" || !item.content.trim()) continue;
+    out.push({
+      id: typeof item.id === "string" ? item.id : uid(),
+      role: item.role,
+      content: item.content,
+    });
+  }
+  return out;
+}
+
+function readStoredConversations(): AssistantConversation[] {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(CONVERSATIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: AssistantConversation[] = [];
+    for (const rawItem of parsed) {
+      if (!rawItem || typeof rawItem !== "object") continue;
+      const item = rawItem as Record<string, unknown>;
+      const messages = parseStoredMessages(item.messages);
+      if (messages.length === 0) continue;
+      const now = Date.now();
+      out.push({
+        id: typeof item.id === "string" ? item.id : uid(),
+        title: typeof item.title === "string" ? item.title : "",
+        messages,
+        createdAt: typeof item.createdAt === "number" ? item.createdAt : now,
+        updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : now,
+      });
+    }
+    return out
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_CONVERSATIONS);
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredConversations(conversations: AssistantConversation[]) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(
+        CONVERSATIONS_STORAGE_KEY,
+        JSON.stringify(conversations.slice(0, MAX_CONVERSATIONS))
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function titleFromMessages(messages: AssistantMessage[]): string {
+  const first = messages.find((m) => m.role === "user" && m.content.trim());
+  const text = (first?.content ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  return text.length > 42 ? `${text.slice(0, 42)}…` : text;
 }
 
 export const useAssistantStore = defineStore("assistant", () => {
@@ -52,6 +130,11 @@ export const useAssistantStore = defineStore("assistant", () => {
   const error = ref<string | null>(null);
   const pendingAction = ref<QueuedCall | null>(null);
   const nearBottom = ref(true);
+  const conversations = ref<AssistantConversation[]>(readStoredConversations());
+  const activeConversationId = ref<string | null>(null);
+  const panelExpanded = ref(false);
+  const panelWidth = computed(() => (panelExpanded.value ? 560 : 360));
+  const conversationTitle = computed(() => titleFromMessages(messages.value));
 
   let queue: QueuedCall[] = [];
   let stepCount = 0;
@@ -62,7 +145,11 @@ export const useAssistantStore = defineStore("assistant", () => {
     showPanel.value = !showPanel.value;
   }
 
-  function stop() {
+  function togglePanelWidth() {
+    panelExpanded.value = !panelExpanded.value;
+  }
+
+  function abortActive() {
     activeGeneration += 1;
     const rid = activeRequestId;
     activeRequestId = null;
@@ -71,6 +158,75 @@ export const useAssistantStore = defineStore("assistant", () => {
     }
     queue = [];
     busy.value = false;
+  }
+
+  function stop() {
+    abortActive();
+    persistCurrent();
+  }
+
+  function resetConversationState() {
+    messages.value = [];
+    pendingAction.value = null;
+    error.value = null;
+    stepCount = 0;
+    nearBottom.value = true;
+    const ws = useWorkspaceStore();
+    if (ws.confirmDialog?.source === "assistant") {
+      ws.confirmDialog = null;
+    }
+  }
+
+  function persistCurrent() {
+    const snapshot = messages.value
+      .filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim().length > 0)
+      .map((m) => ({ id: m.id, role: m.role, content: m.content }));
+    if (snapshot.length === 0) return;
+    const now = Date.now();
+    let id = activeConversationId.value;
+    if (!id) {
+      id = uid();
+      activeConversationId.value = id;
+    }
+    const existing = conversations.value.find((c) => c.id === id);
+    const record: AssistantConversation = {
+      id,
+      title: titleFromMessages(snapshot),
+      messages: snapshot,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    conversations.value = [record, ...conversations.value.filter((c) => c.id !== id)]
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_CONVERSATIONS);
+    writeStoredConversations(conversations.value);
+  }
+
+  function newChat() {
+    const previousId = activeConversationId.value;
+    abortActive();
+    if (previousId) persistCurrent();
+    resetConversationState();
+    activeConversationId.value = null;
+  }
+
+  function loadConversation(id: string) {
+    const conversation = conversations.value.find((c) => c.id === id);
+    if (!conversation) return;
+    abortActive();
+    resetConversationState();
+    messages.value = conversation.messages.map((m) => ({ ...m }));
+    activeConversationId.value = conversation.id;
+    showPanel.value = true;
+  }
+
+  function deleteConversation(id: string) {
+    if (id === activeConversationId.value) {
+      clearChat();
+      return;
+    }
+    conversations.value = conversations.value.filter((c) => c.id !== id);
+    writeStoredConversations(conversations.value);
   }
 
   function noteScrollPosition(near: boolean) {
@@ -89,7 +245,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     if (!trimmed) return false;
     const ws = useWorkspaceStore();
     if (!ws.ensureAiConfigured()) return false;
-    clearChat();
+    newChat();
     for (const turn of history) {
       const answer = turn.answer.trim();
       if (!answer) continue;
@@ -101,16 +257,14 @@ export const useAssistantStore = defineStore("assistant", () => {
   }
 
   function clearChat() {
-    stop();
-    messages.value = [];
-    pendingAction.value = null;
-    error.value = null;
-    stepCount = 0;
-    nearBottom.value = true;
-    const ws = useWorkspaceStore();
-    if (ws.confirmDialog?.source === "assistant") {
-      ws.confirmDialog = null;
+    const id = activeConversationId.value;
+    abortActive();
+    if (id) {
+      conversations.value = conversations.value.filter((c) => c.id !== id);
     }
+    resetConversationState();
+    activeConversationId.value = null;
+    writeStoredConversations(conversations.value);
   }
 
   function buildSystemPrompt(): string {
@@ -477,6 +631,7 @@ export const useAssistantStore = defineStore("assistant", () => {
       busy.value = false;
     } finally {
       if (unlisten) unlisten();
+      persistCurrent();
     }
   }
 
@@ -491,6 +646,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     const gen = activeGeneration;
     resumeFollow();
     messages.value.push({ id: uid(), role: "user", content: trimmed });
+    persistCurrent();
     void runModelStep(gen);
     return true;
   }
@@ -502,11 +658,20 @@ export const useAssistantStore = defineStore("assistant", () => {
     error,
     pendingAction,
     nearBottom,
+    conversations,
+    activeConversationId,
+    conversationTitle,
+    panelExpanded,
+    panelWidth,
     togglePanel,
+    togglePanelWidth,
     noteScrollPosition,
     resumeFollow,
     stop,
     clearChat,
+    newChat,
+    loadConversation,
+    deleteConversation,
     startFromGuide,
     send,
     toolLabel,
