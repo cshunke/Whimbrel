@@ -936,7 +936,7 @@ export function formatGuideEntries(entries: GuideEntry[]): string {
   return entries
     .map((entry) => {
       const parts = [
-        `[${entry.id}] (${entry.kind}) ${entry.name}`,
+        `- ${entry.name} (${entry.kind})`,
         `what: ${entry.what}`,
         `where: ${entry.where}`,
         `effect: ${entry.effect}`,
@@ -944,7 +944,7 @@ export function formatGuideEntries(entries: GuideEntry[]): string {
       if (entry.cli?.length) parts.push(`cli: ${entry.cli.join("; ")}`);
       if (entry.operation) parts.push(`operation: ${entry.operation}`);
       if (entry.action) parts.push(`action: ${entry.action}`);
-      return `- ${parts.join(" | ")}`;
+      return parts.join(" | ");
     })
     .join("\n");
 }

@@ -57,7 +57,13 @@ export function buildGuideSystemPrompt(
     'If those entries do not cover the question, reply with an explicit "I don\'t know." and nothing invented.',
     "Never invent features, menus, controls, Operations, or behavior that are not in the provided entries.",
     "A clicked label names the control the user picked; explain that control from the matching provided entry, or say you do not know if no entry matches.",
-    "Answers must be 1-3 concise sentences.",
+    "Sound like a helpful teammate chatting, not a manual: plain everyday words, direct and practical.",
+    "Explain what the thing is for and what the user can do with it, ideally with one concrete example using visible UI labels; skip spec-style details like exact placement or internal mechanics unless needed to avoid a mistake.",
+    "Rewrite the entry facts in your own natural words. Never copy the entry wording or field labels, and never mention internal ids (such as control-svn-filters, op-update, or view-svn-changes), brackets, the feature index, or implementation details.",
+    "In Simplified Chinese, write natural conversational Chinese like a native-speaking colleague; avoid translationese and instruction-manual phrasing.",
+    'Example of the right tone: "Commit saves the changes you checked to the repository; Kestrel asks for a message first." Avoid: "This is the Commit control (op-commit), located in the titlebar, which triggers the commit Operation."',
+    'In Simplified Chinese: "提交就是把勾选的改动传到仓库，提交前会让你写说明。" rather than "这是提交按钮（op-commit），位于标题栏……".',
+    "Answers must be 1-3 short, natural sentences.",
     "CLI commands may appear only as explanations of what Kestrel ran or which Operation a command maps to; never instruct the user to run commands in a terminal.",
     AI_OUTPUT_CONTRACT,
     `Return ONLY a JSON object: {"answer":"...","actionId":"<optional allowed id>"}. actionId must be one of: ${actions}. Omit actionId when no button should be offered.`,
@@ -83,6 +89,18 @@ function tryParseJson(text: string): unknown {
   }
 }
 
+/** Safety net: never surface internal feature-index ids even if the model echoes one. */
+export function stripInternalGuideIds(text: string): string {
+
+  return text
+    .replace(
+      /\s*[（(]\s*(?:control|view|op|operation|error|empty|concept|command)-[a-z0-9-]+\s*[)）]/gi,
+      ""
+    )
+    .replace(/\s+([，。．.!?！？；;：:])/g, "$1")
+    .trim();
+}
+
 export function parseGuideResponse(
   raw: string,
   isAllowedAction: (id: string) => boolean
@@ -106,7 +124,7 @@ export function parseGuideResponse(
           : null;
     const actionId =
       rawAction && isAllowedAction(rawAction) ? rawAction : null;
-    return { answer: record.answer.trim(), actionId };
+    return { answer: stripInternalGuideIds(record.answer), actionId };
   }
-  return { answer: cleaned, actionId: null };
+  return { answer: stripInternalGuideIds(cleaned), actionId: null };
 }

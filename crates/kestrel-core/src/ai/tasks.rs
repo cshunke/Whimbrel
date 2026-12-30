@@ -5,7 +5,7 @@ use crate::models::AiSettings;
 use serde::{Deserialize, Serialize};
 
 // Keep in sync with `AI_OUTPUT_CONTRACT` in apps/desktop/src/lib/assistantPrompt.ts.
-pub const AI_OUTPUT_CONTRACT: &str = "Output contract: conclusion first; default to at most 5 bullets or 150 characters; one sentence per item; cite file:line (or revision/commit) where relevant; no greetings, apologies, or restating the question; no filler.";
+pub const AI_OUTPUT_CONTRACT: &str = "Output contract: conclusion first; talk in plain everyday language like a helpful teammate, not official documentation; default to at most 5 bullets or 150 characters; one sentence per item; cite file:line (or revision/commit) where relevant; no greetings, apologies, or restating the question; no filler, jargon, or internal ids.";
 
 fn with_output_contract(prompt: String) -> String {
     format!("{prompt}\n\n{AI_OUTPUT_CONTRACT}")
@@ -503,6 +503,7 @@ mod tests {
         let lower = prompt.to_lowercase();
         for required in [
             "conclusion first",
+            "plain everyday language",
             "5 bullets",
             "150 characters",
             "one sentence per item",

@@ -36,6 +36,8 @@ describe("assistant system prompt output contract", () => {
     const system = messages.find((m) => m.role === "system")?.content ?? "";
     for (const required of [
       "conclusion first",
+      "plain everyday language",
+      "not official documentation",
       "5 bullets",
       "150 characters",
       "one sentence per item",

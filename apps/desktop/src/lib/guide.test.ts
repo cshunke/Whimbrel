@@ -10,6 +10,7 @@ import {
   buildGuideUserPrompt,
   parseGuideResponse,
   stripGuideCodeFences,
+  stripInternalGuideIds,
 } from "./guidePrompt";
 import { GUIDE_ACTION_IDS, isGuideActionAllowed } from "./guideActions";
 
@@ -100,9 +101,10 @@ describe("feature index and context trimming", () => {
   it("formats entries compactly with CLI mapping and action ids", () => {
     const entries = selectGuideEntries({ view: "svn-changes", control: "op-update" });
     const text = formatGuideEntries(entries);
-    expect(text).toContain("[op-update] (operation) Update");
+    expect(text).toContain("- Update (operation)");
     expect(text).toContain("cli: svn update");
     expect(text).toContain("action: update-workspace");
+    expect(text).not.toContain("[op-update]");
   });
 });
 
@@ -117,6 +119,9 @@ describe("Guide prompt and response contract", () => {
     });
     for (const required of [
       "conclusion first",
+      "plain everyday language",
+      "helpful teammate",
+      "not official documentation",
       "5 bullets",
       "150 characters",
       "file:line",
@@ -124,14 +129,19 @@ describe("Guide prompt and response contract", () => {
       "no filler",
       "Answer ONLY from the curated Kestrel feature index",
       "I don't know",
+      "Never copy the entry wording",
+      "never mention internal ids",
+      "natural conversational Chinese",
+      "Example of the right tone",
       "never instruct the user to run commands in a terminal",
       "actionId",
     ]) {
       expect(prompt.toLowerCase()).toContain(required.toLowerCase());
     }
-    expect(prompt).toContain("[view-svn-changes]");
-    expect(prompt).toContain("[control-svn-ai-merge]");
-    expect(prompt).not.toContain("[view-svn-log]");
+    expect(prompt).toContain("- Working Copy view (view)");
+    expect(prompt).toContain("- AI Merge (control)");
+    expect(prompt).not.toContain("- Log view (view)");
+    expect(prompt).not.toContain("[view-svn-changes]");
     expect(prompt).toContain("update-workspace");
     expect(prompt).toContain("English");
   });
@@ -191,6 +201,18 @@ describe("Guide prompt and response contract", () => {
         isGuideActionAllowed
       )
     ).toEqual({ answer: "Open it.", actionId: "open-commit-dialog" });
+  });
+
+  it("strips internal feature-index ids if the model echoes one", () => {
+    expect(
+      parseGuideResponse(
+        '{"answer":"用来筛选列表（control-svn-filters）。"}',
+        isGuideActionAllowed
+      )
+    ).toEqual({ answer: "用来筛选列表。", actionId: null });
+    expect(stripInternalGuideIds("Click Update (op-update) to sync .")).toBe(
+      "Click Update to sync."
+    );
   });
 
   it("strips code fences and checks whitelisted ids", () => {

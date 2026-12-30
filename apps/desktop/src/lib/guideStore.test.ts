@@ -73,9 +73,9 @@ describe("Guide store contract", () => {
     ]) {
       expect(systemPrompt.toLowerCase()).toContain(required.toLowerCase());
     }
-    expect(systemPrompt).toContain("[view-svn-changes]");
-    expect(systemPrompt).toContain("[control-svn-filters]");
-    expect(systemPrompt).not.toContain("[view-svn-log]");
+    expect(systemPrompt).toContain("- Working Copy view (view)");
+    expect(systemPrompt).toContain("- Status filters (control)");
+    expect(systemPrompt).not.toContain("- Log view (view)");
     expect(systemPrompt).toContain("update-workspace");
     expect(userPrompt).toContain("Update 是什么？");
     expect(guide.panel).toMatchObject({
@@ -113,7 +113,7 @@ describe("Guide store contract", () => {
     expect(ask).toHaveBeenCalledTimes(1);
     const [systemPrompt, userPrompt] = ask.mock.calls[0];
     expect(systemPrompt).toContain("selected=op-update");
-    expect(systemPrompt).toContain("[op-update]");
+    expect(systemPrompt).toContain("- Update (operation)");
     expect(userPrompt).toContain("Question:");
     expect(guide.panel?.question).toBeTruthy();
   });
@@ -161,8 +161,8 @@ describe("Guide store contract", () => {
     await guide.askGuide("What is this view?");
 
     const [systemPrompt] = ask.mock.calls[0];
-    expect(systemPrompt).toContain("[view-git-history]");
-    expect(systemPrompt).not.toContain("[view-svn-changes]");
+    expect(systemPrompt).toContain("- History view (view)");
+    expect(systemPrompt).not.toContain("- Working Copy view (view)");
   });
 
   it("sends only Git-applicable Operations and action ids in a Git Workspace", async () => {
@@ -175,10 +175,10 @@ describe("Guide store contract", () => {
     await guide.askGuide("What is in the toolbar?", { view: "toolbar" });
 
     const [systemPrompt] = ask.mock.calls[0];
-    expect(systemPrompt).toContain("[op-git-fetch]");
+    expect(systemPrompt).toContain("- Fetch (operation)");
     expect(systemPrompt).toContain("vcs=git");
-    expect(systemPrompt).not.toContain("[op-update]");
-    expect(systemPrompt).not.toContain("[op-cleanup]");
+    expect(systemPrompt).not.toContain("- Update (operation)");
+    expect(systemPrompt).not.toContain("- Cleanup (operation)");
     expect(systemPrompt).not.toContain("update-workspace");
     expect(systemPrompt).toContain("open-commit-dialog");
     // SVN-only action ids are rejected even if the model returns one in a Git Workspace.
@@ -265,11 +265,11 @@ describe("Guide store contract", () => {
     });
 
     const [systemPrompt, userPrompt] = ask.mock.calls[0];
-    expect(systemPrompt).toContain("[command-svn-update]");
-    expect(systemPrompt).toContain("[op-update]");
-    expect(systemPrompt).toContain("[view-transcript]");
-    expect(systemPrompt).not.toContain("[command-git-status]");
-    expect(systemPrompt).not.toContain("[view-svn-changes]");
+    expect(systemPrompt).toContain("- svn update (command)");
+    expect(systemPrompt).toContain("- Update (operation)");
+    expect(systemPrompt).toContain("- Command Transcript (view)");
+    expect(systemPrompt).not.toContain("- git status (command)");
+    expect(systemPrompt).not.toContain("- Working Copy view (view)");
     expect(userPrompt).toContain("Transcript command: svn update --accept postpone -- /tmp/demo");
     expect(guide.panel?.answer).toContain("svn update");
   });
@@ -287,7 +287,7 @@ describe("Guide store contract", () => {
 
     const [systemPrompt] = ask.mock.calls[0];
     expect(systemPrompt).toContain("I don't know");
-    expect(systemPrompt).not.toContain("[command-svn-status]");
+    expect(systemPrompt).not.toContain("- svn status (command)");
     expect(guide.panel?.actionId).toBeNull();
   });
 
@@ -304,8 +304,8 @@ describe("Guide store contract", () => {
     });
 
     const [systemPrompt] = ask.mock.calls[0];
-    expect(systemPrompt).toContain("[command-svn-update]");
-    expect(systemPrompt).toContain("[op-update]");
+    expect(systemPrompt).toContain("- svn update (command)");
+    expect(systemPrompt).toContain("- Update (operation)");
     expect(guide.panel?.answer).toContain("svn update");
   });
 });
