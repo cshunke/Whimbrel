@@ -1,4 +1,4 @@
-use kestrel_core::git;
+use kestrel_core::{git, SvnRunner, VcsKind, WorkingCopy};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
 
@@ -170,4 +170,30 @@ async fn history_search_supports_message_author_and_code_scopes() {
     assert!(git::history_query(path, false, None, None, 10, 0, Some("x"), Some("bogus"))
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn clone_repo_opens_workspace_from_destination_with_spaces() {
+    let source = repo();
+    fs::write(source.path().join("f.txt"), "hello\n").unwrap();
+    cli(source.path(), &["add", "f.txt"]);
+    cli(source.path(), &["commit", "-qm", "init"]);
+    let url = reqwest::Url::from_file_path(source.path()).unwrap().to_string();
+
+    let dest_root = TempDir::new().unwrap();
+    let dest = dest_root.path().join("my cloned repo");
+    git::clone_repo(&url, &dest).await.unwrap();
+    let wc = WorkingCopy::open(
+        dest.to_string_lossy().into_owned(),
+        &SvnRunner::new(None),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(wc.kind, VcsKind::Git);
+    assert_eq!(
+        Path::new(&wc.path).canonicalize().unwrap(),
+        dest.canonicalize().unwrap()
+    );
+    assert_eq!(wc.name, "my cloned repo");
 }

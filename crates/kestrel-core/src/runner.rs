@@ -117,6 +117,7 @@ impl SvnRunner {
         let binary = self.binary();
         let trust_cert = self.trust_server_cert.read().map(|v| *v).unwrap_or(false);
         let mut cmd = Command::new(&binary);
+        crate::process::hide_console_tokio(&mut cmd);
         cmd.env("LC_ALL", "C.UTF-8");
         cmd.env("LANG", "C.UTF-8");
 
@@ -272,7 +273,9 @@ impl SvnRunner {
         } else {
             std::path::PathBuf::from(&exe)
         };
-        let output = Command::new(&binary)
+        let mut cmd = Command::new(&binary);
+        crate::process::hide_console_tokio(&mut cmd);
+        let output = cmd
             .arg(wc_path)
             .env("LC_ALL", "C")
             .env("LANG", "C")
@@ -479,7 +482,9 @@ fn detect_svn_binary() -> String {
 
 /// `--password-from-stdin` was added in SVN 1.10. Probe once per binary/config update.
 fn svn_supports_password_stdin(binary: &str) -> bool {
-    let out = std::process::Command::new(binary)
+    let mut cmd = std::process::Command::new(binary);
+    crate::process::hide_console_std(&mut cmd);
+    let out = cmd
         .args(["--version", "--quiet"])
         .stdin(Stdio::null())
         .output();

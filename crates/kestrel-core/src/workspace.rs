@@ -19,7 +19,7 @@ fn detect(path: &Path) -> VcsKind {
 
 impl WorkingCopy {
     pub async fn open(path: String, runner: &SvnRunner, username: Option<String>) -> Result<Self> {
-        let folder = Path::new(&path).canonicalize()?;
+        let folder = dunce::canonicalize(Path::new(&path))?;
         let kind = detect(&folder);
         let mut wc = Self {
             kind,

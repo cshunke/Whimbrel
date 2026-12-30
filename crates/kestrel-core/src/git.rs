@@ -282,6 +282,7 @@ pub fn set_askpass_helper(path: Option<PathBuf>) {
 
 fn command() -> Command {
     let mut cmd = Command::new(binary());
+    crate::process::hide_console_tokio(&mut cmd);
     cmd.arg("--literal-pathspecs")
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
@@ -443,7 +444,9 @@ pub fn check_ignored_blocking(root: &Path, rels: &[String]) -> Result<Vec<String
     if rels.is_empty() {
         return Ok(Vec::new());
     }
-    let mut child = std::process::Command::new(binary())
+    let mut cmd = std::process::Command::new(binary());
+    crate::process::hide_console_std(&mut cmd);
+    let mut child = cmd
         .current_dir(root)
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
