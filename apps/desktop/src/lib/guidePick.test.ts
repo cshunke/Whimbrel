@@ -170,8 +170,8 @@ describe("guideContextFromElement", () => {
   });
 
   it("uses visible text for text buttons", () => {
-    const button = el({}, null, { interactive: true, text: "Open in Editor" });
-    expect(guideContextFromElement(button)).toEqual({ controlLabel: "Open in Editor" });
+    const button = el({}, null, { interactive: true, text: "Custom action" });
+    expect(guideContextFromElement(button)).toEqual({ controlLabel: "Custom action" });
   });
 
   it("keeps an annotated group control while adding the clicked button label", () => {

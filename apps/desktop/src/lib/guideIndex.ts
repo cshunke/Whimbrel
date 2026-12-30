@@ -716,6 +716,18 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     keywords: ["mine vs theirs", "base vs mine", "working file", "对比", "当前文件", "冲突标记"],
   },
   {
+    id: "control-svn-conflict-open-actions",
+    vcs: "svn",
+    kind: "control",
+    name: "Open in Editor / Merge Tool",
+    what: "Quick escape-hatch buttons for the selected conflict in the Resolve Conflicts dialog.",
+    where: "Right pane header of the Resolve Conflicts dialog.",
+    effect: "Open in Editor opens the working file in the configured editor; Merge Tool (visible when an external merge tool is configured) launches the external merge tool for the conflicted file.",
+    operation: "operation-resolve",
+    contexts: ["resolve-conflicts"],
+    keywords: ["open in editor", "merge tool", "external merge", "编辑器", "合并工具"],
+  },
+  {
     id: "control-svn-manual-merge",
     vcs: "svn",
     kind: "control",

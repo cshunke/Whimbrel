@@ -438,6 +438,9 @@ describe("core view SSR mount smoke tests", () => {
       expect(textHtml).toContain('data-guide-control="control-svn-conflict-list"');
       expect(textHtml).toContain("MINE");
       expect(textHtml).toContain("THEIRS");
+      expect(textHtml).toContain("Open in Editor");
+      expect(textHtml).not.toContain("Merge Tool");
+      expect(textHtml).toContain('data-guide-control="control-svn-conflict-open-actions"');
       expect(textHtml).toContain('data-guide-control="control-svn-conflict-actions"');
       for (const label of [
         "Use Mine",
@@ -451,6 +454,11 @@ describe("core view SSR mount smoke tests", () => {
       ]) {
         expect(textHtml).toContain(label);
       }
+
+      ws.config.settings.externalMergeTool = "meld";
+      const toolsHtml = await render();
+      expect(toolsHtml).toContain("Merge Tool");
+      ws.config.settings.externalMergeTool = null;
 
       ws.resolveConflictComparison = "working";
       const workingHtml = await render();

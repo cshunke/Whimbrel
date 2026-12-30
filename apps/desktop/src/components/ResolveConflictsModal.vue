@@ -302,18 +302,42 @@ function close() {
               class="px-4 py-3 border-b shrink-0"
               style="border-color: var(--border-subtle)"
             >
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="font-mono-code text-xs truncate"
-                  :title="selectedDetail.path"
-                >{{ selectedDetail.path }}</span>
-                <span
-                  v-if="selectedKind"
-                  class="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
-                  style="background: var(--bg-subtle); color: var(--text-secondary)"
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    class="font-mono-code text-xs truncate"
+                    :title="selectedDetail.path"
+                  >{{ selectedDetail.path }}</span>
+                  <span
+                    v-if="selectedKind"
+                    class="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
+                    style="background: var(--bg-subtle); color: var(--text-secondary)"
+                  >
+                    {{ t(conflictKindLabelKey(selectedKind)) }}
+                  </span>
+                </div>
+                <div
+                  class="flex items-center gap-1.5 shrink-0"
+                  data-guide-control="control-svn-conflict-open-actions"
                 >
-                  {{ t(conflictKindLabelKey(selectedKind)) }}
-                </span>
+                  <button
+                    class="px-2 py-1 rounded border text-[11px] font-medium disabled:opacity-40 disabled:cursor-default"
+                    style="border-color: var(--border); color: var(--text-secondary)"
+                    :disabled="store.resolveConflictResolving"
+                    @click="store.openInEditor(selectedDetail.path)"
+                  >
+                    {{ t("openInEditor") }}
+                  </button>
+                  <button
+                    v-if="store.config.settings.externalMergeTool"
+                    class="px-2 py-1 rounded border text-[11px] font-medium disabled:opacity-40 disabled:cursor-default"
+                    style="border-color: var(--border); color: var(--text-secondary)"
+                    :disabled="store.resolveConflictResolving"
+                    @click="store.openExternalMerge(selectedDetail.path)"
+                  >
+                    {{ t("externalMergeBtn") }}
+                  </button>
+                </div>
               </div>
               <div
                 v-if="hasExtraPropertyConflict(selectedDetail)"
