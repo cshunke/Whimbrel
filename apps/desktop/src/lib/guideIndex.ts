@@ -14,10 +14,10 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     kind: "concept",
     name: "Workspace",
     what: "A local Git working tree or Subversion working copy opened in Kestrel.",
-    where: "Sidebar under Workspaces; the active Workspace drives every view and Operation.",
+    where: "Sidebar under Workspaces; drag Workspaces to reorder them or move them between groups, and drag group headers to reorder groups.",
     effect: "Selecting a Workspace switches the views and the set of available Operations.",
     contexts: ["all"],
-    keywords: ["workspace", "workspaces", "工作区", "工作副本", "项目"],
+    keywords: ["workspace", "workspaces", "工作区", "工作副本", "项目", "排序", "拖拽", "reorder", "drag"],
   },
   {
     id: "concept-operation",

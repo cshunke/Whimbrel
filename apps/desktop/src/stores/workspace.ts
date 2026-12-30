@@ -2334,6 +2334,34 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     }
   }
 
+  async function reorderWorkingCopy(
+    id: string,
+    group: string | null,
+    beforeId: string | null
+  ) {
+    try {
+      config.value = await api.reorderWorkingCopy(id, group, beforeId);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function reorderRepository(id: string, group: string | null, beforeId: string | null) {
+    try {
+      config.value = await api.reorderRepository(id, group, beforeId);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function reorderGroup(kind: "wc" | "repo", name: string, beforeName: string | null) {
+    try {
+      config.value = await api.reorderGroup(kind, name, beforeName);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
   async function completeAuth(
     username: string,
     retry?: (username?: string) => Promise<unknown> | unknown
@@ -2615,6 +2643,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     openAddModal,
     setWorkingCopyGroup,
     setRepositoryGroup,
+    reorderWorkingCopy,
+    reorderRepository,
+    reorderGroup,
     saveAuth,
     finishGitAuth,
     refreshTranscript,

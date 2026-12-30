@@ -390,6 +390,121 @@ impl ConfigStore {
         self.save_raw(&cfg)?;
         Ok(cfg)
     }
+
+    pub fn reorder_working_copy(
+        &self,
+        id: &str,
+        group: Option<String>,
+        before_id: Option<String>,
+    ) -> Result<WorkspaceConfig> {
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
+        let normalized = normalize_group(group);
+        if let Some(ref g) = normalized {
+            if !cfg.wc_groups.iter().any(|x| x == g) {
+                cfg.wc_groups.push(g.clone());
+            }
+        }
+        if let Some(index) = cfg.working_copies.iter().position(|w| w.id == id) {
+            let mut item = cfg.working_copies.remove(index);
+            item.group = normalized;
+            let before = before_id.as_deref().filter(|b| *b != id);
+            let insert_at = before
+                .and_then(|bid| cfg.working_copies.iter().position(|w| w.id == bid))
+                .unwrap_or(cfg.working_copies.len());
+            cfg.working_copies.insert(insert_at, item);
+        }
+        self.save_raw(&cfg)?;
+        Ok(cfg)
+    }
+
+    pub fn reorder_repository(
+        &self,
+        id: &str,
+        group: Option<String>,
+        before_id: Option<String>,
+    ) -> Result<WorkspaceConfig> {
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
+        let normalized = normalize_group(group);
+        if let Some(ref g) = normalized {
+            if !cfg.repo_groups.iter().any(|x| x == g) {
+                cfg.repo_groups.push(g.clone());
+            }
+        }
+        if let Some(index) = cfg.repositories.iter().position(|r| r.id == id) {
+            let mut item = cfg.repositories.remove(index);
+            item.group = normalized;
+            let before = before_id.as_deref().filter(|b| *b != id);
+            let insert_at = before
+                .and_then(|bid| cfg.repositories.iter().position(|r| r.id == bid))
+                .unwrap_or(cfg.repositories.len());
+            cfg.repositories.insert(insert_at, item);
+        }
+        self.save_raw(&cfg)?;
+        Ok(cfg)
+    }
+
+    pub fn reorder_group(
+        &self,
+        kind: &str,
+        name: &str,
+        before_name: Option<String>,
+    ) -> Result<WorkspaceConfig> {
+        let _guard = self.lock()?;
+        let mut cfg = self.load_raw()?;
+        let mut changed = false;
+        if kind == "repo" {
+            let mut ordered = cfg.repo_groups.clone();
+            for repo in &cfg.repositories {
+                if let Some(g) = &repo.group {
+                    if !ordered.iter().any(|x| x == g) {
+                        ordered.push(g.clone());
+                    }
+                }
+            }
+            if reorder_group_name(&mut ordered, name, before_name.as_deref()) {
+                cfg.repo_groups = ordered;
+                changed = true;
+            }
+        } else {
+            let mut ordered = cfg.wc_groups.clone();
+            for wc in &cfg.working_copies {
+                if let Some(g) = &wc.group {
+                    if !ordered.iter().any(|x| x == g) {
+                        ordered.push(g.clone());
+                    }
+                }
+            }
+            if reorder_group_name(&mut ordered, name, before_name.as_deref()) {
+                cfg.wc_groups = ordered;
+                changed = true;
+            }
+        }
+        if changed {
+            self.save_raw(&cfg)?;
+        }
+        Ok(cfg)
+    }
+}
+
+fn normalize_group(group: Option<String>) -> Option<String> {
+    group
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn reorder_group_name(groups: &mut Vec<String>, name: &str, before_name: Option<&str>) -> bool {
+    let Some(index) = groups.iter().position(|g| g == name) else {
+        return false;
+    };
+    let item = groups.remove(index);
+    let before = before_name.filter(|b| *b != name);
+    let insert_at = before
+        .and_then(|b| groups.iter().position(|g| g == b))
+        .unwrap_or(groups.len());
+    groups.insert(insert_at, item);
+    true
 }
 
 fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
@@ -435,5 +550,116 @@ mod tests {
         assert!(store.shelves_dir().join(format!("{}.patch", shelf.id)).exists());
         store.delete_shelf(&shelf.id).unwrap();
         assert!(store.list_shelves(None).is_empty());
+    }
+
+    fn test_wc(id: &str, group: Option<&str>) -> WorkingCopy {
+        WorkingCopy {
+            kind: crate::models::VcsKind::Svn,
+            id: id.into(),
+            name: id.into(),
+            path: format!("/tmp/{id}"),
+            url: String::new(),
+            repo_root: String::new(),
+            revision: 0,
+            username: None,
+            group: group.map(str::to_string),
+        }
+    }
+
+    fn test_repo(id: &str, group: Option<&str>) -> RepoBookmark {
+        RepoBookmark {
+            id: id.into(),
+            name: id.into(),
+            url: format!("file:///tmp/{id}"),
+            username: None,
+            group: group.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn reorder_moves_items_between_groups_and_positions() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::with_path(dir.path().join("workspace.json"));
+        store
+            .mutate(|cfg| {
+                cfg.wc_groups = vec!["G1".into()];
+                cfg.working_copies = vec![
+                    test_wc("a", Some("G1")),
+                    test_wc("b", Some("G1")),
+                    test_wc("c", Some("G2")),
+                ];
+                cfg.repositories = vec![
+                    test_repo("r1", Some("RG")),
+                    test_repo("r2", None),
+                    test_repo("r3", Some("RG")),
+                ];
+            })
+            .unwrap();
+
+        // Move c into G1 just before b.
+        let cfg = store
+            .reorder_working_copy("c", Some(" G1 ".into()), Some("b".into()))
+            .unwrap();
+        let ids: Vec<&str> = cfg.working_copies.iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, vec!["a", "c", "b"]);
+        assert_eq!(cfg.working_copies[1].group.as_deref(), Some("G1"));
+        assert_eq!(cfg.working_copies[2].group.as_deref(), Some("G1"));
+        assert_eq!(store.load().unwrap().working_copies[1].id, "c");
+
+        // Append to a new group: the group is created and the item lands last.
+        let cfg = store.reorder_working_copy("a", Some("G3".into()), None).unwrap();
+        let ids: Vec<&str> = cfg.working_copies.iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, vec!["c", "b", "a"]);
+        assert!(cfg.wc_groups.contains(&"G3".to_string()));
+        assert_eq!(cfg.working_copies[2].group.as_deref(), Some("G3"));
+
+        // Reorder repositories within a group, then move one back to ungrouped.
+        let cfg = store
+            .reorder_repository("r3", Some("RG".into()), Some("r1".into()))
+            .unwrap();
+        let ids: Vec<&str> = cfg.repositories.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["r3", "r1", "r2"]);
+        let cfg = store.reorder_repository("r1", None, None).unwrap();
+        let ids: Vec<&str> = cfg.repositories.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["r3", "r2", "r1"]);
+        assert_eq!(cfg.repositories[2].group, None);
+    }
+
+    #[test]
+    fn reorder_group_persists_implicit_groups_and_new_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::with_path(dir.path().join("workspace.json"));
+        store
+            .mutate(|cfg| {
+                cfg.wc_groups = vec!["G1".into(), "G2".into()];
+                cfg.working_copies = vec![
+                    test_wc("a", Some("G1")),
+                    test_wc("b", Some("G2")),
+                    test_wc("c", Some("G3")),
+                ];
+                cfg.repo_groups = vec!["RG1".into(), "RG2".into()];
+                cfg.repositories = vec![
+                    test_repo("r1", Some("RG1")),
+                    test_repo("r2", Some("RG2")),
+                ];
+            })
+            .unwrap();
+
+        // G3 exists only on a working copy; moving it before G2 materializes it.
+        let cfg = store
+            .reorder_group("wc", "G3", Some("G2".into()))
+            .unwrap();
+        assert_eq!(cfg.wc_groups, vec!["G1", "G3", "G2"]);
+
+        // Append G1 to the end.
+        let cfg = store.reorder_group("wc", "G1", None).unwrap();
+        assert_eq!(cfg.wc_groups, vec!["G3", "G2", "G1"]);
+        assert_eq!(store.load().unwrap().wc_groups, vec!["G3", "G2", "G1"]);
+
+        // Repository groups follow the same rule.
+        let cfg = store
+            .reorder_group("repo", "RG2", Some("RG1".into()))
+            .unwrap();
+        assert_eq!(cfg.repo_groups, vec!["RG2", "RG1"]);
     }
 }

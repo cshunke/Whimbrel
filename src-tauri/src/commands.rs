@@ -319,6 +319,45 @@ pub fn set_repository_group(
 }
 
 #[tauri::command]
+pub fn reorder_working_copy(
+    state: State<'_, AppState>,
+    id: String,
+    group: Option<String>,
+    before_id: Option<String>,
+) -> CmdResult<WorkspaceConfig> {
+    state
+        .store
+        .reorder_working_copy(&id, group, before_id)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn reorder_repository(
+    state: State<'_, AppState>,
+    id: String,
+    group: Option<String>,
+    before_id: Option<String>,
+) -> CmdResult<WorkspaceConfig> {
+    state
+        .store
+        .reorder_repository(&id, group, before_id)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn reorder_group(
+    state: State<'_, AppState>,
+    kind: String,
+    name: String,
+    before_name: Option<String>,
+) -> CmdResult<WorkspaceConfig> {
+    state
+        .store
+        .reorder_group(&kind, &name, before_name)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 pub fn save_credentials(
     state: State<'_, AppState>,
     repo_key: String,

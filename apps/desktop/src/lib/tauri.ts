@@ -57,6 +57,12 @@ export const api = {
     invoke<WorkspaceConfig>("set_working_copy_group", { id, group }),
   setRepositoryGroup: (id: string, group: string | null) =>
     invoke<WorkspaceConfig>("set_repository_group", { id, group }),
+  reorderWorkingCopy: (id: string, group: string | null, beforeId: string | null) =>
+    invoke<WorkspaceConfig>("reorder_working_copy", { id, group, beforeId }),
+  reorderRepository: (id: string, group: string | null, beforeId: string | null) =>
+    invoke<WorkspaceConfig>("reorder_repository", { id, group, beforeId }),
+  reorderGroup: (kind: "wc" | "repo", name: string, beforeName: string | null) =>
+    invoke<WorkspaceConfig>("reorder_group", { kind, name, beforeName }),
 
   saveCredentials: (params: {
     repoKey: string;
