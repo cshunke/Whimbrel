@@ -5,6 +5,7 @@ use tempfile::TempDir;
 
 fn svn(args: &[&str], cwd: &Path) -> String {
     let out = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(args)
         .current_dir(cwd)
         .output()
@@ -20,7 +21,8 @@ fn svn(args: &[&str], cwd: &Path) -> String {
 
 fn svn_available() -> bool {
     StdCommand::new("svnadmin").arg("--version").output().is_ok()
-        && StdCommand::new("svn").arg("--version").output().is_ok()
+        && StdCommand::new("svn")
+        .arg("--non-interactive").arg("--version").output().is_ok()
 }
 
 fn init_repo(tmp: &Path) -> String {
@@ -42,6 +44,7 @@ fn checkout(repo_url: &str, dest: &Path, cwd: &Path) {
 
 fn update_allow_conflict(wc: &Path) {
     let out = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(["update"])
         .current_dir(wc)
         .output()

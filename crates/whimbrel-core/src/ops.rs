@@ -1602,7 +1602,8 @@ mod tests {
         let repo_url = reqwest::Url::from_file_path(&repo_dir).unwrap().to_string();
 
         let svn = |args: &[&str]| -> String {
-            let out = StdCommand::new("svn").args(args).output().unwrap();
+            let out = StdCommand::new("svn")
+        .arg("--non-interactive").args(args).output().unwrap();
             assert!(
                 out.status.success(),
                 "svn {:?} failed: {}",

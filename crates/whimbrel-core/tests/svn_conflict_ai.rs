@@ -148,6 +148,7 @@ impl Drop for FakeAiServer {
 
 fn svn(args: &[&str], cwd: &Path) -> String {
     let out = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(args)
         .current_dir(cwd)
         .output()
@@ -163,7 +164,8 @@ fn svn(args: &[&str], cwd: &Path) -> String {
 
 fn conflict_fixture() -> Option<(TempDir, std::path::PathBuf)> {
     if StdCommand::new("svnadmin").arg("--version").output().is_err()
-        || StdCommand::new("svn").arg("--version").output().is_err()
+        || StdCommand::new("svn")
+        .arg("--non-interactive").arg("--version").output().is_err()
     {
         return None;
     }
@@ -189,6 +191,7 @@ fn conflict_fixture() -> Option<(TempDir, std::path::PathBuf)> {
 
     std::fs::write(wc1.join("f.txt"), "line 1\nMINE\nline 3\n").unwrap();
     let update = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(["update"])
         .current_dir(&wc1)
         .output()

@@ -9,6 +9,7 @@ const THEIRS_CONTENT: &str = "l1\nl2\nTHEIRS\nl4\nl5 theirs\n";
 
 fn svn(args: &[&str], cwd: &Path) -> String {
     let out = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(args)
         .current_dir(cwd)
         .output()
@@ -24,7 +25,8 @@ fn svn(args: &[&str], cwd: &Path) -> String {
 
 fn svn_available() -> bool {
     StdCommand::new("svnadmin").arg("--version").output().is_ok()
-        && StdCommand::new("svn").arg("--version").output().is_ok()
+        && StdCommand::new("svn")
+        .arg("--non-interactive").arg("--version").output().is_ok()
 }
 
 /// Create fresh text conflicts for each named file, with one conflicted block
@@ -66,6 +68,7 @@ fn conflict_fixture(files: &[&str]) -> Option<(TempDir, PathBuf)> {
         std::fs::write(wc1.join(file), MINE_CONTENT).unwrap();
     }
     let update = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(["update"])
         .current_dir(&wc1)
         .output()
@@ -221,6 +224,7 @@ fn mk_property_conflict() -> Option<(TempDir, PathBuf)> {
     svn(&["commit", "-q", "-m", "theirs"], &wc2);
     svn(&["propset", "-q", "testprop", "mine", "p.txt"], &wc1);
     let _ = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(["update"])
         .current_dir(&wc1)
         .output()
@@ -250,6 +254,7 @@ fn mk_tree_conflict() -> Option<(TempDir, PathBuf)> {
     std::fs::write(wc1.join("t.txt"), "local\n").unwrap();
     svn(&["add", "-q", "t.txt"], &wc1);
     let _ = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(["update"])
         .current_dir(&wc1)
         .output()
@@ -280,6 +285,7 @@ fn mk_binary_conflict() -> Option<(TempDir, PathBuf)> {
     svn(&["commit", "-q", "-m", "theirs"], &wc2);
     std::fs::write(wc1.join("b.dat"), b"\x00mine\x01").unwrap();
     let _ = StdCommand::new("svn")
+        .arg("--non-interactive")
         .args(["update"])
         .current_dir(&wc1)
         .output()
