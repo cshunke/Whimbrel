@@ -121,7 +121,7 @@ export const GUIDE_COMMAND_ENTRIES: GuideEntry[] = [
   commandEntry({
     id: "svn-resolve",
     commands: ["svn resolve"],
-    what: "Marks a conflicted path resolved using the chosen accept mode (working, mine-full, or theirs-full).",
+    what: "Marks a conflicted path resolved using the chosen accept mode (base, working, mine-conflict, theirs-conflict, mine-full, or theirs-full).",
     operationName: "Resolve conflict",
     operation: "operation-resolve",
   }),

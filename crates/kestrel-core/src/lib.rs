@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod binary;
 pub mod checks;
+mod conflict;
 pub mod error;
 pub mod git;
 pub mod keychain;

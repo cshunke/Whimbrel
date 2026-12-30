@@ -97,3 +97,231 @@ export function buildPreviewDiff(currentText: string, mergedText: string): strin
   }
   return `${header}\n@@ -1,${n} +1,${m} @@\n${lines.join("\n")}`;
 }
+
+import type { ConflictDetail, ConflictSide } from "@/types/svn";
+import type { MessageKey } from "@/lib/i18n";
+
+export type ConflictKind = "text" | "binary" | "property" | "tree";
+export type ConflictComparisonMode = "mine-vs-theirs" | "base-vs-mine" | "working";
+
+type ConflictFlags = Pick<
+  ConflictDetail,
+  "isTextConflict" | "isPropertyConflict" | "isTreeConflict" | "isBinaryConflict"
+>;
+
+/** Classify a conflict detail into the UI conflict kind. */
+export function conflictKind(flags: ConflictFlags): ConflictKind {
+  if (flags.isTreeConflict) return "tree";
+  if (flags.isBinaryConflict) return "binary";
+  if (flags.isTextConflict) return "text";
+  return "property";
+}
+
+/** True when a content conflict also carries a property conflict notice. */
+export function hasExtraPropertyConflict(flags: ConflictFlags): boolean {
+  return flags.isPropertyConflict && (flags.isTextConflict || flags.isBinaryConflict);
+}
+
+export function conflictComparisonSides(mode: ConflictComparisonMode): {
+  left: "mine" | "base" | "working";
+  right: "theirs" | "mine" | null;
+} {
+  switch (mode) {
+    case "mine-vs-theirs":
+      return { left: "mine", right: "theirs" };
+    case "base-vs-mine":
+      return { left: "base", right: "mine" };
+    case "working":
+      return { left: "working", right: null };
+  }
+}
+
+export function conflictKindLabelKey(kind: ConflictKind): MessageKey {
+  switch (kind) {
+    case "text":
+      return "conflictKindText";
+    case "binary":
+      return "conflictKindBinary";
+    case "tree":
+      return "conflictKindTree";
+    case "property":
+      return "conflictKindProperty";
+  }
+}
+
+export function conflictKindFromEntry(
+  entry: Pick<StatusEntry, "path" | "itemStatus" | "propsStatus" | "treeConflicted">
+): ConflictKind {
+  if (entry.treeConflicted) return "tree";
+  if (entry.itemStatus === "conflicted") {
+    return hasBinaryExtension(entry.path) ? "binary" : "text";
+  }
+  if (entry.propsStatus === "conflicted") return "property";
+  return "property";
+}
+
+export function conflictSideMessageKey(
+  side: Pick<ConflictSide, "reasonCode">
+): MessageKey {
+  switch (side.reasonCode) {
+    case "missing":
+      return "conflictSideMissing";
+    case "binary":
+      return "conflictSideBinary";
+    case "tooLarge":
+      return "conflictSideTooLarge";
+    default:
+      return "conflictSideReadError";
+  }
+}
+
+export function isConflictMarkerLine(line: string): boolean {
+  return (
+    line.startsWith("<<<<<<<") ||
+    line.startsWith("|||||||") ||
+    line.startsWith("=======") ||
+    line.startsWith(">>>>>>>")
+  );
+}
+
+/** Display-only normalization: strip a leading BOM and normalize line endings to LF. */
+export function normalizeConflictText(text: string): string {
+  const withoutBom = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  return withoutBom.replace(/\r\n?/g, "\n");
+}
+
+export function splitConflictDisplayLines(text: string): string[] {
+  const normalized = normalizeConflictText(text);
+  if (!normalized) return [];
+  const lines = normalized.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
+export const CONFLICT_DIFF_ROW_LIMIT = 2000;
+
+export interface ConflictDiffRow {
+  kind: "context" | "change";
+  leftNum: number | null;
+  leftText: string;
+  leftKind: "context" | "del" | "empty";
+  rightNum: number | null;
+  rightText: string;
+  rightKind: "context" | "add" | "empty";
+}
+
+export interface ConflictDiffPreview {
+  rows: ConflictDiffRow[];
+  additions: number;
+  deletions: number;
+  truncated: boolean;
+  totalRows: number;
+}
+
+/**
+ * Build side-by-side line-diff preview rows with line numbers, additions/deletions
+ * stats, display-only BOM/CRLF normalization, and a row truncation cutoff.
+ */
+export function buildConflictDiffPreview(
+  leftText: string,
+  rightText: string,
+  maxRows = CONFLICT_DIFF_ROW_LIMIT
+): ConflictDiffPreview {
+  const left = splitConflictDisplayLines(leftText);
+  const right = splitConflictDisplayLines(rightText);
+  const n = left.length;
+  const m = right.length;
+
+  type Op = { kind: "context" | "del" | "add"; leftIdx?: number; rightIdx?: number };
+  const ops: Op[] = [];
+  const cells = (n + 1) * (m + 1);
+  if (cells > 4_000_000) {
+    for (let i = 0; i < n; i++) ops.push({ kind: "del", leftIdx: i });
+    for (let j = 0; j < m; j++) ops.push({ kind: "add", rightIdx: j });
+  } else {
+    const width = m + 1;
+    const dp = new Uint32Array((n + 1) * width);
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i * width + j] =
+          left[i] === right[j]
+            ? 1 + dp[(i + 1) * width + (j + 1)]
+            : Math.max(dp[(i + 1) * width + j], dp[i * width + (j + 1)]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && left[i] === right[j]) {
+        ops.push({ kind: "context", leftIdx: i, rightIdx: j });
+        i++;
+        j++;
+      } else if (
+        j >= m ||
+        (i < n && dp[(i + 1) * width + j] >= dp[i * width + (j + 1)])
+      ) {
+        ops.push({ kind: "del", leftIdx: i });
+        i++;
+      } else {
+        ops.push({ kind: "add", rightIdx: j });
+        j++;
+      }
+    }
+  }
+
+  const allRows: ConflictDiffRow[] = [];
+  let additions = 0;
+  let deletions = 0;
+  let idx = 0;
+  while (idx < ops.length) {
+    const op = ops[idx];
+    if (op.kind === "context") {
+      allRows.push({
+        kind: "context",
+        leftNum: (op.leftIdx ?? 0) + 1,
+        leftText: left[op.leftIdx!],
+        leftKind: "context",
+        rightNum: (op.rightIdx ?? 0) + 1,
+        rightText: right[op.rightIdx!],
+        rightKind: "context",
+      });
+      idx++;
+      continue;
+    }
+    const dels: number[] = [];
+    const adds: number[] = [];
+    while (idx < ops.length && ops[idx].kind === "del") {
+      dels.push(ops[idx].leftIdx!);
+      deletions++;
+      idx++;
+    }
+    while (idx < ops.length && ops[idx].kind === "add") {
+      adds.push(ops[idx].rightIdx!);
+      additions++;
+      idx++;
+    }
+    const len = Math.max(dels.length, adds.length);
+    for (let k = 0; k < len; k++) {
+      const li = dels[k];
+      const ri = adds[k];
+      allRows.push({
+        kind: "change",
+        leftNum: li !== undefined ? li + 1 : null,
+        leftText: li !== undefined ? left[li] : "",
+        leftKind: li !== undefined ? "del" : "empty",
+        rightNum: ri !== undefined ? ri + 1 : null,
+        rightText: ri !== undefined ? right[ri] : "",
+        rightKind: ri !== undefined ? "add" : "empty",
+      });
+    }
+  }
+
+  const truncated = allRows.length > maxRows;
+  return {
+    rows: truncated ? allRows.slice(0, maxRows) : allRows,
+    additions,
+    deletions,
+    truncated,
+    totalRows: allRows.length,
+  };
+}

@@ -78,6 +78,12 @@ describe("Guide entry point wiring", () => {
     const settings = source("components/SettingsModal.vue");
     expect(settings).toContain('data-guide-dialog="settings"');
     expect(settings).toContain('data-guide-control="view-settings-ai"');
+    const resolveDialog = source("components/ResolveConflictsModal.vue");
+    expect(resolveDialog).toContain('data-guide-dialog="resolve-conflicts"');
+    expect(resolveDialog).toContain('data-guide-control="view-resolve-conflicts-dialog"');
+    expect(resolveDialog).toContain('data-guide-control="control-svn-conflict-list"');
+    expect(resolveDialog).toContain('data-guide-control="control-svn-conflict-comparison"');
+    expect(wc).toContain('data-guide-control="op-resolve-conflicts"');
   });
 
   it("uses one Guide picker button and annotates error and transcript surfaces", () => {
@@ -128,6 +134,7 @@ describe("Guide index coverage for wired entry points", () => {
       "update-revision",
       "settings",
       "conflict-row",
+      "resolve-conflicts",
     ]) {
       expect(contexts.has(context), context).toBe(true);
     }
@@ -177,6 +184,15 @@ describe("Guide index coverage for wired entry points", () => {
         "control-svn-row-actions",
         "control-svn-ai-merge",
         "control-svn-resolve-buttons",
+        "op-resolve-conflicts",
+      ])
+    );
+    expect(byContext("resolve-conflicts")).toEqual(
+      expect.arrayContaining([
+        "view-resolve-conflicts-dialog",
+        "control-svn-conflict-list",
+        "control-svn-conflict-comparison",
+        "operation-resolve",
       ])
     );
     expect(byContext("git-changes")).toEqual(
@@ -195,6 +211,20 @@ describe("Guide index coverage for wired entry points", () => {
         "concept-ai-moment",
         "concept-guide",
         "concept-commit-draft",
+      ])
+    );
+  });
+
+  it("lists all six SVN resolve accept modes on the resolve Operation", () => {
+    const entry = GUIDE_INDEX.find((item) => item.id === "operation-resolve");
+    expect(entry?.cli).toEqual(
+      expect.arrayContaining([
+        "svn resolve --accept base",
+        "svn resolve --accept working",
+        "svn resolve --accept mine-conflict",
+        "svn resolve --accept theirs-conflict",
+        "svn resolve --accept mine-full",
+        "svn resolve --accept theirs-full",
       ])
     );
   });

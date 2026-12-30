@@ -29,6 +29,9 @@ const PropertiesModal = defineAsyncComponent(() => import("@/components/Properti
 const AiResultModal = defineAsyncComponent(() => import("@/components/AiResultModal.vue"));
 const GuidePanel = defineAsyncComponent(() => import("@/components/GuidePanel.vue"));
 const AiMergePreviewModal = defineAsyncComponent(() => import("@/components/AiMergePreviewModal.vue"));
+const ResolveConflictsModal = defineAsyncComponent(
+  () => import("@/components/ResolveConflictsModal.vue")
+);
 const ShelvesModal = defineAsyncComponent(() => import("@/components/ShelvesModal.vue"));
 const HealthModal = defineAsyncComponent(() => import("@/components/HealthModal.vue"));
 const UpdateRevisionModal = defineAsyncComponent(
@@ -106,6 +109,11 @@ function closeTopModal(): boolean {
   }
   if (store.aiMergePreview) {
     store.closeAiConflictMerge();
+    return true;
+  }
+  if (store.showResolveConflictDialog) {
+    if (store.resolveConflictResolving) return true;
+    store.closeResolveConflicts();
     return true;
   }
   if (guide.panel) {
@@ -348,6 +356,7 @@ onUnmounted(() => {
     <PropertiesModal />
     <AiResultModal />
     <AiMergePreviewModal />
+    <ResolveConflictsModal />
     <GuidePanel />
     <ShelvesModal />
     <HealthModal />

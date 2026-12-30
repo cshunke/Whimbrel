@@ -288,6 +288,29 @@ pub struct StatusEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ConflictSide {
+    pub available: bool,
+    pub content: Option<String>,
+    pub reason: Option<String>,
+    pub reason_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictDetail {
+    pub path: String,
+    pub is_text_conflict: bool,
+    pub is_property_conflict: bool,
+    pub is_tree_conflict: bool,
+    pub is_binary_conflict: bool,
+    pub mine: ConflictSide,
+    pub base: ConflictSide,
+    pub theirs: ConflictSide,
+    pub working: ConflictSide,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LogPath {
     pub action: String,
     pub kind: Option<String>,

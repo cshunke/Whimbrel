@@ -3,7 +3,10 @@ import { computed, ref, shallowRef } from "vue";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import { pickScopedCredential, urlWithinScope } from "@/lib/repoAuth";
-import { isSvnConflicted } from "@/lib/svnConflict";
+import {
+  isSvnConflicted,
+  type ConflictComparisonMode,
+} from "@/lib/svnConflict";
 import { effectiveLocale, setAppLocale, t } from "@/lib/i18n";
 import { applyAppearanceCssVars, resolveAppIconVariant } from "@/lib/appearance";
 import { routeAppError } from "@/lib/errorRouting";
@@ -20,6 +23,7 @@ import kestrelDarkIcon from "@/assets/kestrel-dark.png";
 import type {
   AppSettings,
   BlameLine,
+  ConflictDetail,
   DiffResult,
   LocaleSetting,
   LogEntry,
@@ -232,6 +236,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     currentText: string;
     error: string | null;
   } | null>(null);
+  const showResolveConflictDialog = ref(false);
+  const resolveConflictPath = ref<string | null>(null);
+  const resolveConflictDetail = ref<ConflictDetail | null>(null);
+  const resolveConflictDetailLoading = ref(false);
+  const resolveConflictDetailError = ref<string | null>(null);
+  const resolveConflictResolving = ref(false);
+  const resolveConflictComparison = ref<ConflictComparisonMode>("mine-vs-theirs");
+  let resolveConflictDetailSeq = 0;
   const authPrompt = ref<{
     vcs: "svn" | "git";
     repoKey: string;
@@ -297,6 +309,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         propsModal.value ||
         aiResultModal.value ||
         aiMergePreview.value ||
+        showResolveConflictDialog.value ||
         authPrompt.value ||
         showShelvesModal.value ||
         showHealthModal.value ||
@@ -820,6 +833,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function selectWorkingCopy(id: string) {
+    if (showResolveConflictDialog.value) closeResolveConflicts();
     activeWcId.value = id;
     activeRepoId.value = null;
     if (isGit.value || activeTab.value === "repo") {
@@ -871,6 +885,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function selectRepository(id: string) {
+    if (showResolveConflictDialog.value) closeResolveConflicts();
     if (isGit.value) activeWcId.value = null;
     activeRepoId.value = id;
     activeTab.value = "repo";
@@ -1410,6 +1425,92 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     return await runWcAction(`${t("actionResolve")} (${accept})`, () =>
       api.svnResolve(wc.path, paths, accept)
     );
+  }
+
+  const resolveConflictEntries = computed(() =>
+    statusEntries.value.filter((entry) => isSvnConflicted(entry))
+  );
+
+  function resolveConflictErrorMessage(e: unknown): string {
+    const routed = routeAppError(e);
+    if (routed.kind === "auth") return routed.message || t("opFailed");
+    if (routed.kind === "cancelled") return t("operationCancelled");
+    return routed.message;
+  }
+
+  async function loadResolveConflictDetail(path: string) {
+    const wc = activeWc.value;
+    if (!wc || isGit.value) return;
+    const wcId = wc.id;
+    const seq = ++resolveConflictDetailSeq;
+    resolveConflictPath.value = path;
+    resolveConflictDetail.value = null;
+    resolveConflictDetailError.value = null;
+    resolveConflictDetailLoading.value = true;
+    try {
+      const detail = await api.svnConflictDetail(wc.path, path, wc.repoRoot, wc.username);
+      if (seq !== resolveConflictDetailSeq) return;
+      if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
+      resolveConflictDetail.value = detail;
+    } catch (e) {
+      if (seq !== resolveConflictDetailSeq) return;
+      if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
+      resolveConflictDetailError.value = resolveConflictErrorMessage(e);
+    } finally {
+      if (seq === resolveConflictDetailSeq) resolveConflictDetailLoading.value = false;
+    }
+  }
+
+  async function openResolveConflicts(preferredPath?: string | null) {
+    const wc = activeWc.value;
+    if (!wc || isGit.value) return;
+    const wcId = wc.id;
+    resolveConflictDetailSeq += 1;
+    showResolveConflictDialog.value = true;
+    resolveConflictPath.value = null;
+    resolveConflictDetail.value = null;
+    resolveConflictDetailError.value = null;
+    resolveConflictDetailLoading.value = true;
+    resolveConflictResolving.value = false;
+    resolveConflictComparison.value = "mine-vs-theirs";
+    await refreshStatus();
+    if (!showResolveConflictDialog.value || activeWcId.value !== wcId || isGit.value) return;
+    const entries = resolveConflictEntries.value;
+    const preferred =
+      preferredPath && entries.some((entry) => entry.path === preferredPath)
+        ? preferredPath
+        : null;
+    const nextPath = preferred ?? entries[0]?.path ?? null;
+    if (!nextPath) {
+      resolveConflictDetailLoading.value = false;
+      return;
+    }
+    await loadResolveConflictDetail(nextPath);
+  }
+
+  function closeResolveConflicts() {
+    resolveConflictDetailSeq += 1;
+    showResolveConflictDialog.value = false;
+    resolveConflictPath.value = null;
+    resolveConflictDetail.value = null;
+    resolveConflictDetailLoading.value = false;
+    resolveConflictDetailError.value = null;
+    resolveConflictResolving.value = false;
+    resolveConflictComparison.value = "mine-vs-theirs";
+  }
+
+  async function selectResolveConflict(path: string) {
+    if (resolveConflictResolving.value) return;
+    await loadResolveConflictDetail(path);
+  }
+
+  async function retryResolveConflictDetail() {
+    if (!resolveConflictPath.value) return;
+    await loadResolveConflictDetail(resolveConflictPath.value);
+  }
+
+  function setResolveConflictComparison(mode: ConflictComparisonMode) {
+    resolveConflictComparison.value = mode;
   }
 
   async function requestResolveFiles(
@@ -2536,6 +2637,19 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     branchPreset,
     aiResultModal,
     aiMergePreview,
+    showResolveConflictDialog,
+    resolveConflictEntries,
+    resolveConflictPath,
+    resolveConflictDetail,
+    resolveConflictDetailLoading,
+    resolveConflictDetailError,
+    resolveConflictResolving,
+    resolveConflictComparison,
+    openResolveConflicts,
+    closeResolveConflicts,
+    selectResolveConflict,
+    retryResolveConflictDetail,
+    setResolveConflictComparison,
     authPrompt,
     toasts,
     notify,

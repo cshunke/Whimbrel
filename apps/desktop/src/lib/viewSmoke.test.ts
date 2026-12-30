@@ -13,10 +13,13 @@ import GuidePanel from "@/components/GuidePanel.vue";
 import GuidePicker from "@/components/GuidePicker.vue";
 import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
 import WorkingCopyView from "@/components/WorkingCopyView.vue";
+import ResolveConflictsModal from "@/components/ResolveConflictsModal.vue";
+import CommandPalette from "@/components/CommandPalette.vue";
 import { useGuideStore } from "@/stores/guide";
 import { getAppLocale, setAppLocale } from "@/lib/i18n";
 import { useAssistantStore } from "@/stores/assistant";
 import { useWorkspaceStore } from "@/stores/workspace";
+import type { ConflictDetail, ConflictSide, StatusEntry } from "@/types/svn";
 
 describe("core view SSR mount smoke tests", () => {
   beforeEach(() => {
@@ -356,6 +359,189 @@ describe("core view SSR mount smoke tests", () => {
       expect(html).toContain("Theirs");
       expect(html).toContain("Resolved");
       expect(html).toContain('data-guide-control="control-svn-resolve-buttons"');
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
+  it("renders Resolve Conflicts dialog states with guide annotations and localized copy", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const ws = useWorkspaceStore(pinia);
+      ws.config.workingCopies = [
+        {
+          kind: "svn",
+          id: "wc-1",
+          name: "demo",
+          path: "/tmp/demo",
+          url: "file:///tmp/repo",
+          repoRoot: "file:///tmp/repo",
+          revision: 2,
+        },
+      ];
+      ws.activeWcId = "wc-1";
+      const conflicting = (path: string): StatusEntry => ({
+        path,
+        itemStatus: "conflicted",
+        propsStatus: "none",
+        copied: false,
+        treeConflicted: false,
+        isDir: false,
+      });
+      const available = (content: string): ConflictSide => ({
+        available: true,
+        content,
+        reason: null,
+        reasonCode: null,
+      });
+      const detail = (overrides: Partial<ConflictDetail> = {}): ConflictDetail => ({
+        path: "src/a.txt",
+        isTextConflict: true,
+        isPropertyConflict: false,
+        isTreeConflict: false,
+        isBinaryConflict: false,
+        mine: available("line 1\nMINE\nline 3\n"),
+        base: available("line 1\nshared\nline 3\n"),
+        theirs: available("line 1\nTHEIRS\nline 3\n"),
+        working: available("line 1\n<<<<<<< .mine\nMINE\n=======\nTHEIRS\n>>>>>>> .r2\nline 3\n"),
+        ...overrides,
+      });
+      const render = async () => {
+        const app = createSSRApp(ResolveConflictsModal);
+        app.use(pinia);
+        return renderToString(app);
+      };
+
+      ws.showResolveConflictDialog = true;
+      ws.statusEntries = [conflicting("src/a.txt")];
+      ws.resolveConflictPath = "src/a.txt";
+      ws.resolveConflictDetailLoading = true;
+      const loadingHtml = await render();
+      expect(loadingHtml).toContain("Resolve Conflicts");
+      expect(loadingHtml).toContain("Loading conflict details…");
+      expect(loadingHtml).toContain('data-guide-dialog="resolve-conflicts"');
+      expect(loadingHtml).toContain('data-guide-control="view-resolve-conflicts-dialog"');
+
+      ws.resolveConflictDetailLoading = false;
+      ws.resolveConflictDetail = detail();
+      const textHtml = await render();
+      expect(textHtml).toContain("Text conflict");
+      expect(textHtml).toContain("Mine vs Theirs");
+      expect(textHtml).toContain("Base vs Mine");
+      expect(textHtml).toContain("Working File");
+      expect(textHtml).toContain('data-guide-control="control-svn-conflict-comparison"');
+      expect(textHtml).toContain('data-guide-control="control-svn-conflict-list"');
+      expect(textHtml).toContain("MINE");
+      expect(textHtml).toContain("THEIRS");
+
+      ws.resolveConflictComparison = "working";
+      const workingHtml = await render();
+      expect(workingHtml).toContain("&lt;&lt;&lt;&lt;&lt;&lt;&lt; .mine");
+      expect(workingHtml).toContain('data-conflict-marker="true"');
+
+      ws.resolveConflictComparison = "mine-vs-theirs";
+      ws.resolveConflictDetail = detail({
+        mine: {
+          available: false,
+          content: null,
+          reason: "missing",
+          reasonCode: "missing",
+        },
+      });
+      const missingHtml = await render();
+      expect(missingHtml).toContain("This side is missing.");
+
+      ws.resolveConflictDetail = detail({
+        isTextConflict: false,
+        isPropertyConflict: true,
+      });
+      const propertyHtml = await render();
+      expect(propertyHtml).toContain("Property conflict");
+      expect(propertyHtml).toContain("Text comparison is not available for this conflict kind.");
+      expect(propertyHtml).not.toContain("Mine vs Theirs");
+
+      ws.resolveConflictDetail = detail({
+        isTextConflict: false,
+        isBinaryConflict: true,
+      });
+      const binaryHtml = await render();
+      expect(binaryHtml).toContain("Binary conflict");
+      expect(binaryHtml).toContain("This is a binary conflict. Text comparison is unavailable.");
+
+      ws.resolveConflictDetail = null;
+      ws.resolveConflictDetailError = "detail exploded";
+      const errorHtml = await render();
+      expect(errorHtml).toContain("detail exploded");
+      expect(errorHtml).toContain("Retry");
+
+      ws.resolveConflictDetailError = null;
+      ws.resolveConflictPath = null;
+      ws.statusEntries = [];
+      const emptyHtml = await render();
+      expect(emptyHtml).toContain("All conflicts are resolved.");
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
+  it("shows the Resolve Conflicts toolbar button and command palette action only while conflicts exist", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const ws = useWorkspaceStore(pinia);
+      ws.config.workingCopies = [
+        {
+          kind: "svn",
+          id: "wc-1",
+          name: "demo",
+          path: "/tmp/demo",
+          url: "file:///tmp/repo",
+          repoRoot: "file:///tmp/repo",
+          revision: 2,
+        },
+      ];
+      ws.activeWcId = "wc-1";
+      ws.statusFilter = "changed";
+      ws.statusEntries = [
+        {
+          path: "src/a.txt",
+          itemStatus: "conflicted",
+          propsStatus: "none",
+          copied: false,
+          treeConflicted: false,
+          isDir: false,
+        },
+      ];
+
+      const wcApp = createSSRApp(WorkingCopyView);
+      wcApp.use(pinia);
+      const wcHtml = await renderToString(wcApp);
+      expect(wcHtml).toContain("Resolve Conflicts (1)");
+      expect(wcHtml).toContain('data-guide-control="op-resolve-conflicts"');
+
+      const paletteApp = createSSRApp(CommandPalette);
+      paletteApp.use(pinia);
+      ws.showCommandPalette = true;
+      const paletteHtml = await renderToString(paletteApp);
+      expect(paletteHtml).toContain("Resolve Conflicts");
+
+      ws.statusEntries = [
+        {
+          path: "src/mod.txt",
+          itemStatus: "modified",
+          propsStatus: "none",
+          copied: false,
+          treeConflicted: false,
+          isDir: false,
+        },
+      ];
+      const noConflictWc = await renderToString(createSSRApp(WorkingCopyView).use(pinia));
+      expect(noConflictWc).not.toContain("Resolve Conflicts");
+      const noConflictPalette = await renderToString(createSSRApp(CommandPalette).use(pinia));
+      expect(noConflictPalette).not.toContain("Resolve Conflicts");
     } finally {
       setAppLocale(previousLocale);
     }

@@ -1,0 +1,260 @@
+import { createPinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/tauri";
+import { useWorkspaceStore } from "@/stores/workspace";
+import type { ConflictDetail, ConflictSide, StatusEntry } from "@/types/svn";
+
+function entry(overrides: Partial<StatusEntry> & { path: string }): StatusEntry {
+  return {
+    itemStatus: "modified",
+    propsStatus: "none",
+    copied: false,
+    treeConflicted: false,
+    changelist: null,
+    lock: null,
+    isDir: false,
+    ...overrides,
+  };
+}
+
+function side(content: string | null): ConflictSide {
+  return content === null
+    ? { available: false, content: null, reason: "missing", reasonCode: "missing" }
+    : { available: true, content, reason: null, reasonCode: null };
+}
+
+function makeDetail(path: string, overrides: Partial<ConflictDetail> = {}): ConflictDetail {
+  return {
+    path,
+    isTextConflict: true,
+    isPropertyConflict: false,
+    isTreeConflict: false,
+    isBinaryConflict: false,
+    mine: side("MINE\n"),
+    base: side("BASE\n"),
+    theirs: side("THEIRS\n"),
+    working: side("<<<<<<< .mine\nMINE\n=======\nTHEIRS\n>>>>>>> .r2\n"),
+    ...overrides,
+  };
+}
+
+function setupSvnStore() {
+  const store = useWorkspaceStore(createPinia());
+  store.config.workingCopies = [
+    {
+      kind: "svn",
+      id: "wc-1",
+      name: "demo",
+      path: "/tmp/demo",
+      url: "file:///tmp/repo",
+      repoRoot: "file:///tmp/repo",
+      revision: 2,
+    },
+    {
+      kind: "svn",
+      id: "wc-2",
+      name: "other",
+      path: "/tmp/other",
+      url: "file:///tmp/repo",
+      repoRoot: "file:///tmp/repo",
+      revision: 2,
+    },
+    {
+      kind: "git",
+      id: "wc-git",
+      name: "git",
+      path: "/tmp/git",
+      url: "file:///tmp/repo-git",
+      repoRoot: "file:///tmp/repo-git",
+      revision: 1,
+    },
+  ];
+  store.activeWcId = "wc-1";
+  return store;
+}
+
+const noopDiff = {
+  path: "src/text.txt",
+  unifiedDiff: "",
+  isBinary: false,
+  isImage: false,
+  isUnchanged: true,
+  plainContent: "",
+};
+
+beforeEach(() => {
+  vi.stubGlobal("localStorage", { getItem: () => null });
+  vi.spyOn(api, "svnStatus").mockResolvedValue([]);
+  vi.spyOn(api, "svnInfo").mockRejectedValue(new Error("unused"));
+  vi.spyOn(api, "svnDiffFile").mockResolvedValue(noopDiff);
+  vi.spyOn(api, "getTranscript").mockResolvedValue([]);
+  vi.spyOn(api, "watchWorkingCopy").mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("Resolve Conflicts dialog store contract", () => {
+  it("opens with every conflicted entry in status order, ignores view filters, and selects the preferred path", async () => {
+    const status = vi.spyOn(api, "svnStatus").mockResolvedValue([
+      entry({ path: "src/text.txt", itemStatus: "conflicted" }),
+      entry({
+        path: "src/props.txt",
+        itemStatus: "normal",
+        propsStatus: "conflicted",
+        changelist: "other",
+      }),
+      entry({ path: "src/tree.txt", itemStatus: "normal", treeConflicted: true }),
+      entry({ path: "src/mod.txt", itemStatus: "modified" }),
+    ]);
+    const detail = vi
+      .spyOn(api, "svnConflictDetail")
+      .mockImplementation(async (_wc, relPath) => makeDetail(relPath));
+    const store = setupSvnStore();
+    store.searchQuery = "needle";
+    store.statusFilter = "unversioned";
+    store.statusChangelistFilter = "mine";
+
+    await store.openResolveConflicts("src/props.txt");
+
+    expect(status).toHaveBeenCalled();
+    expect(store.showResolveConflictDialog).toBe(true);
+    expect(store.resolveConflictEntries.map((e) => e.path)).toEqual([
+      "src/text.txt",
+      "src/props.txt",
+      "src/tree.txt",
+    ]);
+    expect(store.resolveConflictPath).toBe("src/props.txt");
+    expect(detail).toHaveBeenCalledWith(
+      "/tmp/demo",
+      "src/props.txt",
+      "file:///tmp/repo",
+      undefined
+    );
+    expect(store.resolveConflictDetail?.path).toBe("src/props.txt");
+    expect(store.resolveConflictDetailLoading).toBe(false);
+    expect(store.resolveConflictDetailError).toBeNull();
+  });
+
+  it("falls back to the first unresolved conflict when no preferred conflicted path is available", async () => {
+    vi.spyOn(api, "svnStatus").mockResolvedValue([
+      entry({ path: "src/a.txt", itemStatus: "conflicted" }),
+      entry({ path: "src/b.txt", itemStatus: "conflicted" }),
+    ]);
+    const detail = vi
+      .spyOn(api, "svnConflictDetail")
+      .mockImplementation(async (_wc, relPath) => makeDetail(relPath));
+    const store = setupSvnStore();
+
+    await store.openResolveConflicts("src/modified-only.txt");
+
+    expect(store.resolveConflictPath).toBe("src/a.txt");
+    expect(detail).toHaveBeenCalledTimes(1);
+    expect(detail).toHaveBeenCalledWith("/tmp/demo", "src/a.txt", "file:///tmp/repo", undefined);
+  });
+
+  it("exposes loading and success states while conflict detail loads", async () => {
+    vi.spyOn(api, "svnStatus").mockResolvedValue([
+      entry({ path: "src/text.txt", itemStatus: "conflicted" }),
+    ]);
+    let resolveDetail!: (detail: ConflictDetail) => void;
+    const detail = vi.spyOn(api, "svnConflictDetail").mockReturnValue(
+      new Promise<ConflictDetail>((resolve) => {
+        resolveDetail = resolve;
+      })
+    );
+    const store = setupSvnStore();
+
+    const opening = store.openResolveConflicts();
+    await vi.waitFor(() => expect(detail).toHaveBeenCalled());
+    expect(store.resolveConflictPath).toBe("src/text.txt");
+    expect(store.resolveConflictDetailLoading).toBe(true);
+    expect(store.resolveConflictDetail).toBeNull();
+
+    resolveDetail(makeDetail("src/text.txt"));
+    await opening;
+
+    expect(store.resolveConflictDetailLoading).toBe(false);
+    expect(store.resolveConflictDetail?.path).toBe("src/text.txt");
+  });
+
+  it("keeps the selection and exposes an inline error when detail fails", async () => {
+    vi.spyOn(api, "svnStatus").mockResolvedValue([
+      entry({ path: "src/text.txt", itemStatus: "conflicted" }),
+    ]);
+    vi.spyOn(api, "svnConflictDetail").mockRejectedValue({
+      code: "COMMAND_FAILED",
+      message: "detail broke",
+    });
+    const store = setupSvnStore();
+
+    await store.openResolveConflicts();
+
+    expect(store.showResolveConflictDialog).toBe(true);
+    expect(store.resolveConflictPath).toBe("src/text.txt");
+    expect(store.resolveConflictDetail).toBeNull();
+    expect(store.resolveConflictDetailLoading).toBe(false);
+    expect(store.resolveConflictDetailError).toContain("detail broke");
+  });
+
+  it("closes without calling resolve and clears dialog state", async () => {
+    vi.spyOn(api, "svnStatus").mockResolvedValue([
+      entry({ path: "src/text.txt", itemStatus: "conflicted" }),
+    ]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    const resolve = vi.spyOn(api, "svnResolve").mockResolvedValue("Resolved");
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+    store.resolveConflictComparison = "working";
+
+    store.closeResolveConflicts();
+
+    expect(store.showResolveConflictDialog).toBe(false);
+    expect(store.resolveConflictPath).toBeNull();
+    expect(store.resolveConflictDetail).toBeNull();
+    expect(store.resolveConflictDetailError).toBeNull();
+    expect(store.resolveConflictDetailLoading).toBe(false);
+    expect(store.resolveConflictComparison).toBe("mine-vs-theirs");
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("closes the dialog when switching Workspace or selecting a repository", async () => {
+    vi.spyOn(api, "svnStatus").mockResolvedValue([
+      entry({ path: "src/text.txt", itemStatus: "conflicted" }),
+    ]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    const store = setupSvnStore();
+    store.config.repositories = [
+      { id: "repo-1", name: "bookmark", url: "file:///tmp/repo" },
+    ];
+    vi.spyOn(api, "svnList").mockResolvedValue([]);
+
+    await store.openResolveConflicts();
+    await store.selectWorkingCopy("wc-2");
+    expect(store.showResolveConflictDialog).toBe(false);
+    expect(store.resolveConflictPath).toBeNull();
+
+    await store.openResolveConflicts();
+    expect(store.showResolveConflictDialog).toBe(true);
+    await store.selectRepository("repo-1");
+    expect(store.showResolveConflictDialog).toBe(false);
+    expect(store.resolveConflictDetail).toBeNull();
+  });
+
+  it("does not open for Git workspaces", async () => {
+    const detail = vi.spyOn(api, "svnConflictDetail");
+    const store = setupSvnStore();
+    store.activeWcId = "wc-git";
+
+    await store.openResolveConflicts();
+
+    expect(store.showResolveConflictDialog).toBe(false);
+    expect(detail).not.toHaveBeenCalled();
+  });
+});

@@ -350,6 +350,17 @@ onUnmounted(() => {
 
       <div class="flex items-center gap-2">
         <button
+          v-if="store.conflictCount > 0"
+          class="px-2 h-7 rounded-md border text-[11px] font-medium flex items-center gap-1 hover:bg-danger/10"
+          style="border-color: var(--danger); color: var(--danger)"
+          :title="t('resolveConflictsTitle')"
+          data-guide-control="op-resolve-conflicts"
+          @click="store.openResolveConflicts(store.selectedFilePath)"
+        >
+          <AlertTriangle class="w-3.5 h-3.5" />
+          <span>{{ t("resolveConflictsButton", { n: store.conflictCount }) }}</span>
+        </button>
+        <button
           class="px-2 h-7 rounded-md border text-[11px] font-medium flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5"
           style="border-color: var(--border); color: var(--text-secondary)"
           :title="t('applyPatch')"

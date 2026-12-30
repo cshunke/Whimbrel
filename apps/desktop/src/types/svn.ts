@@ -117,6 +117,27 @@ export interface StatusEntry {
   isDir: boolean;
 }
 
+export type ConflictSideReason = "missing" | "binary" | "tooLarge" | "readError";
+
+export interface ConflictSide {
+  available: boolean;
+  content: string | null;
+  reason: string | null;
+  reasonCode: ConflictSideReason | null;
+}
+
+export interface ConflictDetail {
+  path: string;
+  isTextConflict: boolean;
+  isPropertyConflict: boolean;
+  isTreeConflict: boolean;
+  isBinaryConflict: boolean;
+  mine: ConflictSide;
+  base: ConflictSide;
+  theirs: ConflictSide;
+  working: ConflictSide;
+}
+
 export interface LogPath {
   action: string;
   kind?: string | null;

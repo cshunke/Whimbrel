@@ -104,6 +104,7 @@ pub fn run() {
             commands::svn_delete,
             commands::svn_cleanup,
             commands::svn_resolve,
+            commands::svn_conflict_detail,
             commands::svn_apply_conflict_merge,
             commands::svn_read_working_file,
             commands::svn_lock,

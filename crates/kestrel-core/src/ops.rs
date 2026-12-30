@@ -1,8 +1,8 @@
 use crate::ai::validate_merged_content;
 use crate::error::{Result, SvnError};
 use crate::models::{
-    BlameLine, Credentials, DiffResult, LogEntry, RepoListEntry, StatusEntry, SvnInfo, SvnProperty,
-    WcHealth,
+    BlameLine, ConflictDetail, Credentials, DiffResult, LogEntry, RepoListEntry, StatusEntry,
+    SvnInfo, SvnProperty, WcHealth,
 };
 use crate::path_safety::{
     escape_svn_target, join_svn_url, percent_decode, safe_wc_join, svn_peg_target,
@@ -487,6 +487,38 @@ impl<'a> SvnOps<'a> {
         self.runner
             .run_text(&["cleanup"], Some(wc_path), None, None)
             .await
+    }
+
+    async fn path_status(
+        &self,
+        wc_path: &Path,
+        rel_path: &str,
+        creds: Option<&Credentials>,
+    ) -> Result<Option<StatusEntry>> {
+        let escaped = escape_svn_target(rel_path);
+        let xml = self
+            .runner
+            .run_text(
+                &["status", "--xml", "--", &escaped],
+                Some(wc_path),
+                creds,
+                None,
+            )
+            .await?;
+        let entries = parse_status_xml(&xml, wc_path)?;
+        Ok(entries.into_iter().find(|entry| entry.path == rel_path))
+    }
+
+    /// Read-only structured detail for one conflicted working-copy path.
+    pub async fn conflict_detail(
+        &self,
+        wc_path: &Path,
+        rel_path: &str,
+        creds: Option<&Credentials>,
+    ) -> Result<ConflictDetail> {
+        safe_wc_join(wc_path, rel_path)?;
+        let entry = self.path_status(wc_path, rel_path, creds).await?;
+        crate::conflict::build_conflict_detail(wc_path, rel_path, entry.as_ref())
     }
 
     pub async fn resolve(

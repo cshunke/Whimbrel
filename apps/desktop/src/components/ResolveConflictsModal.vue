@@ -1,0 +1,424 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, X } from "lucide-vue-next";
+import { useWorkspaceStore } from "@/stores/workspace";
+import { useI18n, type MessageKey } from "@/lib/i18n";
+import {
+  buildConflictDiffPreview,
+  conflictComparisonSides,
+  conflictKind,
+  conflictKindFromEntry,
+  conflictKindLabelKey,
+  conflictSideMessageKey,
+  hasExtraPropertyConflict,
+  isConflictMarkerLine,
+  splitConflictDisplayLines,
+  type ConflictComparisonMode,
+} from "@/lib/svnConflict";
+import type { ConflictSide } from "@/types/svn";
+
+const store = useWorkspaceStore();
+const { t } = useI18n();
+
+const comparisonModes: ConflictComparisonMode[] = ["mine-vs-theirs", "base-vs-mine", "working"];
+
+function comparisonLabelKey(mode: ConflictComparisonMode): MessageKey {
+  switch (mode) {
+    case "mine-vs-theirs":
+      return "conflictComparisonMineTheirs";
+    case "base-vs-mine":
+      return "conflictComparisonBaseMine";
+    case "working":
+      return "conflictComparisonWorking";
+  }
+}
+
+const selectedEntry = computed(() => {
+  const path = store.resolveConflictPath;
+  if (!path) return null;
+  return store.resolveConflictEntries.find((entry) => entry.path === path) ?? null;
+});
+
+const selectedDetail = computed(() => {
+  const detail = store.resolveConflictDetail;
+  if (!detail || detail.path !== store.resolveConflictPath) return null;
+  return detail;
+});
+
+const selectedKind = computed(() => {
+  if (selectedDetail.value) return conflictKind(selectedDetail.value);
+  return selectedEntry.value ? conflictKindFromEntry(selectedEntry.value) : null;
+});
+
+const isTextConflict = computed(() => selectedKind.value === "text");
+
+const comparedLeft = computed<ConflictSide | null>(() => {
+  const detail = selectedDetail.value;
+  if (!detail) return null;
+  return detail[conflictComparisonSides(store.resolveConflictComparison).left];
+});
+
+const comparedRight = computed<ConflictSide | null>(() => {
+  const detail = selectedDetail.value;
+  if (!detail) return null;
+  const right = conflictComparisonSides(store.resolveConflictComparison).right;
+  return right ? detail[right] : null;
+});
+
+const pairPreview = computed(() => {
+  if (!isTextConflict.value || store.resolveConflictComparison === "working") return null;
+  const left = comparedLeft.value;
+  const right = comparedRight.value;
+  if (!left?.available || !right?.available) return null;
+  return buildConflictDiffPreview(left.content ?? "", right.content ?? "");
+});
+
+const workingLines = computed(() => {
+  if (!isTextConflict.value || store.resolveConflictComparison !== "working") return [];
+  const working = selectedDetail.value?.working;
+  if (!working?.available) return [];
+  return splitConflictDisplayLines(working.content ?? "").map((text, index) => ({
+    num: index + 1,
+    text,
+    marker: isConflictMarkerLine(text),
+  }));
+});
+
+function sideMessage(side: ConflictSide): string {
+  return t(conflictSideMessageKey(side));
+}
+
+function close() {
+  if (store.resolveConflictResolving) return;
+  store.closeResolveConflicts();
+}
+</script>
+
+<template>
+  <div
+    v-if="store.showResolveConflictDialog"
+    class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-[1px]"
+    @click.self="close"
+  >
+    <div
+      class="w-[1040px] max-w-[94vw] h-[78vh] max-h-[88vh] rounded-xl border shadow-2xl overflow-hidden flex flex-col"
+      style="background: var(--bg-surface); border-color: var(--border)"
+      data-guide-dialog="resolve-conflicts"
+      data-guide-control="view-resolve-conflicts-dialog"
+    >
+      <div
+        class="px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0"
+        style="background: var(--bg-window); border-color: var(--border)"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <AlertTriangle class="w-4 h-4 shrink-0 text-danger" />
+          <span class="text-sm font-semibold truncate">{{ t("resolveConflictsTitle") }}</span>
+          <span
+            v-if="store.resolveConflictEntries.length > 0"
+            class="text-[11px] tabular-nums px-1.5 py-0.5 rounded"
+            style="background: var(--bg-subtle); color: var(--text-muted)"
+          >
+            {{ t("resolveConflictsRemaining", { n: store.resolveConflictEntries.length }) }}
+          </span>
+        </div>
+        <button
+          class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 shrink-0 disabled:opacity-40"
+          :title="t('close')"
+          :disabled="store.resolveConflictResolving"
+          data-guide-control="control-resolve-conflicts-close"
+          @click="close"
+        >
+          <X class="w-4 h-4" />
+        </button>
+      </div>
+
+      <div class="flex-1 min-h-0 flex">
+        <!-- Conflict list -->
+        <aside
+          class="w-[280px] shrink-0 border-r flex flex-col min-h-0"
+          style="border-color: var(--border-subtle); background: var(--bg-window)"
+        >
+          <div
+            class="px-3 py-1.5 border-b text-[10.5px] font-semibold uppercase tracking-wider shrink-0"
+            style="border-color: var(--border-subtle); color: var(--text-muted)"
+          >
+            {{ t("resolveConflictsTitle") }}
+          </div>
+          <div
+            class="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-0.5"
+            data-guide-control="control-svn-conflict-list"
+          >
+            <div
+              v-if="store.statusLoading"
+              class="py-8 flex items-center justify-center gap-2 text-xs"
+              style="color: var(--text-muted)"
+            >
+              <Loader2 class="w-4 h-4 animate-spin" />
+              <span>{{ t("resolveConflictsLoading") }}</span>
+            </div>
+            <div
+              v-else-if="store.resolveConflictEntries.length === 0"
+              class="py-8 px-3 flex flex-col items-center gap-2 text-center text-xs"
+              style="color: var(--text-muted)"
+              data-guide-surface="empty-state"
+            >
+              <CheckCircle2 class="w-6 h-6 text-success" />
+              <span>{{ t("resolveConflictsAllResolved") }}</span>
+            </div>
+            <template v-else>
+              <button
+                v-for="entry in store.resolveConflictEntries"
+                :key="entry.path"
+              class="w-full px-2.5 py-2 rounded-lg flex items-start gap-2 text-left transition-colors"
+              :style="
+                store.resolveConflictPath === entry.path
+                  ? 'background: var(--bg-selected); color: var(--accent)'
+                  : ''
+              "
+              :title="entry.path"
+              @click="store.selectResolveConflict(entry.path)"
+            >
+              <AlertTriangle class="w-3.5 h-3.5 mt-0.5 shrink-0 text-danger" />
+              <span class="min-w-0 flex-1">
+                <span class="block text-[12px] font-medium truncate">{{ entry.path }}</span>
+                <span class="block text-[10.5px] mt-0.5" style="color: var(--text-muted)">
+                  {{ t(conflictKindLabelKey(conflictKindFromEntry(entry))) }}
+                </span>
+              </span>
+              </button>
+            </template>
+          </div>
+        </aside>
+
+        <!-- Detail -->
+        <section class="flex-1 min-w-0 min-h-0 flex flex-col">
+          <div
+            v-if="store.resolveConflictDetailLoading"
+            class="flex-1 flex items-center justify-center gap-2 text-xs"
+            style="color: var(--text-muted)"
+          >
+            <Loader2 class="w-4 h-4 animate-spin" />
+            <span>{{ t("resolveConflictsLoadingDetail") }}</span>
+          </div>
+
+          <div
+            v-else-if="store.resolveConflictDetailError"
+            class="flex-1 p-5 flex flex-col items-start gap-3 text-xs"
+            data-guide-surface="error"
+            :data-guide-error="store.resolveConflictDetailError"
+          >
+            <div class="flex items-start gap-2 text-danger whitespace-pre-wrap leading-relaxed">
+              <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{{ store.resolveConflictDetailError }}</span>
+            </div>
+            <button
+              class="px-3 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5"
+              style="border-color: var(--border); color: var(--accent)"
+              @click="store.retryResolveConflictDetail()"
+            >
+              <RefreshCw class="w-3.5 h-3.5" />
+              {{ t("resolveConflictsRetry") }}
+            </button>
+          </div>
+
+          <div
+            v-else-if="store.resolveConflictEntries.length === 0"
+            class="flex-1 flex items-center justify-center p-6 text-xs"
+            style="color: var(--text-muted)"
+          >
+            {{ t("resolveConflictsAllResolved") }}
+          </div>
+
+          <template v-else-if="selectedDetail">
+            <div
+              class="px-4 py-3 border-b shrink-0"
+              style="border-color: var(--border-subtle)"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span
+                  class="font-mono-code text-xs truncate"
+                  :title="selectedDetail.path"
+                >{{ selectedDetail.path }}</span>
+                <span
+                  v-if="selectedKind"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
+                  style="background: var(--bg-subtle); color: var(--text-secondary)"
+                >
+                  {{ t(conflictKindLabelKey(selectedKind)) }}
+                </span>
+              </div>
+              <div
+                v-if="hasExtraPropertyConflict(selectedDetail)"
+                class="mt-1 text-[11px] text-warning"
+              >
+                {{ t("conflictAlsoProperty") }}
+              </div>
+            </div>
+
+            <template v-if="isTextConflict">
+              <div
+                class="flex items-center gap-1 px-4 py-2 border-b shrink-0"
+                style="border-color: var(--border-subtle); background: var(--bg-window)"
+                data-guide-control="control-svn-conflict-comparison"
+              >
+                <button
+                  v-for="mode in comparisonModes"
+                  :key="mode"
+                  class="px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors"
+                  :style="
+                    store.resolveConflictComparison === mode
+                      ? 'background: var(--bg-selected); color: var(--accent)'
+                      : 'color: var(--text-muted)'
+                  "
+                  @click="store.setResolveConflictComparison(mode)"
+                >
+                  {{ t(comparisonLabelKey(mode)) }}
+                </button>
+                <span
+                  v-if="pairPreview"
+                  class="ml-auto text-[11px] font-mono-code tabular-nums"
+                  style="color: var(--text-muted)"
+                >
+                  {{ t("conflictDiffStats", { additions: pairPreview.additions, deletions: pairPreview.deletions }) }}
+                </span>
+              </div>
+
+              <div class="flex-1 min-h-0 overflow-auto select-text">
+                <template v-if="store.resolveConflictComparison !== 'working'">
+                  <div
+                    v-if="comparedLeft && !comparedLeft.available"
+                    class="p-4 text-xs"
+                    style="color: var(--text-muted)"
+                  >
+                    {{ sideMessage(comparedLeft) }}
+                  </div>
+                  <div
+                    v-if="comparedRight && !comparedRight.available"
+                    class="p-4 text-xs"
+                    style="color: var(--text-muted)"
+                  >
+                    {{ sideMessage(comparedRight) }}
+                  </div>
+                  <template v-if="pairPreview">
+                    <div
+                      v-if="pairPreview.truncated"
+                      class="px-3 py-1.5 text-[11px] text-warning"
+                      style="background: var(--diff-hunk-bg)"
+                    >
+                      {{ t("conflictDiffTruncated") }}
+                    </div>
+                    <div
+                      v-if="pairPreview.rows.length === 0"
+                      class="p-4 text-xs"
+                      style="color: var(--text-muted)"
+                    >
+                      {{ t("noTextDiff") }}
+                    </div>
+                    <div
+                      v-else
+                      class="font-mono-code text-[11px] leading-[1.55] min-w-max"
+                    >
+                      <div
+                        v-for="(row, index) in pairPreview.rows"
+                        :key="index"
+                        class="grid"
+                        style="grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 1fr)"
+                      >
+                        <span
+                          class="px-1.5 text-right tabular-nums select-none"
+                          :style="{
+                            color: 'var(--text-muted)',
+                            background: row.leftKind === 'del' ? 'var(--diff-del-gutter)' : 'transparent',
+                          }"
+                        >{{ row.leftNum ?? "" }}</span>
+                        <span
+                          class="px-2 whitespace-pre"
+                          :style="{
+                            background: row.leftKind === 'del' ? 'var(--diff-del-bg)' : 'transparent',
+                          }"
+                        >{{ row.leftText }}</span>
+                        <span
+                          class="px-1.5 text-right tabular-nums select-none border-l"
+                          :style="{
+                            color: 'var(--text-muted)',
+                            borderColor: 'var(--border-subtle)',
+                            background: row.rightKind === 'add' ? 'var(--diff-add-gutter)' : 'transparent',
+                          }"
+                        >{{ row.rightNum ?? "" }}</span>
+                        <span
+                          class="px-2 whitespace-pre"
+                          :style="{
+                            background: row.rightKind === 'add' ? 'var(--diff-add-bg)' : 'transparent',
+                          }"
+                        >{{ row.rightText }}</span>
+                      </div>
+                    </div>
+                  </template>
+                </template>
+
+                <template v-else>
+                  <div
+                    v-if="!selectedDetail.working.available"
+                    class="p-4 text-xs"
+                    style="color: var(--text-muted)"
+                  >
+                    {{ sideMessage(selectedDetail.working) }}
+                  </div>
+                  <div v-else class="font-mono-code text-[11px] leading-[1.55] min-w-max">
+                    <div
+                      v-for="line in workingLines"
+                      :key="line.num"
+                      class="flex"
+                      :class="{ 'conflict-marker-line': line.marker }"
+                      :data-conflict-marker="line.marker ? 'true' : null"
+                    >
+                      <span
+                        class="w-11 px-1.5 text-right tabular-nums select-none shrink-0"
+                        style="color: var(--text-muted)"
+                      >{{ line.num }}</span>
+                      <span class="px-2 whitespace-pre">{{ line.text }}</span>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+
+            <div v-else class="flex-1 p-5 space-y-2 text-xs">
+              <div v-if="selectedKind === 'binary'" class="text-danger leading-relaxed">
+                {{ t("conflictBinaryNotice") }}
+              </div>
+              <div
+                v-else
+                class="leading-relaxed"
+                style="color: var(--text-muted)"
+              >
+                {{ t("conflictTextComparisonUnavailable") }}
+              </div>
+            </div>
+          </template>
+        </section>
+      </div>
+
+      <div
+        class="px-4 py-2.5 border-t flex items-center justify-end gap-2 shrink-0"
+        style="background: var(--bg-window); border-color: var(--border)"
+      >
+        <button
+          class="px-3 py-1.5 rounded-md text-xs font-medium border disabled:opacity-40"
+          style="border-color: var(--border)"
+          :disabled="store.resolveConflictResolving"
+          @click="close"
+        >
+          {{ t("close") }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.conflict-marker-line {
+  background: var(--diff-del-bg);
+  color: var(--danger);
+}
+</style>

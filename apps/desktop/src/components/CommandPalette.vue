@@ -63,6 +63,14 @@ const items = computed<PaletteItem[]>(() => {
   }
 
   if (store.activeWc && !store.isGit) {
+    if (store.conflictCount > 0) {
+      list.push({
+        id: "resolve-conflicts",
+        label: t("resolveConflictsTitle"),
+        hint: t("cpAction"),
+        run: () => store.openResolveConflicts(store.selectedFilePath),
+      });
+    }
     list.push(
       { id: "update", label: t("update"), hint: t("cpAction"), run: () => store.updateWc() },
       {

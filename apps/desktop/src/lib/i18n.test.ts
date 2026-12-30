@@ -52,6 +52,9 @@ it.each([
   "aiMergeBtn",
   "aiMergeTitle",
   "aiMergeApply",
+  "resolveConflictsTitle",
+  "conflictComparisonMineTheirs",
+  "conflictSideMissing",
 ] as const)("provides distinct en-US and zh-CN Guide/AI merge copy for %s", (key) => {
   setAppLocale("en-US");
   const en = t(key);

@@ -3,6 +3,7 @@ import type {
   AppSettings,
   BlameLine,
   CommitSplitGroup,
+  ConflictDetail,
   DiffResult,
   HygieneIssue,
   LogEntry,
@@ -171,6 +172,18 @@ export const api = {
   svnCleanup: (wcPath: string) => invoke<string>("svn_cleanup", { wcPath }),
   svnResolve: (wcPath: string, paths: string[], accept: string) =>
     invoke<string>("svn_resolve", { wcPath, paths, accept }),
+  svnConflictDetail: (
+    wcPath: string,
+    relPath: string,
+    repoKey?: string | null,
+    username?: string | null
+  ) =>
+    invoke<ConflictDetail>("svn_conflict_detail", {
+      wcPath,
+      relPath,
+      repoKey: repoKey ?? null,
+      username: username ?? null,
+    }),
   svnApplyConflictMerge: (wcPath: string, relPath: string, content: string) =>
     invoke<void>("svn_apply_conflict_merge", { wcPath, relPath, content }),
   svnReadWorkingFile: (wcPath: string, relPath: string) =>

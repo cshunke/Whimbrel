@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { buildPreviewDiff, isSvnConflicted, isSvnTextConflict } from "./svnConflict";
+import {
+  buildConflictDiffPreview,
+  buildPreviewDiff,
+  conflictComparisonSides,
+  conflictKind,
+  conflictSideMessageKey,
+  hasExtraPropertyConflict,
+  isConflictMarkerLine,
+  isSvnConflicted,
+  isSvnTextConflict,
+  normalizeConflictText,
+} from "./svnConflict";
 
 const base = {
   path: "src/app.ts",
@@ -56,5 +67,125 @@ describe("buildPreviewDiff", () => {
   it("handles identical and empty inputs", () => {
     expect(buildPreviewDiff("same\n", "same\n")).toContain("@@ -1,2 +1,2 @@");
     expect(buildPreviewDiff("", "new\n")).toContain("+new");
+  });
+});
+
+describe("conflict classification", () => {
+  const flags = {
+    isTextConflict: false,
+    isPropertyConflict: false,
+    isTreeConflict: false,
+    isBinaryConflict: false,
+  };
+
+  it("classifies content, property, tree, and binary conflicts", () => {
+    expect(conflictKind({ ...flags, isTextConflict: true })).toBe("text");
+    expect(conflictKind({ ...flags, isBinaryConflict: true })).toBe("binary");
+    expect(conflictKind({ ...flags, isPropertyConflict: true })).toBe("property");
+    expect(conflictKind({ ...flags, isTreeConflict: true })).toBe("tree");
+  });
+
+  it("presents a path with text and property conflicts as text with a property notice", () => {
+    const detail = { ...flags, isTextConflict: true, isPropertyConflict: true };
+    expect(conflictKind(detail)).toBe("text");
+    expect(hasExtraPropertyConflict(detail)).toBe(true);
+    expect(hasExtraPropertyConflict({ ...flags, isPropertyConflict: true })).toBe(false);
+  });
+});
+
+describe("conflict comparison helpers", () => {
+  it("selects sides for each comparison mode", () => {
+    expect(conflictComparisonSides("mine-vs-theirs")).toEqual({
+      left: "mine",
+      right: "theirs",
+    });
+    expect(conflictComparisonSides("base-vs-mine")).toEqual({ left: "base", right: "mine" });
+    expect(conflictComparisonSides("working")).toEqual({ left: "working", right: null });
+  });
+
+  it("maps unavailable side reasons to localized message keys", () => {
+    expect(conflictSideMessageKey({ reasonCode: "missing" })).toBe("conflictSideMissing");
+    expect(conflictSideMessageKey({ reasonCode: "binary" })).toBe("conflictSideBinary");
+    expect(conflictSideMessageKey({ reasonCode: "tooLarge" })).toBe("conflictSideTooLarge");
+    expect(conflictSideMessageKey({ reasonCode: "readError" })).toBe("conflictSideReadError");
+    expect(conflictSideMessageKey({ reasonCode: null })).toBe("conflictSideReadError");
+  });
+
+  it("recognizes conflict marker lines and normalizes BOM/CRLF for display", () => {
+    expect(isConflictMarkerLine("<<<<<<< .mine")).toBe(true);
+    expect(isConflictMarkerLine("||||||| .r1")).toBe(true);
+    expect(isConflictMarkerLine("=======")).toBe(true);
+    expect(isConflictMarkerLine(">>>>>>> .r2")).toBe(true);
+    expect(isConflictMarkerLine("line =======")).toBe(false);
+    expect(isConflictMarkerLine("const x = 1;")).toBe(false);
+
+    expect(normalizeConflictText("\uFEFFa\r\nb\rc\n")).toBe("a\nb\nc\n");
+  });
+});
+
+describe("buildConflictDiffPreview", () => {
+  it("pairs changed lines side by side with line numbers and stats", () => {
+    const preview = buildConflictDiffPreview("a\nb\nc\n", "a\nB\nc\nd\n");
+    expect(preview.additions).toBe(2);
+    expect(preview.deletions).toBe(1);
+    expect(preview.truncated).toBe(false);
+    expect(preview.totalRows).toBe(4);
+    expect(preview.rows).toEqual([
+      {
+        kind: "context",
+        leftNum: 1,
+        leftText: "a",
+        leftKind: "context",
+        rightNum: 1,
+        rightText: "a",
+        rightKind: "context",
+      },
+      {
+        kind: "change",
+        leftNum: 2,
+        leftText: "b",
+        leftKind: "del",
+        rightNum: 2,
+        rightText: "B",
+        rightKind: "add",
+      },
+      {
+        kind: "context",
+        leftNum: 3,
+        leftText: "c",
+        leftKind: "context",
+        rightNum: 3,
+        rightText: "c",
+        rightKind: "context",
+      },
+      {
+        kind: "change",
+        leftNum: null,
+        leftText: "",
+        leftKind: "empty",
+        rightNum: 4,
+        rightText: "d",
+        rightKind: "add",
+      },
+    ]);
+  });
+
+  it("normalizes BOM/CRLF and handles identical and empty inputs", () => {
+    const preview = buildConflictDiffPreview("\uFEFFa\r\nb\r\n", "a\nb\n");
+    expect(preview.additions).toBe(0);
+    expect(preview.deletions).toBe(0);
+    expect(preview.rows).toHaveLength(2);
+    expect(preview.rows[0].leftKind).toBe("context");
+    expect(buildConflictDiffPreview("", "").rows).toEqual([]);
+  });
+
+  it("truncates previews at 2000 rows and reports truncation", () => {
+    const right = Array.from({ length: 2005 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
+    const preview = buildConflictDiffPreview("", right);
+    expect(preview.rows).toHaveLength(2000);
+    expect(preview.truncated).toBe(true);
+    expect(preview.totalRows).toBe(2005);
+    expect(preview.additions).toBe(2005);
+    expect(preview.deletions).toBe(0);
   });
 });

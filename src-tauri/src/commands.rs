@@ -4,7 +4,8 @@ use kestrel_core::runner::{CancelFlag, OutputCallback};
 use kestrel_core::workspace_fs::{cleanup_old_diff_dirs, split_command_line};
 use kestrel_core::{
     checks, git, keychain, models::merge_imported_settings, AppSettings, BlameLine,
-    ConfigStore, Credentials, DiffResult, HygieneIssue, LogEntry, RepoBookmark, RepoListEntry,
+    ConfigStore, ConflictDetail, Credentials, DiffResult, HygieneIssue, LogEntry, RepoBookmark,
+    RepoListEntry,
     SerializableError, Shelf, StatusEntry, SvnError, SvnInfo, SvnOps, SvnProperty, SvnRunner,
     TranscriptEntry, WcHealth, WorkingCopy, VcsKind, WorkspaceConfig,
 };
@@ -687,6 +688,21 @@ pub async fn svn_resolve(
 ) -> CmdResult<String> {
     SvnOps::new(&state.runner)
         .resolve(Path::new(&wc_path), &paths, &accept)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn svn_conflict_detail(
+    state: State<'_, AppState>,
+    wc_path: String,
+    rel_path: String,
+    repo_key: Option<String>,
+    username: Option<String>,
+) -> CmdResult<ConflictDetail> {
+    let creds = resolve_creds(repo_key.clone(), username.clone()).await?;
+    SvnOps::new(&state.runner)
+        .conflict_detail(Path::new(&wc_path), &rel_path, creds.as_ref())
         .await
         .map_err(Into::into)
 }
