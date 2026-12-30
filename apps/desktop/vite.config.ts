@@ -2,6 +2,9 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
+import { parseDevPort } from "./src/lib/devPort";
+
+const devPort = parseDevPort(process.env.KESTREL_DEV_PORT) ?? 1420;
 
 export default defineConfig({
   root: __dirname,
@@ -13,7 +16,7 @@ export default defineConfig({
   },
   clearScreen: false,
   server: {
-    port: 1420,
+    port: devPort,
     strictPort: true,
     watch: {
       ignored: ["**/src-tauri/**", "**/crates/**"],

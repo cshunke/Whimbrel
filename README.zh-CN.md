@@ -121,6 +121,8 @@ make build      # 为当前操作系统构建原生安装包
 
 `make build`（或 `bun run tauri build`）会为当前平台打包：macOS 生成 `.app` / `.dmg`，Windows 生成 MSI / NSIS，Linux 生成 `.deb` / `.rpm` / AppImage。Windows 上可直接使用 `bun run` 脚本，或在 Git Bash / WSL 中使用 `make`。
 
+如果 1420 端口已被占用（例如另一个 Tauri 应用正在运行），可以用 `KESTREL_DEV_PORT=1421 make dev` 换个端口启动开发环境；Vite 服务、Tauri 的 `devUrl` 和开发 CSP 都会跟随 `KESTREL_DEV_PORT`。
+
 指南（Guide）的回答以 `apps/desktop/src/lib/guideIndex.ts` 中的精选功能索引为准（CLI 命令映射在 `apps/desktop/src/lib/guideCommands.ts`）。修改任何用户可见的视图、控件、操作、错误、空状态或记录的命令时，都请同步更新索引，并给元素加上 `data-guide-view`、`data-guide-control`、`data-guide-dialog`、`data-guide-surface`、`data-guide-command` 或 `data-guide-error` 标注，以便 Guide 拾取模式能识别它，避免回答过期。
 
 <details>

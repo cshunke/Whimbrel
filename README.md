@@ -121,6 +121,8 @@ make build      # Build the native bundle for the host OS
 
 `make build` (or `bun run tauri build`) bundles for the host platform: `.app` / `.dmg` on macOS, MSI / NSIS on Windows, `.deb` / `.rpm` / AppImage on Linux. On Windows use the `bun run` scripts directly, or `make` from Git Bash / WSL.
 
+If port 1420 is already in use (for example another Tauri app is running), start the dev server on another port with `KESTREL_DEV_PORT=1421 make dev`. The Vite server, Tauri `devUrl`, and dev CSP all follow `KESTREL_DEV_PORT`.
+
 Guide answers are grounded in the curated feature index in `apps/desktop/src/lib/guideIndex.ts` (CLI command mappings live in `apps/desktop/src/lib/guideCommands.ts`). Update the index alongside any user-facing view, control, Operation, error, empty state, or recorded command so Guide answers stay accurate, and annotate the element with `data-guide-view`, `data-guide-control`, `data-guide-dialog`, `data-guide-surface`, `data-guide-command`, or `data-guide-error` so Guide inspect mode can pick it.
 
 <details>
