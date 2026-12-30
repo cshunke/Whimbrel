@@ -7,12 +7,12 @@ import { useGuideStore } from "@/stores/guide";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { canRunGuideAction, guideActionLabel } from "@/lib/guideActions";
+import AiAnswerBody from "./AiAnswerBody.vue";
 
 const guide = useGuideStore();
 const ws = useWorkspaceStore();
 const { t } = useI18n();
 
-const detailExpanded = ref(false);
 const handoffClosing = ref(false);
 const followUp = ref("");
 const followUpInput = ref<HTMLInputElement | null>(null);
@@ -27,13 +27,6 @@ const canDoIt = computed(() => {
 const actionLabel = computed(() => guideActionLabel(guide.panel?.actionId));
 
 watch(
-  () => guide.panel?.answer,
-  () => {
-    detailExpanded.value = false;
-  }
-);
-
-watch(
   () => guide.isOpen,
   (open) => {
     if (open) {
@@ -41,7 +34,6 @@ watch(
       nextTick(() => followUpInput.value?.focus());
     } else {
       followUp.value = "";
-      detailExpanded.value = false;
     }
   }
 );
@@ -122,18 +114,7 @@ function sendFollowUp() {
               class="guide-answer text-[13px] leading-relaxed break-words font-sans"
               style="color: var(--text-primary)"
             >
-              <div v-html="renderedSummary" />
-              <div v-if="answerParts.detail" class="mt-2">
-                <button
-                  type="button"
-                  class="px-2 py-1 rounded-md border text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5"
-                  style="border-color: var(--border); color: var(--accent)"
-                  @click="detailExpanded = !detailExpanded"
-                >
-                  {{ detailExpanded ? t("aiHideDetail") : t("aiShowDetail") }}
-                </button>
-                <div v-if="detailExpanded" class="mt-2" v-html="renderedDetail" />
-              </div>
+              <AiAnswerBody :summary-html="renderedSummary" :detail-html="renderedDetail" />
             </div>
           </div>
         </div>

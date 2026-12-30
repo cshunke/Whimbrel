@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 import { Copy, Loader2, Sparkles, X } from "lucide-vue-next";
 import { linkifyRepoPaths, renderAssistantMarkdown } from "@/lib/aiMarkdown";
 import { splitAiAnswer } from "@/lib/aiAnswerDetail";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
+import AiAnswerBody from "./AiAnswerBody.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
-const detailExpanded = ref(false);
 
 const knownPaths = computed(() =>
   store.isGit ? store.gitChangedPaths : store.statusEntries.map((e) => e.path)
@@ -19,13 +19,6 @@ const renderedSummary = computed(() =>
 );
 const renderedDetail = computed(() =>
   linkifyRepoPaths(renderAssistantMarkdown(answerParts.value.detail), knownPaths.value)
-);
-
-watch(
-  () => store.aiResultModal?.content,
-  () => {
-    detailExpanded.value = false;
-  }
 );
 
 function onContentClick(event: MouseEvent) {
@@ -119,22 +112,8 @@ async function copyContent() {
           class="ai-result-markdown text-[13px] leading-relaxed break-words font-sans"
           style="color: var(--text-primary)"
         >
-          <div @click="onContentClick" v-html="renderedSummary" />
-          <div v-if="answerParts.detail" class="mt-2">
-            <button
-              type="button"
-              class="px-2 py-1 rounded-md border text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5"
-              style="border-color: var(--border); color: var(--accent)"
-              @click="detailExpanded = !detailExpanded"
-            >
-              {{ detailExpanded ? t("aiHideDetail") : t("aiShowDetail") }}
-            </button>
-            <div
-              v-if="detailExpanded"
-              class="mt-2"
-              @click="onContentClick"
-              v-html="renderedDetail"
-            />
+          <div @click="onContentClick">
+            <AiAnswerBody :summary-html="renderedSummary" :detail-html="renderedDetail" />
           </div>
         </div>
       </div>
