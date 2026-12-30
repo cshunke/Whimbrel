@@ -150,7 +150,7 @@ describe("core view SSR mount smoke tests", () => {
       const html = await render();
       expect(html).toContain("Guide");
       expect(html).toContain("Update syncs the working copy with the repository.");
-      expect(html).toContain("Do it");
+      expect(html).toContain("Do it: Update working copy");
 
       guide.panel = {
         loading: false,

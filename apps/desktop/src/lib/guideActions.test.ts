@@ -7,8 +7,10 @@ import {
   canRunGuideAction,
   executeGuideAction,
   guideActionIdsForVcs,
+  guideActionLabel,
   isGuideActionAllowed,
 } from "@/lib/guideActions";
+import { getAppLocale, setAppLocale } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
 
 function setupSvn() {
@@ -54,6 +56,20 @@ describe("Guide action whitelist and execution", () => {
     expect(GUIDE_ACTIONS["update-workspace"].tool).toBe("update_working_copy");
     expect(GUIDE_ACTIONS["open-branch-dialog"].tool).toBe("open_branch_dialog");
     expect(GUIDE_ACTIONS["open-repo-view"].vcs).toBe("svn");
+  });
+
+  it("labels the Do it button with the action that will run", () => {
+    const previous = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      expect(guideActionLabel("update-workspace")).toBe("Update working copy");
+      expect(guideActionLabel("open-commit-dialog")).toBe("Open Commit dialog");
+      expect(guideActionLabel("open-ai-settings")).toBe("AI Settings");
+      expect(guideActionLabel("open-changes-view")).toBe("Working Copy");
+      expect(guideActionLabel("not-a-real-action")).toBe("");
+    } finally {
+      setAppLocale(previous);
+    }
   });
 
   it("runs non-write UI operations without a confirmation dialog", async () => {

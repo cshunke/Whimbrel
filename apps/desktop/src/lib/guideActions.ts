@@ -62,6 +62,21 @@ export const GUIDE_ACTIONS: Record<string, GuideActionDef> = {
 
 export const GUIDE_ACTION_IDS: string[] = Object.keys(GUIDE_ACTIONS);
 
+/** Human label for the "Do it" button so the user sees what will run. */
+export function guideActionLabel(id: string | null | undefined): string {
+  const action = getGuideAction(id);
+  if (!action) return "";
+  if (action.ui === "open-ai-settings") return t("aiOpenSettings");
+  if (action.tool === "switch_tab") {
+    const tab = action.args?.tab;
+    if (tab === "changes") return t("tabChanges");
+    if (tab === "log") return t("tabLog");
+    if (tab === "blame") return t("tabBlame");
+    if (tab === "repo") return t("tabRepo");
+  }
+  return action.tool ? toolLabel(action.tool) : t("guideDoIt");
+}
+
 /** Whitelisted action ids applicable to the active VCS. */
 export function guideActionIdsForVcs(isGit: boolean): string[] {
   const vcs = isGit ? "git" : "svn";

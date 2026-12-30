@@ -6,7 +6,7 @@ import { splitAiAnswer } from "@/lib/aiAnswerDetail";
 import { useGuideStore } from "@/stores/guide";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
-import { canRunGuideAction } from "@/lib/guideActions";
+import { canRunGuideAction, guideActionLabel } from "@/lib/guideActions";
 
 const guide = useGuideStore();
 const ws = useWorkspaceStore();
@@ -20,6 +20,7 @@ const canDoIt = computed(() => {
   const id = guide.panel?.actionId;
   return Boolean(id && canRunGuideAction(ws, id));
 });
+const actionLabel = computed(() => guideActionLabel(guide.panel?.actionId));
 
 watch(
   () => guide.panel?.answer,
@@ -117,9 +118,10 @@ watch(
           type="button"
           class="px-3 py-1.5 rounded-md text-xs font-medium text-white"
           style="background: var(--accent)"
+          :title="t('guideActionConfirmDesc', { action: actionLabel })"
           @click="void guide.runAction()"
         >
-          {{ t("guideDoIt") }}
+          {{ t("guideDoItWith", { action: actionLabel }) }}
         </button>
         <button
           class="px-3 py-1.5 rounded-md text-xs font-medium border"

@@ -172,10 +172,7 @@ describe("Guide store contract", () => {
     const { ws, guide } = setup();
     ws.config.workingCopies[0].kind = "git";
 
-    await guide.askGuide("What does Fetch do?", {
-      view: "toolbar",
-      control: "op-git-fetch",
-    });
+    await guide.askGuide("What is in the toolbar?", { view: "toolbar" });
 
     const [systemPrompt] = ask.mock.calls[0];
     expect(systemPrompt).toContain("[op-git-fetch]");
@@ -186,6 +183,32 @@ describe("Guide store contract", () => {
     expect(systemPrompt).toContain("open-commit-dialog");
     // SVN-only action ids are rejected even if the model returns one in a Git Workspace.
     expect(guide.panel?.actionId).toBeNull();
+  });
+
+  it("offers no Do it action for an informational control like status filters", async () => {
+    const ask = vi.spyOn(api, "guideAsk").mockResolvedValue(
+      '{"answer":"Status filters only narrow the list.","actionId":"update-workspace"}'
+    );
+    const { guide } = setup();
+
+    await guide.askPicked({ view: "svn-changes", control: "control-svn-filters" });
+
+    const [systemPrompt] = ask.mock.calls[0];
+    expect(systemPrompt).toContain("actionId must be one of: (none)");
+    expect(guide.panel?.actionId).toBeNull();
+  });
+
+  it("allows the mapped action for a picked Operation", async () => {
+    const ask = vi.spyOn(api, "guideAsk").mockResolvedValue(
+      '{"answer":"Update syncs the working copy.","actionId":"update-workspace"}'
+    );
+    const { guide } = setup();
+
+    await guide.askPicked({ view: "svn-changes", control: "op-update" });
+
+    const [systemPrompt] = ask.mock.calls[0];
+    expect(systemPrompt).toContain("actionId must be one of: update-workspace.");
+    expect(guide.panel?.actionId).toBe("update-workspace");
   });
 
   it("does not call the AI when no model is configured", async () => {

@@ -2,7 +2,12 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api } from "@/lib/tauri";
 import { effectiveLocale, t } from "@/lib/i18n";
-import { activeGuideView, findGuideCommandEntry, selectGuideEntries } from "@/lib/guideIndex";
+import {
+  activeGuideView,
+  findGuideCommandEntry,
+  findGuideEntry,
+  selectGuideEntries,
+} from "@/lib/guideIndex";
 import {
   buildGuideSystemPrompt,
   buildGuideUserPrompt,
@@ -83,7 +88,26 @@ export const useGuideStore = defineStore("guide", () => {
       commandEntryId: commandEntry?.id ?? fullContext.commandEntryId,
       vcs: fullContext.vcs,
     });
-    const allowedActionIds = guideActionIdsForVcs(ws.isGit);
+    const vcsActions = guideActionIdsForVcs(ws.isGit);
+    const vcsAllowedActions = new Set(vcsActions);
+    const focusEntry =
+      (fullContext.control ? findGuideEntry(fullContext.control) : undefined) ?? commandEntry;
+    const focusEntries = focusEntry
+      ? entries.filter(
+          (entry) =>
+            entry.id === focusEntry.id ||
+            (focusEntry.operation !== undefined && entry.id === focusEntry.operation)
+        )
+      : [];
+    const allowedActionIds = focusEntry
+      ? Array.from(
+          new Set(
+            focusEntries
+              .map((entry) => entry.action)
+              .filter((id): id is string => Boolean(id) && vcsAllowedActions.has(id as string))
+          )
+        )
+      : vcsActions;
     const systemPrompt = buildGuideSystemPrompt(entries, {
       locale: effectiveLocale.value,
       context: fullContext,
