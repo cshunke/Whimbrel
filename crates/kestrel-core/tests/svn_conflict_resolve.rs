@@ -360,3 +360,41 @@ async fn resolve_clears_binary_conflicts_with_whole_path_modes() {
         }
     }
 }
+
+#[tokio::test]
+async fn apply_conflict_merge_uses_neutral_validation_and_clears_status() {
+    let Some((_tmp, wc)) = conflict_fixture(&["f.txt"]) else {
+        return;
+    };
+    let runner = SvnRunner::default();
+    let ops = SvnOps::new(&runner);
+
+    let err = ops
+        .apply_conflict_merge(&wc, "f.txt", "<<<<<<< .mine\nbroken\n>>>>>>> .r2\n")
+        .await
+        .unwrap_err();
+    let message = err.to_string();
+    assert!(message.to_lowercase().contains("conflict marker"), "{message}");
+    assert!(!message.contains("AI"), "{message}");
+
+    let err = ops.apply_conflict_merge(&wc, "f.txt", "   ").await.unwrap_err();
+    let message = err.to_string();
+    assert!(message.to_lowercase().contains("empty"), "{message}");
+    assert!(!message.contains("AI"), "{message}");
+
+    ops.apply_conflict_merge(&wc, "f.txt", "l1\nl2\nMERGED\nl4\nl5\n")
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(wc.join("f.txt")).unwrap(),
+        "l1\nl2\nMERGED\nl4\nl5\n"
+    );
+    let status = ops.status(&wc, false, None).await.unwrap();
+    assert!(
+        !status.iter().any(|entry| entry.path == "f.txt"
+            && (entry.item_status == "conflicted"
+                || entry.props_status == "conflicted"
+                || entry.tree_conflicted)),
+        "manual apply left f.txt conflicted: {status:?}"
+    );
+}

@@ -21,7 +21,7 @@ fn command_failed(message: String) -> SvnError {
 pub(crate) fn validate_merged_content(content: &str) -> Result<()> {
     if content.trim().is_empty() {
         return Err(command_failed(
-            "AI returned an empty merged file. Nothing was written.".into(),
+            "The merged file is empty. Nothing was written.".into(),
         ));
     }
     let has_marker = CONFLICT_MARKERS.iter().any(|marker| {
@@ -35,7 +35,7 @@ pub(crate) fn validate_merged_content(content: &str) -> Result<()> {
     });
     if has_marker {
         return Err(command_failed(
-            "AI returned conflict markers in the merged file. Nothing was written.".into(),
+            "The merged file still contains conflict markers. Nothing was written.".into(),
         ));
     }
     Ok(())

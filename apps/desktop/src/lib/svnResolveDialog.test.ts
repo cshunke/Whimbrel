@@ -461,3 +461,124 @@ describe("Resolve Conflicts dialog non-text conflicts", () => {
     expect(store.showResolveConflictDialog).toBe(true);
   });
 });
+
+describe("Manual merge draft apply", () => {
+  beforeEach(() => {
+    setAppLocale("en-US");
+  });
+
+  it("requires danger confirmation before applying, resolves the selected path, and advances to the next conflict", async () => {
+    const status = vi
+      .spyOn(api, "svnStatus")
+      .mockResolvedValueOnce([textEntry("src/a.txt"), textEntry("src/b.txt")])
+      .mockResolvedValue([textEntry("src/b.txt")]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    const apply = vi.spyOn(api, "svnApplyConflictMerge").mockResolvedValue(undefined);
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+    expect(store.resolveConflictDetail?.path).toBe("src/a.txt");
+
+    await store.applyManualConflictMerge("resolved content\n");
+    expect(apply).not.toHaveBeenCalled();
+    const dialog = store.confirmDialog;
+    expect(dialog).not.toBeNull();
+    expect(dialog?.danger).toBe(true);
+    expect(dialog?.description).toContain("src/a.txt");
+    expect(dialog?.title).toContain("Manual");
+
+    // Cancelling leaves the file and selection untouched.
+    store.confirmDialog = null;
+    expect(apply).not.toHaveBeenCalled();
+    expect(store.resolveConflictPath).toBe("src/a.txt");
+
+    await store.applyManualConflictMerge("resolved content\n");
+    const confirmed = store.confirmDialog!;
+    store.confirmDialog = null;
+    await confirmed.onConfirm();
+
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply).toHaveBeenCalledWith("/tmp/demo", "src/a.txt", "resolved content\n");
+    expect(status.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(store.resolveConflictPath).toBe("src/b.txt");
+    expect(store.resolveConflictDetail?.path).toBe("src/b.txt");
+  });
+
+  it("reaches the all-resolved empty state after applying the last manual draft", async () => {
+    vi.spyOn(api, "svnStatus")
+      .mockResolvedValueOnce([textEntry("src/a.txt")])
+      .mockResolvedValue([]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    const apply = vi.spyOn(api, "svnApplyConflictMerge").mockResolvedValue(undefined);
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+
+    await store.applyManualConflictMerge("done\n");
+    const dialog = store.confirmDialog!;
+    store.confirmDialog = null;
+    await dialog.onConfirm();
+
+    expect(apply).toHaveBeenCalledWith("/tmp/demo", "src/a.txt", "done\n");
+    expect(store.resolveConflictEntries).toEqual([]);
+    expect(store.resolveConflictPath).toBeNull();
+    expect(store.resolveConflictDetail).toBeNull();
+    expect(store.showResolveConflictDialog).toBe(true);
+  });
+
+  it("keeps the selection and exposes the error inline when applying fails", async () => {
+    vi.spyOn(api, "svnStatus").mockResolvedValue([textEntry("src/a.txt")]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    vi.spyOn(api, "svnApplyConflictMerge").mockRejectedValue({
+      code: "COMMAND_FAILED",
+      message: "apply failed",
+    });
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+
+    await store.applyManualConflictMerge("broken\n");
+    const dialog = store.confirmDialog!;
+    store.confirmDialog = null;
+    await dialog.onConfirm();
+
+    expect(store.resolveConflictDetailError).toContain("apply failed");
+    expect(store.resolveConflictPath).toBe("src/a.txt");
+    expect(store.resolveConflictDetail?.path).toBe("src/a.txt");
+    expect(store.resolveConflictResolving).toBe(false);
+    expect(store.showResolveConflictDialog).toBe(true);
+  });
+
+  it("ignores late apply results after the dialog is closed", async () => {
+    const status = vi.spyOn(api, "svnStatus").mockResolvedValue([textEntry("src/a.txt")]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    vi.spyOn(api, "svnApplyConflictMerge").mockReturnValue(gate);
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+    const callsAfterOpen = status.mock.calls.length;
+
+    await store.applyManualConflictMerge("draft\n");
+    const dialog = store.confirmDialog!;
+    store.confirmDialog = null;
+    const pending = dialog.onConfirm();
+    expect(store.resolveConflictResolving).toBe(true);
+
+    store.closeResolveConflicts();
+    finish();
+    await pending;
+
+    expect(store.showResolveConflictDialog).toBe(false);
+    expect(store.resolveConflictPath).toBeNull();
+    expect(store.resolveConflictResolving).toBe(false);
+    expect(status.mock.calls.length).toBe(callsAfterOpen);
+  });
+});

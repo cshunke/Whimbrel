@@ -1586,6 +1586,32 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     },
   };
 
+  async function finishResolvedConflict(
+    wcId: string,
+    previousIndex: number,
+    seq: number
+  ): Promise<void> {
+    if (seq !== resolveConflictRequestSeq) return;
+    if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
+    await refreshStatus();
+    if (seq !== resolveConflictRequestSeq) return;
+    if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
+    const entries = resolveConflictEntries.value;
+    if (entries.length === 0) {
+      resolveConflictDetailSeq += 1;
+      resolveConflictPath.value = null;
+      resolveConflictDetail.value = null;
+      resolveConflictDetailLoading.value = false;
+      resolveConflictDetailError.value = null;
+      return;
+    }
+    const nextPath = nextConflictPath(
+      entries.map((entry) => entry.path),
+      previousIndex
+    );
+    if (nextPath) await loadResolveConflictDetail(nextPath);
+  }
+
   async function executeResolveConflict(mode: ResolutionMode) {
     const wc = activeWc.value;
     const path = resolveConflictPath.value;
@@ -1600,25 +1626,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     resolveConflictDetailError.value = null;
     try {
       await api.svnResolve(wc.path, [path], mode);
-      if (seq !== resolveConflictRequestSeq) return;
-      if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
-      await refreshStatus();
-      if (seq !== resolveConflictRequestSeq) return;
-      if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
-      const entries = resolveConflictEntries.value;
-      if (entries.length === 0) {
-        resolveConflictDetailSeq += 1;
-        resolveConflictPath.value = null;
-        resolveConflictDetail.value = null;
-        resolveConflictDetailLoading.value = false;
-        resolveConflictDetailError.value = null;
-        return;
-      }
-      const nextPath = nextConflictPath(
-        entries.map((entry) => entry.path),
-        previousIndex
-      );
-      if (nextPath) await loadResolveConflictDetail(nextPath);
+      await finishResolvedConflict(wcId, previousIndex, seq);
     } catch (e) {
       if (seq !== resolveConflictRequestSeq) return;
       if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
@@ -1629,6 +1637,46 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         await refreshTranscript();
       }
     }
+  }
+
+  async function executeManualConflictMerge(content: string) {
+    const wc = activeWc.value;
+    const path = resolveConflictPath.value;
+    if (!wc || isGit.value || !path || resolveConflictResolving.value) return;
+    const wcId = wc.id;
+    const previousIndex = Math.max(
+      0,
+      resolveConflictEntries.value.findIndex((entry) => entry.path === path)
+    );
+    const seq = ++resolveConflictRequestSeq;
+    resolveConflictResolving.value = true;
+    resolveConflictDetailError.value = null;
+    try {
+      await api.svnApplyConflictMerge(wc.path, path, content);
+      await finishResolvedConflict(wcId, previousIndex, seq);
+    } catch (e) {
+      if (seq !== resolveConflictRequestSeq) return;
+      if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
+      resolveConflictDetailError.value = resolveConflictErrorMessage(e);
+    } finally {
+      if (seq === resolveConflictRequestSeq) {
+        resolveConflictResolving.value = false;
+        await refreshTranscript();
+      }
+    }
+  }
+
+  async function applyManualConflictMerge(content: string) {
+    const wc = activeWc.value;
+    const path = resolveConflictPath.value;
+    if (!wc || isGit.value || !path || resolveConflictResolving.value) return;
+    askConfirm({
+      title: t("confirmTitleResolveManual"),
+      description: t("confirmDescResolveManual", { path }),
+      confirmLabel: t("conflictManualApply"),
+      danger: true,
+      onConfirm: () => executeManualConflictMerge(content),
+    });
   }
 
   async function resolveConflictWithMode(mode: ResolutionMode) {
@@ -2803,6 +2851,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     retryResolveConflictDetail,
     setResolveConflictComparison,
     resolveConflictWithMode,
+    applyManualConflictMerge,
     authPrompt,
     toasts,
     notify,

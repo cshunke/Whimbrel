@@ -61,6 +61,8 @@ it.each([
   "conflictTreeAction",
   "commitConflictGuardTitle",
   "commitResolveConflictsBtn",
+  "confirmTitleResolveManual",
+  "conflictManualApply",
 ] as const)("provides distinct en-US and zh-CN Guide/AI merge copy for %s", (key) => {
   setAppLocale("en-US");
   const en = t(key);

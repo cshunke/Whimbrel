@@ -328,6 +328,10 @@ const messages = {
     conflictActionMineConflict: "Mine in Conflict Blocks",
     conflictActionTheirsConflict: "Theirs in Conflict Blocks",
     conflictActionKeepWorking: "Keep Working File",
+    confirmTitleResolveManual: "Apply Manual Resolution?",
+    confirmDescResolveManual:
+      "Write your edited draft to {path} and mark the conflict resolved (svn resolve --accept working)? This also removes the conflict backup files.",
+    conflictManualApply: "Apply and Resolve",
     commitConflictGuardTitle: "Conflicted paths still selected",
     commitConflictGuardDesc: "Resolve these conflicts before committing. Nothing was submitted.",
     commitResolveConflictsBtn: "Resolve Conflicts...",
@@ -1074,6 +1078,10 @@ const messages = {
     conflictActionMineConflict: "冲突块用我的",
     conflictActionTheirsConflict: "冲突块用对方",
     conflictActionKeepWorking: "保留当前文件",
+    confirmTitleResolveManual: "应用手动解决结果？",
+    confirmDescResolveManual:
+      "将编辑后的草稿写入 {path} 并标记冲突已解决（svn resolve --accept working）？同时会删除冲突备份文件。",
+    conflictManualApply: "应用并标记已解决",
     commitConflictGuardTitle: "所选路径仍存在冲突",
     commitConflictGuardDesc: "提交前请先解决这些冲突。未提交任何内容。",
     commitResolveConflictsBtn: "解决冲突…",
