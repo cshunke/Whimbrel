@@ -178,6 +178,22 @@ describe("Guide prompt and response contract", () => {
     expect(user).toContain("Clicked control: Flat list");
   });
 
+  it("threads earlier turns into follow-up prompts and drops unanswered ones", () => {
+    const user = buildGuideUserPrompt(
+      "那点了会怎样？",
+      { view: "svn-changes" },
+      [
+        { question: "这是什么？", answer: "更新按钮。" },
+        { question: "空回答？", answer: "" },
+      ]
+    );
+    expect(user).toContain("Earlier in this conversation:");
+    expect(user).toContain("User: 这是什么？");
+    expect(user).toContain("Guide: 更新按钮。");
+    expect(user).not.toContain("空回答？");
+    expect(user).toContain("Question: 那点了会怎样？");
+  });
+
   it("parses fenced JSON answers and enforces the action-id whitelist", () => {
     const raw =
       '```json\n{"answer":"Update synchronizes the working copy.","actionId":"update-workspace"}\n```';

@@ -37,6 +37,8 @@ it.each([
   "guideTitle",
   "guideOpen",
   "guidePickHint",
+  "guideFollowUpPlaceholder",
+  "guideFollowUpSend",
   "guideOpenTip",
   "guideThinking",
   "guideUnknown",

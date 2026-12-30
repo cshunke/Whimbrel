@@ -22,24 +22,39 @@ import {
 } from "@/lib/guideActions";
 import { useWorkspaceStore } from "@/stores/workspace";
 
-export interface GuidePanelState {
-  loading: boolean;
+export interface GuideTurn {
   question: string;
   answer: string;
   actionId: string | null;
   error: string | null;
 }
 
+export interface GuidePanelState {
+  loading: boolean;
+  question: string;
+  answer: string;
+  actionId: string | null;
+  error: string | null;
+  /** Completed earlier turns of this Guide conversation. */
+  turns: GuideTurn[];
+}
+
 export const useGuideStore = defineStore("guide", () => {
   const panel = ref<GuidePanelState | null>(null);
   const picking = ref(false);
   let requestSeq = 0;
+  let activeContext: GuidePromptContext | null = null;
+  let activeSystemPrompt = "";
+  let activeAllowedActions = new Set<string>();
 
   const isOpen = computed(() => panel.value !== null);
 
   function close() {
     requestSeq += 1;
     panel.value = null;
+    activeContext = null;
+    activeSystemPrompt = "";
+    activeAllowedActions = new Set();
   }
 
   function togglePicking() {
@@ -59,6 +74,49 @@ export const useGuideStore = defineStore("guide", () => {
   async function askPicked(context: Partial<GuidePromptContext>): Promise<void> {
     picking.value = false;
     await askGuide(t(guidePickQuestionKey(context)), context);
+  }
+
+  async function requestAnswer(
+    question: string,
+    buildUserPrompt: (question: string) => string,
+    turns: GuideTurn[]
+  ): Promise<void> {
+    const seq = ++requestSeq;
+    panel.value = {
+      loading: true,
+      question,
+      answer: "",
+      actionId: null,
+      error: null,
+      turns,
+    };
+    try {
+      const raw = await api.guideAsk(activeSystemPrompt, buildUserPrompt(question));
+      if (seq !== requestSeq) return;
+      const parsed = parseGuideResponse(raw, (id) => activeAllowedActions.has(id));
+      panel.value = {
+        loading: false,
+        question,
+        answer: parsed.answer || t("guideUnknown"),
+        actionId: parsed.actionId,
+        error: null,
+        turns,
+      };
+    } catch (e: unknown) {
+      if (seq !== requestSeq) return;
+      const msg =
+        typeof e === "object" && e && "message" in e
+          ? String((e as { message: unknown }).message)
+          : String(e);
+      panel.value = {
+        loading: false,
+        question,
+        answer: "",
+        actionId: null,
+        error: msg,
+        turns,
+      };
+    }
   }
 
   async function askGuide(
@@ -108,48 +166,41 @@ export const useGuideStore = defineStore("guide", () => {
           )
         )
       : vcsActions;
-    const systemPrompt = buildGuideSystemPrompt(entries, {
+
+    picking.value = false;
+    activeContext = fullContext;
+    activeAllowedActions = new Set(allowedActionIds);
+    activeSystemPrompt = buildGuideSystemPrompt(entries, {
       locale: effectiveLocale.value,
       context: fullContext,
       allowedActionIds,
     });
-    const userPrompt = buildGuideUserPrompt(trimmed, fullContext);
+    await requestAnswer(trimmed, (q) => buildGuideUserPrompt(q, fullContext), []);
+  }
 
-    picking.value = false;
-    const seq = ++requestSeq;
-    panel.value = {
-      loading: true,
-      question: trimmed,
-      answer: "",
-      actionId: null,
-      error: null,
-    };
-    try {
-      const raw = await api.guideAsk(systemPrompt, userPrompt);
-      if (seq !== requestSeq) return;
-      const allowed = new Set(allowedActionIds);
-      const parsed = parseGuideResponse(raw, (id) => allowed.has(id));
-      panel.value = {
-        loading: false,
-        question: trimmed,
-        answer: parsed.answer || t("guideUnknown"),
-        actionId: parsed.actionId,
-        error: null,
-      };
-    } catch (e: unknown) {
-      if (seq !== requestSeq) return;
-      const msg =
-        typeof e === "object" && e && "message" in e
-          ? String((e as { message: unknown }).message)
-          : String(e);
-      panel.value = {
-        loading: false,
-        question: trimmed,
-        answer: "",
-        actionId: null,
-        error: msg,
-      };
-    }
+  /** Continue the current Guide conversation when the first answer was unclear. */
+  async function askFollowUp(question: string): Promise<void> {
+    const current = panel.value;
+    const context = activeContext;
+    const trimmed = question.trim();
+    if (!trimmed || !current || !context || current.loading) return;
+    const turns: GuideTurn[] = [
+      ...current.turns,
+      {
+        question: current.question,
+        answer: current.answer,
+        actionId: current.actionId,
+        error: current.error,
+      },
+    ];
+    const history = turns
+      .filter((turn) => turn.answer.trim().length > 0)
+      .map((turn) => ({ question: turn.question, answer: turn.answer }));
+    await requestAnswer(
+      trimmed,
+      (q) => buildGuideUserPrompt(q, context, history),
+      turns
+    );
   }
 
   /** Run the panel's whitelisted "去做" action through existing Operations/Tools. */
@@ -169,6 +220,7 @@ export const useGuideStore = defineStore("guide", () => {
     stopPicking,
     askPicked,
     askGuide,
+    askFollowUp,
     runAction,
     close,
   };

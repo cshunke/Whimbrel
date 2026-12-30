@@ -103,6 +103,7 @@ describe("Guide store contract", () => {
       answer: "old answer",
       actionId: null,
       error: null,
+      turns: [],
     };
     guide.togglePicking();
     expect(guide.panel).toBeNull();
@@ -246,9 +247,51 @@ describe("Guide store contract", () => {
       answer: "a",
       actionId: "not-allowed",
       error: null,
+      turns: [],
     };
     expect(await guide.runAction()).toBe(false);
     expect(guide.panel?.actionId).toBe("not-allowed");
+  });
+
+  it("keeps the conversation context for follow-up questions", async () => {
+    const ask = vi
+      .spyOn(api, "guideAsk")
+      .mockResolvedValueOnce('{"answer":"点了会把仓库最新改动同步下来。"}')
+      .mockResolvedValueOnce('{"answer":"本地有未提交修改且和远端冲突时，会先提示冲突。"}');
+    const { guide } = setup();
+
+    await guide.askGuide("这是什么？", { view: "svn-changes", control: "op-update" });
+    expect(guide.panel?.turns).toEqual([]);
+
+    await guide.askFollowUp("那点了会怎样？");
+
+    expect(ask).toHaveBeenCalledTimes(2);
+    const [systemPrompt, userPrompt] = ask.mock.calls[1];
+    expect(systemPrompt).toContain("selected=op-update");
+    expect(systemPrompt).toContain("follow-up");
+    expect(userPrompt).toContain("Earlier in this conversation:");
+    expect(userPrompt).toContain("User: 这是什么？");
+    expect(userPrompt).toContain("Guide: 点了会把仓库最新改动同步下来。");
+    expect(userPrompt).toContain("Question: 那点了会怎样？");
+    expect(guide.panel?.turns).toHaveLength(1);
+    expect(guide.panel?.turns[0].question).toBe("这是什么？");
+    expect(guide.panel?.question).toBe("那点了会怎样？");
+    expect(guide.panel?.answer).toContain("先提示冲突");
+  });
+
+  it("ignores blank follow-ups and starts a fresh thread for a new pick", async () => {
+    const ask = vi
+      .spyOn(api, "guideAsk")
+      .mockResolvedValue('{"answer":"fresh answer"}');
+    const { guide } = setup();
+
+    await guide.askGuide("first question");
+    await guide.askFollowUp("   ");
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    await guide.askPicked({ view: "svn-changes", control: "op-update" });
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(guide.panel?.turns).toEqual([]);
   });
 
   it("trims command context to the matching transcript command and its Operation", async () => {
