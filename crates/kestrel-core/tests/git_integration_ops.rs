@@ -37,6 +37,9 @@ fn repo(topic_file: &str) -> TempDir {
     for (key, value) in [
         ("user.name", "Test Author"),
         ("user.email", "test@example.com"),
+        ("core.autocrlf", "false"),
+        ("core.eol", "lf"),
+        ("commit.gpgSign", "false"),
         ("commit.gpgSign", "false"),
         ("core.hooksPath", ".no-hooks"),
         ("merge.autoStash", "true"),

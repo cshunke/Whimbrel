@@ -85,6 +85,14 @@ impl FakeAiServer {
                             let _ = stream.write_all(response.as_bytes());
                             let _ = stream.flush();
                             let _ = stream.shutdown(std::net::Shutdown::Write);
+                            // Drain until the client closes so Windows does not emit RST for unread data.
+                            let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(200)));
+                            let mut drain = [0u8; 256];
+                            while let Ok(n) = stream.read(&mut drain) {
+                                if n == 0 {
+                                    break;
+                                }
+                            }
                         }
                     }
                     Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {

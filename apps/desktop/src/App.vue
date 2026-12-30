@@ -59,6 +59,7 @@ function localizedTaskLabel(label: string): string {
 }
 let unlistenWc: UnlistenFn | null = null;
 let unlistenTask: UnlistenFn | null = null;
+let unlistenClone: UnlistenFn | null = null;
 
 const sidebarWidth = ref<number>(Number(localStorage.getItem("kestrel.sidebarWidth")) || 244);
 const isResizingSidebar = ref(false);
@@ -263,6 +264,9 @@ onMounted(async () => {
     unlistenTask = await listen<TaskProgressEvent>("task-progress", (e) => {
       store.applyTaskEvent(e.payload);
     });
+    unlistenClone = await listen<{ line: string }>("git-clone-progress", (e) => {
+      store.applyCloneProgress(e.payload.line);
+    });
   } catch {
     // Running outside Tauri webview (browser dev preview)
   }
@@ -277,6 +281,7 @@ onUnmounted(() => {
   window.removeEventListener("contextmenu", onGlobalContextMenu);
   if (unlistenWc) unlistenWc();
   if (unlistenTask) unlistenTask();
+  if (unlistenClone) unlistenClone();
 });
 </script>
 

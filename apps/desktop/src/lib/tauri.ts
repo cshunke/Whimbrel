@@ -25,12 +25,19 @@ export const api = {
   updateSettings: (settings: AppSettings) =>
     invoke<WorkspaceConfig>("update_settings", { settings }),
 
-  addWorkingCopy: (path: string, username?: string | null, group?: string | null, cloneUrl?: string) =>
+  addWorkingCopy: (
+    path: string,
+    username?: string | null,
+    group?: string | null,
+    cloneUrl?: string,
+    taskId?: string | null
+  ) =>
     invoke<[WorkspaceConfig, string]>("add_working_copy", {
       cloneUrl: cloneUrl ?? null,
       path,
       username: username ?? null,
       group: group ?? null,
+      taskId: taskId ?? null,
     }),
   removeWorkingCopy: (id: string) => invoke<WorkspaceConfig>("remove_working_copy", { id }),
 

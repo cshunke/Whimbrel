@@ -27,6 +27,8 @@ fn init_repo(tmp: &Path) -> PathBuf {
     git(&["init", "-q"], &repo);
     git(&["config", "user.name", "Test"], &repo);
     git(&["config", "user.email", "test@example.com"], &repo);
+    git(&["config", "core.autocrlf", "false"], &repo);
+    git(&["config", "core.eol", "lf"], &repo);
     git(&["config", "commit.gpgsign", "false"], &repo);
     repo
 }

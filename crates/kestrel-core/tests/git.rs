@@ -22,9 +22,10 @@ fn repo() -> TempDir {
     cli(dir.path(), &["init", "-q", "-b", "main"]);
     cli(dir.path(), &["config", "user.name", "Test Author"]);
     cli(dir.path(), &["config", "user.email", "test@example.com"]);
+    cli(dir.path(), &["config", "core.autocrlf", "false"]);
+    cli(dir.path(), &["config", "core.eol", "lf"]);
     cli(dir.path(), &["config", "commit.gpgSign", "false"]);
     cli(dir.path(), &["config", "core.hooksPath", ".no-hooks"]);
-    cli(dir.path(), &["config", "core.autocrlf", "false"]);
     dir
 }
 
@@ -421,6 +422,13 @@ impl UnauthorizedServer {
                         );
                         let _ = stream.flush();
                         let _ = stream.shutdown(std::net::Shutdown::Write);
+                        let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(200)));
+                        let mut drain = [0u8; 256];
+                        while let Ok(n) = stream.read(&mut drain) {
+                            if n == 0 {
+                                break;
+                            }
+                        }
                     }
                     Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                         std::thread::sleep(std::time::Duration::from_millis(5));

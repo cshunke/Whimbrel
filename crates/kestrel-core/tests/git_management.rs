@@ -33,6 +33,9 @@ fn repo() -> TempDir {
     cli(path, &["init", "-q", "-b", "main"]);
     cli(path, &["config", "user.name", "Test Author"]);
     cli(path, &["config", "user.email", "test@example.com"]);
+    cli(path, &["config", "core.autocrlf", "false"]);
+    cli(path, &["config", "core.eol", "lf"]);
+    cli(path, &["config", "commit.gpgSign", "false"]);
     cli(path, &["config", "commit.gpgSign", "false"]);
     cli(path, &["config", "core.hooksPath", ".no-hooks"]);
     commit(path, "initial");

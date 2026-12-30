@@ -643,6 +643,17 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     keywords: ["sign commit", "gpg", "ssh signing", "commit signing", "签名提交", "签名"],
   },
   {
+    id: "control-git-clone-progress",
+    kind: "control",
+    name: "Git clone progress and details",
+    what: "Progress bar, percentage, cancel button, and a collapsible details log while cloning a Git repository.",
+    where: "Add Workspace → Git Clone after pressing Git Clone.",
+    effect: "Shows live clone progress from git clone --progress; clicking Cancel aborts the clone and cleans up a partially created destination; Details is collapsed by default and expands to the full clone output.",
+    cli: ["git clone --progress"],
+    contexts: ["git-changes", "toolbar"],
+    keywords: ["clone progress", "clone details", "cancel clone", "克隆进度", "克隆详情", "取消克隆"],
+  },
+  {
     id: "control-diff-find",
     kind: "control",
     name: "Find in diff",

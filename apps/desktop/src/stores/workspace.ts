@@ -22,6 +22,7 @@ import {
   type CommitDraftInput,
 } from "@/lib/commitDraft";
 import { useAppUpdateStore } from "@/stores/appUpdate";
+import { appendCloneProgress } from "@/lib/gitCloneProgress";
 import kestrelLightIcon from "@/assets/kestrel-light.png";
 import kestrelDarkIcon from "@/assets/kestrel-dark.png";
 import type {
@@ -348,6 +349,33 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     workspaceSummaries.value = { ...workspaceSummaries.value, [id]: summary };
   }
   const gitRefreshKey = ref(0);
+  const gitCloneProgress = ref<{
+    active: boolean;
+    percent: number | null;
+    lines: string[];
+  }>({ active: false, percent: null, lines: [] });
+  const gitCloneCancelling = ref(false);
+  let activeCloneTaskId: string | null = null;
+
+  function applyCloneProgress(line: string) {
+    gitCloneProgress.value = appendCloneProgress(gitCloneProgress.value, line);
+  }
+
+  function resetCloneProgress() {
+    if (gitCloning.value) return;
+    gitCloneProgress.value = { active: false, percent: null, lines: [] };
+    gitCloneCancelling.value = false;
+  }
+
+  async function cancelGitClone() {
+    if (!activeCloneTaskId || gitCloneCancelling.value) return;
+    gitCloneCancelling.value = true;
+    try {
+      await api.cancelTask(activeCloneTaskId);
+    } catch {
+      gitCloneCancelling.value = false;
+    }
+  }
   const gitChangedPaths = ref<string[]>([]);
   const gitSelectFileRequest = ref<{ path: string; seq: number } | null>(null);
   let gitSelectFileSeq = 0;
@@ -2498,9 +2526,21 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function addWorkingCopy(path: string, username?: string, group?: string, cloneUrl?: string): Promise<boolean> {
-    gitCloning.value = !!cloneUrl;
+    const isClone = Boolean(cloneUrl);
+    gitCloning.value = isClone;
+    if (isClone) {
+      gitCloneProgress.value = { active: true, percent: null, lines: [] };
+      gitCloneCancelling.value = false;
+      activeCloneTaskId = `git-clone-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
     try {
-      const [cfg, id] = await api.addWorkingCopy(path, username, group, cloneUrl);
+      const [cfg, id] = await api.addWorkingCopy(
+        path,
+        username,
+        group,
+        cloneUrl,
+        isClone ? activeCloneTaskId : null
+      );
       config.value = cfg;
       await selectWorkingCopy(id);
       showAddModal.value = false;
@@ -2510,6 +2550,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       handleError(e, undefined, (u) => addWorkingCopy(path, u ?? username, group, cloneUrl));
       return false;
     } finally {
+      if (isClone) {
+        activeCloneTaskId = null;
+        gitCloneProgress.value = { ...gitCloneProgress.value, active: false };
+        gitCloneCancelling.value = false;
+      }
       gitCloning.value = false;
     }
   }
@@ -2754,6 +2799,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     gitTabSeq,
     gitCommitDraftMessage,
     gitCloning,
+    gitCloneProgress,
+    gitCloneCancelling,
+    applyCloneProgress,
+    resetCloneProgress,
+    cancelGitClone,
     gitConflictFile,
     showGitCommitModal,
     gitCommitInProgress,

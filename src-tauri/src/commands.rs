@@ -213,16 +213,37 @@ pub fn update_settings(
     Ok(updated)
 }
 
+#[derive(Clone, serde::Serialize)]
+struct CloneProgressEvent {
+    line: String,
+}
+
 #[tauri::command]
 pub async fn add_working_copy(
+    app: AppHandle,
     state: State<'_, AppState>,
     path: String,
     username: Option<String>,
     group: Option<String>,
     clone_url: Option<String>,
+    task_id: Option<String>,
 ) -> CmdResult<(WorkspaceConfig, String)> {
     if let Some(url) = clone_url {
-        git::clone_repo(&url, Path::new(&path)).await?;
+        let dest = Path::new(&path);
+        let dest_existed = dest.exists();
+        let task = task_id.as_deref().map(|id| register_task(&state, id));
+        let cancel = task.as_ref().map(|task| task.token());
+        let app_handle = app.clone();
+        let on_line: std::sync::Arc<dyn Fn(String) + Send + Sync> =
+            std::sync::Arc::new(move |line| {
+                let _ = app_handle.emit("git-clone-progress", CloneProgressEvent { line });
+            });
+        if let Err(err) = git::clone_repo_streaming(&url, dest, on_line, cancel).await {
+            if matches!(err, SvnError::Cancelled) && !dest_existed {
+                let _ = std::fs::remove_dir_all(dest);
+            }
+            return Err(err.into());
+        }
     }
     let mut wc = WorkingCopy::open(path, &state.runner, username).await?;
     if let Some(existing) = state.store.load()?.working_copies.into_iter()

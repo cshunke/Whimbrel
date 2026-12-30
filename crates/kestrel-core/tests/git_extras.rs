@@ -21,6 +21,8 @@ fn repo() -> TempDir {
     cli(dir.path(), &["init", "-q", "-b", "main"]);
     cli(dir.path(), &["config", "user.name", "Test Author"]);
     cli(dir.path(), &["config", "user.email", "test@example.com"]);
+    cli(dir.path(), &["config", "core.autocrlf", "false"]);
+    cli(dir.path(), &["config", "core.eol", "lf"]);
     cli(dir.path(), &["config", "commit.gpgSign", "false"]);
     cli(dir.path(), &["config", "core.hooksPath", "/dev/null"]);
     dir
@@ -170,6 +172,28 @@ async fn history_search_supports_message_author_and_code_scopes() {
     assert!(git::history_query(path, false, None, None, 10, 0, Some("x"), Some("bogus"))
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn clone_repo_streaming_reports_cancel() {
+    let source = repo();
+    fs::write(source.path().join("f.txt"), "hello\n").unwrap();
+    cli(source.path(), &["add", "f.txt"]);
+    cli(source.path(), &["commit", "-qm", "init"]);
+    let url = reqwest::Url::from_file_path(source.path()).unwrap().to_string();
+    let dest_root = TempDir::new().unwrap();
+    let dest = dest_root.path().join("cancelled");
+    let cancel: kestrel_core::runner::CancelFlag =
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let err = git::clone_repo_streaming(
+        &url,
+        &dest,
+        std::sync::Arc::new(|_| {}),
+        Some(cancel),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, kestrel_core::SvnError::Cancelled), "{err}");
 }
 
 #[tokio::test]

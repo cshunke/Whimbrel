@@ -87,6 +87,9 @@ describe("Guide entry point wiring", () => {
     expect(settings).toContain('data-guide-control="view-settings-ai"');
     expect(settings).toContain('data-guide-control="control-git-signing-settings"');
     expect(source("components/DiffViewer.vue")).toContain('data-guide-control="control-diff-find"');
+    expect(source("components/AddWorkspaceModal.vue")).toContain(
+      'data-guide-control="control-git-clone-progress"'
+    );
     const resolveDialog = source("components/ResolveConflictsModal.vue");
     expect(resolveDialog).toContain('data-guide-dialog="resolve-conflicts"');
     expect(resolveDialog).toContain('data-guide-control="view-resolve-conflicts-dialog"');
