@@ -249,6 +249,29 @@ pub async fn git_manage(
 }
 
 #[tauri::command]
+pub async fn git_rebase_plan(
+    path: String,
+    base: String,
+    expected_head: String,
+) -> CmdResult<Vec<git::RebaseCommit>> {
+    git::rebase_plan(Path::new(&path), &base, &expected_head)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn git_interactive_rebase(
+    path: String,
+    base: String,
+    expected_head: String,
+    plan: Vec<git::RebaseTodoItem>,
+) -> CmdResult<String> {
+    git::interactive_rebase(Path::new(&path), &base, &expected_head, &plan)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn git_remotes(path: String) -> CmdResult<Vec<git::Remote>> {
     git::remotes(Path::new(&path)).await.map_err(Into::into)
 }

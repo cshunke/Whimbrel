@@ -72,6 +72,8 @@ pub fn run() {
             git_commands::git_worktree_manage,
             git_commands::git_stash_diff,
             git_commands::git_manage,
+            git_commands::git_rebase_plan,
+            git_commands::git_interactive_rebase,
             git_commands::git_action,
             commands::svn_version,
             commands::get_svn_binary_path,

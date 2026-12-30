@@ -78,6 +78,21 @@ export type GitManageRequest =
   | { action: "checkoutCommit" | "cherryPick" | "revert" | "resetSoft" | "resetMixed"; target: string; expectedHead?: string }
   | { action: "continueOperation" | "abortOperation"; target: NonNullable<GitRefs["operation"]>; expectedHead?: string };
 
+export type GitRebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
+
+export interface GitRebaseCommit {
+  id: string;
+  parents: string[];
+  subject: string;
+  originalMessage: string;
+}
+
+export interface GitRebaseTodoItem {
+  id: string;
+  action: GitRebaseAction;
+  message?: string | null;
+}
+
 export interface GitCommit {
   id: string;
   parents: string[];
@@ -162,6 +177,14 @@ export const git = {
   ) => invoke<string>("git_worktree_manage", { path, op, worktreePath, branch, createBranch }),
   manage: (path: string, request: GitManageRequest) =>
     invoke<string>("git_manage", { path, ...request }),
+  rebasePlan: (path: string, base: string, expectedHead: string) =>
+    invoke<GitRebaseCommit[]>("git_rebase_plan", { path, base, expectedHead }),
+  interactiveRebase: (
+    path: string,
+    base: string,
+    expectedHead: string,
+    plan: GitRebaseTodoItem[]
+  ) => invoke<string>("git_interactive_rebase", { path, base, expectedHead, plan }),
   stashDiff: (path: string, id: string) => invoke<DiffResult>("git_stash_diff", { path, id }),
   diff: (path: string, target: GitDiffTarget, ignoreWhitespace: boolean) =>
     invoke<DiffResult>("git_diff", { path, ...target, ignoreWhitespace }),

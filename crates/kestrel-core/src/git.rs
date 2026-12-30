@@ -17,7 +17,10 @@ mod management;
 pub mod oauth;
 pub use diff::{commit_files, commit_patch, diff, staged_patch, working_patch, DiffSource};
 pub use extras::{manage_remote, manage_tag, manage_worktree, remotes, worktrees, Remote, Worktree};
-pub use management::{manage, refs, stash_diff, ManageAction, Refs, Stash};
+pub use management::{
+    interactive_rebase, manage, rebase_plan, refs, stash_diff, ManageAction, RebaseCommit,
+    RebaseTodoItem, Refs, Stash,
+};
 pub use auth::run_askpass_if_requested;
 
 pub type TranscriptSink = Arc<dyn Fn(TranscriptEntry) + Send + Sync>;
@@ -330,6 +333,22 @@ async fn run(path: &Path, args: &[&str]) -> Result<Output> {
 pub(crate) async fn run_logged(path: &Path, args: &[&str]) -> Result<Output> {
     let start = Instant::now();
     let out = command().current_dir(path).args(args).output().await?;
+    emit_transcript(args, Some(path), &out, start.elapsed().as_millis() as u64);
+    checked(out)
+}
+
+pub(crate) async fn run_logged_env(
+    path: &Path,
+    args: &[&str],
+    envs: &[(&str, &str)],
+) -> Result<Output> {
+    let start = Instant::now();
+    let mut cmd = command();
+    cmd.current_dir(path).args(args);
+    for (key, value) in envs {
+        cmd.env(key, value);
+    }
+    let out = cmd.output().await?;
     emit_transcript(args, Some(path), &out, start.elapsed().as_millis() as u64);
     checked(out)
 }
