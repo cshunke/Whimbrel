@@ -64,7 +64,6 @@ export function buildGuideSystemPrompt(
     'Example of the right tone: "Commit saves the changes you checked to the repository; Kestrel asks for a message first." Avoid: "This is the Commit control (op-commit), located in the titlebar, which triggers the commit Operation."',
     'In Simplified Chinese: "提交就是把勾选的改动传到仓库，提交前会让你写说明。" rather than "这是提交按钮（op-commit），位于标题栏……".',
     "Answers must be 1-3 short, natural sentences.",
-    "If earlier conversation is provided, treat the new question as a follow-up: clarify or correct the previous answer in fresh words, with a concrete example if it helps, instead of repeating it.",
     "CLI commands may appear only as explanations of what Kestrel ran or which Operation a command maps to; never instruct the user to run commands in a terminal.",
     AI_OUTPUT_CONTRACT,
     `Return ONLY a JSON object: {"answer":"...","actionId":"<optional allowed id>"}. actionId must be one of: ${actions}. Omit actionId when no button should be offered.`,
@@ -74,27 +73,8 @@ export function buildGuideSystemPrompt(
   ].join("\n");
 }
 
-export interface GuideHistoryTurn {
-  question: string;
-  answer: string;
-}
-
-export function buildGuideUserPrompt(
-  question: string,
-  context?: GuidePromptContext,
-  history: GuideHistoryTurn[] = []
-): string {
-  const lines: string[] = [];
-  const answered = history.filter((turn) => turn.answer.trim().length > 0);
-  if (answered.length > 0) {
-    lines.push("Earlier in this conversation:");
-    for (const turn of answered) {
-      lines.push(`User: ${turn.question.trim()}`);
-      lines.push(`Guide: ${turn.answer.trim()}`);
-    }
-    lines.push("");
-  }
-  lines.push(`Question: ${question.trim()}`);
+export function buildGuideUserPrompt(question: string, context?: GuidePromptContext): string {
+  const lines = [`Question: ${question.trim()}`];
   if (context?.controlLabel) lines.push(`Clicked control: ${context.controlLabel}`);
   if (context?.errorMessage) lines.push(`Visible error: ${context.errorMessage}`);
   if (context?.command) lines.push(`Transcript command: ${context.command}`);

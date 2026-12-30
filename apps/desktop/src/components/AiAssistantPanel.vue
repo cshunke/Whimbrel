@@ -267,9 +267,10 @@ function visibleTextForAssistant(m: {
 </script>
 
 <template>
+  <Transition name="ai-panel">
   <aside
     v-if="assistant.showPanel"
-    class="shrink-0 h-full border-l flex flex-col overflow-hidden"
+    class="ai-panel shrink-0 h-full border-l flex flex-col overflow-hidden"
     style="width: 360px; background: var(--bg-window); border-color: var(--border)"
   >
     <!-- Header -->
@@ -478,9 +479,26 @@ function visibleTextForAssistant(m: {
       </div>
     </div>
   </aside>
+  </Transition>
 </template>
 
 <style scoped>
+.ai-panel-enter-active,
+.ai-panel-leave-active {
+  transition: margin-right 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+  will-change: margin-right, opacity;
+}
+.ai-panel-enter-from,
+.ai-panel-leave-to {
+  margin-right: -360px;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-panel-enter-active,
+  .ai-panel-leave-active {
+    transition: none;
+  }
+}
 .ai-markdown :deep(.ai-inline) {
   padding: 1px 4px;
   border-radius: 4px;

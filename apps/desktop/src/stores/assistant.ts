@@ -81,6 +81,25 @@ export const useAssistantStore = defineStore("assistant", () => {
     nearBottom.value = true;
   }
 
+  function startFromGuide(
+    history: Array<{ question: string; answer: string }>,
+    question: string
+  ): boolean {
+    const trimmed = question.trim();
+    if (!trimmed) return false;
+    const ws = useWorkspaceStore();
+    if (!ws.ensureAiConfigured()) return false;
+    clearChat();
+    for (const turn of history) {
+      const answer = turn.answer.trim();
+      if (!answer) continue;
+      messages.value.push({ id: uid(), role: "user", content: turn.question.trim() });
+      messages.value.push({ id: uid(), role: "assistant", content: answer });
+    }
+    showPanel.value = true;
+    return send(trimmed);
+  }
+
   function clearChat() {
     stop();
     messages.value = [];
@@ -488,6 +507,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     resumeFollow,
     stop,
     clearChat,
+    startFromGuide,
     send,
     toolLabel,
   };

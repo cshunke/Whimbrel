@@ -146,23 +146,13 @@ describe("core view SSR mount smoke tests", () => {
         answer: "Update syncs the working copy with the repository.",
         actionId: "update-workspace",
         error: null,
-        turns: [
-          {
-            question: "What is Update?",
-            answer: "Update pulls the latest changes.",
-            actionId: null,
-            error: null,
-          },
-        ],
       };
       const html = await render();
       expect(html).toContain("Guide");
-      expect(html).toContain("What is Update?");
-      expect(html).toContain("Update pulls the latest changes.");
       expect(html).toContain("Update syncs the working copy with the repository.");
       expect(html).toContain("Update working copy");
       expect(html).not.toContain("Do it");
-      expect(html).toContain("Still unclear? Ask a follow-up…");
+      expect(html).toContain("Still unclear? Continue in the AI chat…");
 
       guide.panel = {
         loading: false,
@@ -170,7 +160,6 @@ describe("core view SSR mount smoke tests", () => {
         answer: "I don't know.",
         actionId: "not-a-whitelisted-action",
         error: null,
-        turns: [],
       };
       const unknownHtml = await render();
       expect(unknownHtml).toContain("I don&#039;t know.");
@@ -182,7 +171,6 @@ describe("core view SSR mount smoke tests", () => {
         answer: "",
         actionId: null,
         error: "AI request failed",
-        turns: [],
       };
       const errorHtml = await render();
       expect(errorHtml).toContain("AI request failed");
