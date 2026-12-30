@@ -3,7 +3,7 @@ import { onBeforeUnmount, watch } from "vue";
 import { HelpCircle } from "lucide-vue-next";
 import { useGuideStore } from "@/stores/guide";
 import { useI18n } from "@/lib/i18n";
-import { GUIDE_TARGET_SELECTOR, guideContextFromElement } from "@/lib/guidePick";
+import { guideContextFromElement, guidePickTargetElement } from "@/lib/guidePick";
 
 const guide = useGuideStore();
 const { t } = useI18n();
@@ -19,8 +19,7 @@ function clearHighlight() {
 
 function hostFor(target: EventTarget | null): Element | null {
   if (typeof Element === "undefined" || !(target instanceof Element)) return null;
-  if (target.closest("[data-guide-pick-toggle]")) return null;
-  return target.closest(GUIDE_TARGET_SELECTOR);
+  return guidePickTargetElement(target) as Element | null;
 }
 
 function onPointerMove(e: Event) {
@@ -44,14 +43,13 @@ function onSwallow(e: Event) {
   e.preventDefault();
   e.stopPropagation();
   if (e.type !== "click") return;
-  const host = hostFor(e.target);
   clearHighlight();
-  const context = host ? guideContextFromElement(host) : null;
-  if (!context) {
-    guide.stopPicking();
-    return;
-  }
-  void guide.askPicked(context);
+  const context =
+    typeof Element !== "undefined" && e.target instanceof Element
+      ? guideContextFromElement(e.target)
+      : null;
+  // Clicking anywhere explains the best matching target, falling back to the active view.
+  void guide.askPicked(context ?? {});
 }
 
 function onKeyDown(e: KeyboardEvent) {

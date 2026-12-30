@@ -5,6 +5,7 @@ import {
   findGuideEntryByLabel,
   guideContextFromElement,
   guidePickQuestionKey,
+  guidePickTargetElement,
   type GuidePickElement,
 } from "./guidePick";
 
@@ -13,6 +14,7 @@ type FakeElement = GuidePickElement & { parentElement: FakeElement | null };
 interface FakeOptions {
   interactive?: boolean;
   text?: string | null;
+  iconClass?: string;
 }
 
 function el(
@@ -38,8 +40,17 @@ function el(
           ? node
           : parent?.closest(selector) ?? null;
       }
+      if (selector === "[data-git-change-row]") {
+        return attrs["data-git-change-row"] !== undefined
+          ? node
+          : parent?.closest(selector) ?? null;
+      }
       return null;
     },
+    querySelector: (selector: string) =>
+      selector.includes("lucide-") && opts.iconClass
+        ? el({ class: opts.iconClass })
+        : null,
   };
   return node;
 }
@@ -182,6 +193,36 @@ describe("guideContextFromElement", () => {
   it("resolves a standalone labelled button without a view ancestor", () => {
     const revert = el({ title: "Revert" }, null, { interactive: true });
     expect(guideContextFromElement(revert)).toEqual({ control: "op-revert" });
+  });
+
+  it("picks the clicked control for hover highlighting over its ancestor view", () => {
+    const view = el({ "data-guide-view": "git-changes" });
+    const button = el({ title: "Push" }, view, { interactive: true });
+    expect(guidePickTargetElement(button)).toBe(button);
+    expect(guidePickTargetElement(view)).toBe(view);
+    expect(guidePickTargetElement(null)).toBeNull();
+    expect(guidePickTargetElement(el({ "data-guide-pick-toggle": "" }))).toBeNull();
+  });
+
+  it("ignores file-path labels on clickable content rows and keeps the view context", () => {
+    const view = el({ "data-guide-view": "git-changes" });
+    const row = el({ "data-git-change-row": "working:src/app.ts" }, view);
+    const fileButton = el({ title: "src/app.ts" }, row, {
+      interactive: true,
+      text: "app.ts src",
+    });
+    expect(guideContextFromElement(fileButton)).toEqual({ view: "git-changes" });
+  });
+
+  it("uses placeholder text or the icon name when a button has no title or text", () => {
+    const input = el({ placeholder: "Search files" }, null, { interactive: true });
+    expect(guideContextFromElement(input)).toEqual({ control: "control-svn-search" });
+
+    const iconButton = el({}, null, {
+      interactive: true,
+      iconClass: "lucide lucide-file-clock-icon lucide-file-clock",
+    });
+    expect(guideContextFromElement(iconButton)).toEqual({ controlLabel: "file clock" });
   });
 });
 

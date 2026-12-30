@@ -85,7 +85,8 @@ describe("Guide entry point wiring", () => {
     expect(picker).toContain("data-guide-pick-toggle");
     expect(picker).toContain("guide.togglePicking()");
     expect(picker).toContain("guideContextFromElement");
-    expect(picker).toContain("guide.askPicked");
+    expect(picker).toContain("guidePickTargetElement");
+    expect(picker).toContain("guide.askPicked(context ?? {})");
 
     const app = source("App.vue");
     expect(app).toContain("<GuidePicker");

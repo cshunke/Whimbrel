@@ -13,6 +13,7 @@ export const GUIDE_INTERACTIVE_SELECTOR =
 export interface GuidePickElement {
   getAttribute(name: string): string | null;
   closest(selector: string): GuidePickElement | null;
+  querySelector?(selector: string): GuidePickElement | null;
   parentElement?: GuidePickElement | null;
   textContent?: string | null;
 }
@@ -95,14 +96,43 @@ export function findGuideEntryByLabel(
   return pickBest(relevant) ?? pickBest(candidates);
 }
 
-function accessibleLabel(el: GuidePickElement): string | null {
-  for (const attribute of ["title", "aria-label"]) {
-    const value = el.getAttribute(attribute)?.trim();
-    if (value) return value;
+function cleanControlLabel(raw: string | null | undefined): string | null {
+  const text = (raw ?? "").replace(/\s+/g, " ").trim();
+  if (!text || text.length > 60) return null;
+  // File paths / filenames are row content, not control names.
+  if (/[\\/]/.test(text) || /→/.test(text)) return null;
+  if (text.split(/\s+/).some((token) => /\.[A-Za-z0-9]{1,8}$/.test(token))) return null;
+  return text;
+}
+
+function iconNameLabel(el: GuidePickElement): string | null {
+  const svg = el.querySelector?.("svg[class*='lucide-']") ?? null;
+  if (!svg) return null;
+  const classes = svg.getAttribute("class") ?? "";
+  for (const name of classes.matchAll(/\blucide-([a-z0-9-]+)\b/g)) {
+    if (name[1] === "icon" || name[1].endsWith("-icon")) continue;
+    return name[1].replace(/-/g, " ");
   }
-  const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
-  if (!text) return null;
-  return text.length > 80 ? text.slice(0, 80) : text;
+  return null;
+}
+
+function accessibleLabel(el: GuidePickElement): string | null {
+  for (const attribute of ["title", "aria-label", "placeholder", "alt"]) {
+    const label = cleanControlLabel(el.getAttribute(attribute));
+    if (label) return label;
+  }
+  const text = cleanControlLabel(el.textContent);
+  if (text) return text;
+  return iconNameLabel(el);
+}
+
+/** The element that will be explained and highlighted for a pointer target. */
+export function guidePickTargetElement(
+  target: GuidePickElement | null
+): GuidePickElement | null {
+  if (!target) return null;
+  if (target.closest("[data-guide-pick-toggle]")) return null;
+  return target.closest(GUIDE_INTERACTIVE_SELECTOR) ?? target.closest(GUIDE_TARGET_SELECTOR);
 }
 
 /**
@@ -128,7 +158,11 @@ export function guideContextFromElement(
   }
 
   const interactive = target.closest(GUIDE_INTERACTIVE_SELECTOR);
-  if (interactive && !interactive.getAttribute("data-guide-control")) {
+  if (
+    interactive &&
+    !interactive.getAttribute("data-guide-control") &&
+    !interactive.closest("[data-git-change-row]")
+  ) {
     const label = accessibleLabel(interactive);
     if (label) {
       const inferred = findGuideEntryByLabel(label, context);
