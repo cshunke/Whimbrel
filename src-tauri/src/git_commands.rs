@@ -190,6 +190,8 @@ pub async fn git_history(
     file_path: Option<String>,
     limit: Option<usize>,
     skip: Option<usize>,
+    search: Option<String>,
+    search_mode: Option<String>,
 ) -> CmdResult<Vec<git::Commit>> {
     git::history_query(
         Path::new(&path),
@@ -198,6 +200,8 @@ pub async fn git_history(
         file_path.as_deref(),
         limit.unwrap_or(100),
         skip.unwrap_or(0),
+        search.as_deref(),
+        search_mode.as_deref(),
     )
     .await
     .map_err(Into::into)

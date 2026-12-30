@@ -80,6 +80,7 @@ watch(histScrollEl, (el) => {
 onBeforeUnmount(() => {
   disposed = true;
   if (histScrollRaf) cancelAnimationFrame(histScrollRaf);
+  if (searchTimer) clearTimeout(searchTimer);
   histResizeObs?.disconnect();
   store.setLocalModal("git-tag", false);
   store.setLocalModal("git-rebase", false);
@@ -87,6 +88,23 @@ onBeforeUnmount(() => {
 
 const allBranches = ref(false);
 const query = ref("");
+const searchMode = ref<"message" | "author" | "code">("message");
+const appliedQuery = ref("");
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+watch(query, (value) => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchTimer = null;
+    appliedQuery.value = value.trim();
+  }, 250);
+});
+function submitSearch() {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+  appliedQuery.value = query.value.trim();
+}
 const searchLabel = computed(() => t("gitHistorySearchPlaceholder"));
 const refName = computed(() => props.refFilter.replace(/^refs\/(heads|remotes|tags)\//, ""));
 const pageSize = computed(() => Math.max(20, Math.min(500, store.config.settings.defaultLogLimit || 100)));
@@ -115,7 +133,9 @@ async function fetchHistory(append = false) {
       props.refFilter || undefined,
       props.fileFilter || undefined,
       limit,
-      skip
+      skip,
+      appliedQuery.value || undefined,
+      appliedQuery.value ? searchMode.value : undefined
     );
     if (disposed || seq !== loadSeq) return;
     history.value = append ? [...history.value, ...batch] : batch;
@@ -144,6 +164,8 @@ watch(
     () => props.status.branch,
     () => store.gitRefreshKey,
     refsSignature,
+    appliedQuery,
+    searchMode,
   ],
   ([p, r, f, a], [prevP, prevR, prevF, prevA]) => {
     if (p !== prevP || r !== prevR || f !== prevF || a !== prevA) {
@@ -226,18 +248,16 @@ const remoteNames = computed(() => {
 });
 
 const graph = computed(() => {
-  const term = query.value.trim().toLowerCase();
-  const entries = (history.value ?? []).filter((entry) =>
-    !term || [entry.author, entry.id, entry.subject, entry.body ?? ""].some((text) => text.toLowerCase().includes(term))
-  );
+  const entries = history.value ?? [];
   const visible = new Set(entries.map((entry) => entry.id));
+  const searching = appliedQuery.value.length > 0;
   // During search, hidden parents must not leave dangling lanes through unrelated matches.
   return layoutHistory(
     entries.map((commit) => ({
       commit,
       pills: parseCommitRefs(commit.refs, remoteNames.value),
       id: commit.id,
-      parents: term ? commit.parents.filter((id) => visible.has(id)) : commit.parents,
+      parents: searching ? commit.parents.filter((id) => visible.has(id)) : commit.parents,
     }))
   );
 });
@@ -372,8 +392,25 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
     >
       <label class="search flex flex-1 min-w-40 items-center gap-2 rounded-md border px-2 py-1">
         <Search class="size-3.5 shrink-0 muted" />
-        <input v-model="query" type="search" class="w-full min-w-0 outline-none bg-transparent" :placeholder="searchLabel" :aria-label="searchLabel" />
+        <input
+          v-model="query"
+          type="search"
+          class="w-full min-w-0 outline-none bg-transparent"
+          :placeholder="searchLabel"
+          :aria-label="searchLabel"
+          @keydown.enter.prevent="submitSearch"
+        />
       </label>
+      <select
+        v-model="searchMode"
+        class="scope rounded-md border px-1.5 py-1 outline-none"
+        :aria-label="t('gitHistorySearchModeLabel')"
+        :title="t('gitHistorySearchModeLabel')"
+      >
+        <option value="message">{{ t("gitHistorySearchModeMessage") }}</option>
+        <option value="author">{{ t("gitHistorySearchModeAuthor") }}</option>
+        <option value="code">{{ t("gitHistorySearchModeCode") }}</option>
+      </select>
       <button
         v-if="fileFilter"
         class="chip flex items-center gap-1 max-w-[40%] rounded px-2 py-1"

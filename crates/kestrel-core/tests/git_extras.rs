@@ -42,16 +42,16 @@ async fn history_pagination_and_single_file_filter() {
     cli(path, &["add", "a.txt"]);
     cli(path, &["commit", "-qm", "c3"]);
 
-    let page1 = git::history_query(path, false, None, None, 2, 0).await.unwrap();
+    let page1 = git::history_query(path, false, None, None, 2, 0, None, None).await.unwrap();
     assert_eq!(page1.len(), 2);
     assert_eq!(page1[0].subject, "c3");
     assert_eq!(page1[1].subject, "c2");
 
-    let page2 = git::history_query(path, false, None, None, 2, 2).await.unwrap();
+    let page2 = git::history_query(path, false, None, None, 2, 2, None, None).await.unwrap();
     assert_eq!(page2.len(), 1);
     assert_eq!(page2[0].subject, "c1");
 
-    let only_a = git::history_query(path, false, None, Some("a.txt"), 10, 0)
+    let only_a = git::history_query(path, false, None, Some("a.txt"), 10, 0, None, None)
         .await
         .unwrap();
     assert_eq!(only_a.len(), 2);
@@ -112,4 +112,62 @@ async fn remotes_tags_and_worktrees_end_to_end() {
     // Remove remote
     git::manage_remote(path, "remove", "origin", None).await.unwrap();
     assert!(git::remotes(path).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn history_search_supports_message_author_and_code_scopes() {
+    let dir = repo();
+    let path = dir.path();
+
+    cli(path, &["config", "user.name", "Alice"]);
+    fs::write(path.join("a.txt"), "one\n").unwrap();
+    cli(path, &["add", "a.txt"]);
+    cli(path, &["commit", "-qm", "fix parser"]);
+
+    cli(path, &["config", "user.name", "Bob"]);
+    fs::write(path.join("b.txt"), "two\n").unwrap();
+    cli(path, &["add", "b.txt"]);
+    cli(path, &["commit", "-qm", "docs update"]);
+
+    cli(path, &["config", "user.name", "Alice"]);
+    fs::write(path.join("a.txt"), "needle\n").unwrap();
+    cli(path, &["add", "a.txt"]);
+    cli(path, &["commit", "-qm", "rewrite a"]);
+
+    let message = git::history_query(path, false, None, None, 10, 0, Some("PARSER"), Some("message"))
+        .await
+        .unwrap();
+    assert_eq!(
+        message.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(),
+        vec!["fix parser"]
+    );
+
+    let author = git::history_query(path, false, None, None, 10, 0, Some("bob"), Some("author"))
+        .await
+        .unwrap();
+    assert_eq!(
+        author.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(),
+        vec!["docs update"]
+    );
+
+    let code = git::history_query(path, false, None, None, 10, 0, Some("needle"), Some("code"))
+        .await
+        .unwrap();
+    assert_eq!(
+        code.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(),
+        vec!["rewrite a"]
+    );
+
+    let paged = git::history_query(path, false, None, None, 1, 1, Some("a"), Some("message"))
+        .await
+        .unwrap();
+    assert_eq!(paged.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), vec!["docs update"]);
+
+    let all = git::history_query(path, false, None, None, 10, 0, Some("  "), Some("bogus"))
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 3);
+    assert!(git::history_query(path, false, None, None, 10, 0, Some("x"), Some("bogus"))
+        .await
+        .is_err());
 }

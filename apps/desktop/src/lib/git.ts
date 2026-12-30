@@ -194,8 +194,20 @@ export const git = {
     refName?: string,
     filePath?: string,
     limit?: number,
-    skip?: number
-  ) => invoke<GitCommit[]>("git_history", { path, allBranches, refName, filePath, limit, skip }),
+    skip?: number,
+    search?: string,
+    searchMode?: "message" | "author" | "code"
+  ) =>
+    invoke<GitCommit[]>("git_history", {
+      path,
+      allBranches,
+      refName,
+      filePath,
+      limit,
+      skip,
+      search,
+      searchMode,
+    }),
   commitFiles: (path: string, commit: string) =>
     invoke<string[]>("git_commit_files", { path, commit }),
   blame: (path: string, file: string) => invoke<GitBlameLine[]>("git_blame", { path, file }),

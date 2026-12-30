@@ -155,7 +155,11 @@ export const gitMessages = {
     gitMergeNoFfLabel: "Create a merge commit even if fast-forward is possible (--no-ff)",
 
     // Git history view
-    gitHistorySearchPlaceholder: "Search author, hash or subject",
+    gitHistorySearchPlaceholder: "Search full history…",
+    gitHistorySearchModeLabel: "Search in",
+    gitHistorySearchModeMessage: "Messages",
+    gitHistorySearchModeAuthor: "Author",
+    gitHistorySearchModeCode: "Code changes",
     gitHistoryLoading: "Loading history…",
     gitCommitHashCopied: "Commit hash copied",
     gitClearRefFilter: "Clear ref filter",
@@ -479,7 +483,11 @@ export const gitMessages = {
     gitMergeNoFfLabel: "即使可以快进也创建合并提交 (--no-ff)",
 
     // Git history view
-    gitHistorySearchPlaceholder: "搜索作者、哈希或提交说明",
+    gitHistorySearchPlaceholder: "搜索全部历史…",
+    gitHistorySearchModeLabel: "搜索范围",
+    gitHistorySearchModeMessage: "提交说明",
+    gitHistorySearchModeAuthor: "作者",
+    gitHistorySearchModeCode: "代码改动",
     gitHistoryLoading: "加载历史…",
     gitCommitHashCopied: "已复制提交哈希",
     gitClearRefFilter: "清除引用筛选",

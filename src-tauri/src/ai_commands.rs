@@ -61,7 +61,7 @@ pub async fn generate_commit_message(
         if patch.trim().is_empty() {
             return Err(SvnError::Git("No staged changes".into()).into());
         }
-        let history = git::history_query(Path::new(&wc_path), false, None, None, 12, 0)
+        let history = git::history_query(Path::new(&wc_path), false, None, None, 12, 0, None, None)
             .await
             .unwrap_or_default()
             .into_iter()

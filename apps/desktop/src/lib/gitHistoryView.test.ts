@@ -17,9 +17,12 @@ it("requests the first page of history as soon as the view opens", async () => {
       disabled: false,
     });
     app.use(createPinia());
-    await renderToString(app);
+    const html = await renderToString(app);
     expect(history).toHaveBeenCalledOnce();
     expect(history.mock.calls[0][0]).toBe("/repo");
+    expect(html).toContain(t("gitHistorySearchModeMessage"));
+    expect(html).toContain(t("gitHistorySearchModeAuthor"));
+    expect(html).toContain(t("gitHistorySearchModeCode"));
   } finally {
     history.mockRestore();
     vi.unstubAllGlobals();

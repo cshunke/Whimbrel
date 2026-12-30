@@ -554,7 +554,7 @@ pub async fn status(path: &Path) -> Result<Status> {
 }
 
 pub async fn history(path: &Path, all_branches: bool) -> Result<Vec<Commit>> {
-    history_query(path, all_branches, None, None, 100, 0).await
+    history_query(path, all_branches, None, None, 100, 0, None, None).await
 }
 
 pub async fn history_for_ref(
@@ -562,7 +562,7 @@ pub async fn history_for_ref(
     all_branches: bool,
     ref_name: Option<&str>,
 ) -> Result<Vec<Commit>> {
-    history_query(path, all_branches, ref_name, None, 100, 0).await
+    history_query(path, all_branches, ref_name, None, 100, 0, None, None).await
 }
 
 pub async fn history_query(
@@ -572,6 +572,8 @@ pub async fn history_query(
     file_path: Option<&str>,
     limit: usize,
     skip: usize,
+    search: Option<&str>,
+    search_mode: Option<&str>,
 ) -> Result<Vec<Commit>> {
     let limit = limit.clamp(1, 500);
     let limit_arg = format!("-{limit}");
@@ -587,6 +589,31 @@ pub async fn history_query(
         "-z",
         "--format=%H%x00%P%x00%D%x00%s%x00%b%x00%an%x00%aI",
     ];
+    let query = search.map(str::trim).filter(|s| !s.is_empty());
+    if let Some(query) = query {
+        match search_mode.unwrap_or("message") {
+            "message" => {
+                args.extend([
+                    "--regexp-ignore-case",
+                    "--fixed-strings",
+                    "--grep",
+                    query,
+                ]);
+            }
+            "author" => {
+                args.extend([
+                    "--regexp-ignore-case",
+                    "--fixed-strings",
+                    "--author",
+                    query,
+                ]);
+            }
+            "code" => {
+                args.extend(["-S", query]);
+            }
+            _ => return Err(SvnError::Git("Invalid history search mode".into())),
+        }
+    }
     let file_clean = file_path.filter(|s| !s.is_empty());
     if let Some(f) = file_clean {
         validate_file(f)?;
