@@ -30,6 +30,9 @@ struct GitRuntimeConfig {
     binary: String,
     pull_mode: String,
     auto_prune: bool,
+    sign_commits: bool,
+    signing_format: String,
+    signing_key: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +53,9 @@ fn runtime_config() -> &'static RwLock<GitRuntimeConfig> {
             binary: detect_git_binary(),
             pull_mode: "ff-only".into(),
             auto_prune: false,
+            sign_commits: false,
+            signing_format: "gpg".into(),
+            signing_key: String::new(),
         })
     })
 }
@@ -77,6 +83,17 @@ pub fn configure(custom_binary: Option<String>, pull_mode: String, auto_prune: b
         cfg.binary = binary;
         cfg.pull_mode = mode;
         cfg.auto_prune = auto_prune;
+    }
+}
+
+pub fn configure_signing(enabled: bool, format: String, key: Option<String>) {
+    if let Ok(mut cfg) = runtime_config().write() {
+        cfg.sign_commits = enabled;
+        cfg.signing_format = match format.as_str() {
+            "ssh" => "ssh".into(),
+            _ => "gpg".into(),
+        };
+        cfg.signing_key = key.unwrap_or_default().trim().to_string();
     }
 }
 
@@ -283,6 +300,18 @@ pub fn set_askpass_helper(path: Option<PathBuf>) {
 fn command() -> Command {
     let mut cmd = Command::new(binary());
     crate::process::hide_console_tokio(&mut cmd);
+    if let Ok(cfg) = runtime_config().read() {
+        if cfg.sign_commits {
+            cmd.arg("-c").arg("commit.gpgsign=true");
+            if cfg.signing_format == "ssh" {
+                cmd.arg("-c").arg("gpg.format=ssh");
+            }
+            if !cfg.signing_key.is_empty() {
+                cmd.arg("-c")
+                    .arg(format!("user.signingkey={}", cfg.signing_key));
+            }
+        }
+    }
     cmd.arg("--literal-pathspecs")
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")

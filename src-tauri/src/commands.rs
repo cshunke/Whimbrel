@@ -202,6 +202,11 @@ pub fn update_settings(
         settings.git_pull_mode.clone(),
         settings.git_auto_prune,
     );
+    git::configure_signing(
+        settings.git_sign_commits,
+        settings.git_signing_format.clone(),
+        settings.git_signing_key.clone(),
+    );
     if !settings.auto_watch {
         state.watcher.stop();
     }
@@ -957,6 +962,11 @@ pub fn import_workspace_config(
         cfg.settings.git_binary.clone(),
         cfg.settings.git_pull_mode.clone(),
         cfg.settings.git_auto_prune,
+    );
+    git::configure_signing(
+        cfg.settings.git_sign_commits,
+        cfg.settings.git_signing_format.clone(),
+        cfg.settings.git_signing_key.clone(),
     );
     if !cfg.settings.auto_watch {
         state.watcher.stop();

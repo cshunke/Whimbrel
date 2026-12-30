@@ -846,6 +846,48 @@ function editAccount(params: {
               />
             </div>
 
+            <div class="setting-row" data-guide-control="control-git-signing-settings">
+              <div class="pr-4">
+                <div class="setting-label">{{ t("gitSigningLabel") }}</div>
+                <div class="setting-desc">{{ t("gitSigningDesc") }}</div>
+              </div>
+              <input
+                type="checkbox"
+                class="w-4 h-4 shrink-0"
+                style="accent-color: var(--accent)"
+                :checked="Boolean(settings.gitSignCommits)"
+                @change="patch({ gitSignCommits: ($event.target as HTMLInputElement).checked })"
+              />
+            </div>
+            <template v-if="settings.gitSignCommits">
+              <div class="setting-row">
+                <div class="pr-4">
+                  <div class="setting-label">{{ t("gitSigningFormatLabel") }}</div>
+                </div>
+                <AppSelect
+                  :model-value="settings.gitSigningFormat || 'gpg'"
+                  :options="[
+                    { value: 'gpg', label: t('gitSigningFormatGpg') },
+                    { value: 'ssh', label: t('gitSigningFormatSsh') },
+                  ]"
+                  @update:model-value="patch({ gitSigningFormat: $event as AppSettings['gitSigningFormat'] })"
+                />
+              </div>
+              <div class="setting-row">
+                <div class="pr-4">
+                  <div class="setting-label">{{ t("gitSigningKeyLabel") }}</div>
+                </div>
+                <input
+                  type="text"
+                  class="w-64 px-3 py-1.5 rounded-md border text-[13px] font-mono-code outline-none"
+                  style="background: var(--bg-window); border-color: var(--border)"
+                  :value="settings.gitSigningKey || ''"
+                  :placeholder="t('gitSigningKeyPlaceholder')"
+                  @input="patch({ gitSigningKey: ($event.target as HTMLInputElement).value.trim() || null })"
+                />
+              </div>
+            </template>
+
             <!-- Global Git Identity (~/.gitconfig) -->
             <div class="pt-3 border-t space-y-3" style="border-color: var(--border)">
               <div>

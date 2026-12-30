@@ -28,6 +28,11 @@ pub fn run() {
         loaded_settings.git_pull_mode,
         loaded_settings.git_auto_prune,
     );
+    git::configure_signing(
+        loaded_settings.git_sign_commits,
+        loaded_settings.git_signing_format,
+        loaded_settings.git_signing_key,
+    );
     git::set_askpass_helper(std::env::current_exe().ok());
     let transcript_runner = runner.clone();
     git::set_transcript_sink(Arc::new(move |entry| {

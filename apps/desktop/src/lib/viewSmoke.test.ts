@@ -48,6 +48,7 @@ describe("core view SSR mount smoke tests", () => {
     const html = await renderToString(app);
     expect(html).toContain("src/app.ts");
     expect(html).toContain("whitespace-pre-wrap break-words");
+    expect(html).toContain('data-guide-control="control-diff-find"');
   });
 
   it("applies wrap to unified diffs", async () => {

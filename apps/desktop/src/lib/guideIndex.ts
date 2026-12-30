@@ -633,6 +633,26 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
   },
 
   {
+    id: "control-git-signing-settings",
+    kind: "control",
+    name: "Git commit signing",
+    what: "Settings for GPG or SSH signing of Git commits.",
+    where: "Settings → Git.",
+    effect: "When enabled, Git runs with commit.gpgsign=true plus the chosen format/signing key for commits, amends, and rewritten commits; failures surface through normal error handling.",
+    contexts: ["settings"],
+    keywords: ["sign commit", "gpg", "ssh signing", "commit signing", "签名提交", "签名"],
+  },
+  {
+    id: "control-diff-find",
+    kind: "control",
+    name: "Find in diff",
+    what: "Search box for the current text diff.",
+    where: "Diff viewer toolbar, or press ⌘F / Ctrl+F while a diff is visible.",
+    effect: "Highlights literal matches across unified, side-by-side, and unchanged-file previews; Enter / Shift+Enter or the arrows jump between matching rows, Escape closes the search.",
+    contexts: ["svn-changes", "svn-log", "svn-blame", "git-changes", "git-history", "git-blame"],
+    keywords: ["find", "search diff", "查找", "差异查找"],
+  },
+  {
     id: "control-git-history-search",
     vcs: "git",
     kind: "control",

@@ -50,6 +50,9 @@ export interface AppSettings {
   gitBinary?: string | null;
   gitPullMode?: "ff-only" | "merge" | "rebase";
   gitAutoPrune?: boolean;
+  gitSignCommits?: boolean;
+  gitSigningFormat?: "gpg" | "ssh";
+  gitSigningKey?: string | null;
   externalDiffTool?: string | null;
   externalMergeTool?: string | null;
   terminalApp?: string | null;

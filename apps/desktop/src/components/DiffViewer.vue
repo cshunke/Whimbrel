@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   Check,
   ChevronDown,
@@ -13,12 +13,16 @@ import {
   Image as ImageIcon,
   Loader2,
   Rows2,
+  Search,
   WrapText,
+  X,
 } from "lucide-vue-next";
 import {
   buildSplitRows,
   computeDiffStats,
+  findSearchMatches,
   highlightCodeLine,
+  highlightSearchHtml,
   parseUnifiedDiff,
   resolveSplitRowInlineDiff,
 } from "@/lib/diff";
@@ -45,6 +49,10 @@ const props = defineProps<{
 
 const mode = ref<"split" | "unified">(store.config.settings.defaultDiffMode || "split");
 const wrapLines = ref(true);
+const searchOpen = ref(false);
+const searchQuery = ref("");
+const activeSearchIdx = ref(0);
+const searchInput = ref<HTMLInputElement | null>(null);
 watch(
   () => store.config.settings.defaultDiffMode,
   (val) => {
@@ -230,6 +238,7 @@ watch(scrollContainer, (el) => {
 watch([() => props.diff, mode], () => {
   scrollTop.value = 0;
   activeHunkIdx.value = 0;
+  activeSearchIdx.value = 0;
   resetGeometry();
   const el = scrollContainer.value;
   if (el) el.scrollTop = 0;
@@ -252,6 +261,7 @@ watch(paneWidth, () => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onWindowKeydown);
   if (scrollRaf) cancelAnimationFrame(scrollRaf);
   if (measureRaf) cancelAnimationFrame(measureRaf);
   if (copiedTimer) clearTimeout(copiedTimer);
@@ -378,6 +388,110 @@ function jumpHunk(delta: 1 | -1) {
   applyScrollTop(Math.max(0, offset - HUNK_SCROLL_MARGIN));
   scheduleMeasure();
 }
+
+const searchableRows = computed<string[]>(() => {
+  switch (viewKind.value) {
+    case "plain":
+      return plainLines.value;
+    case "split":
+      return splitRows.value.map((row) =>
+        row.kind === "hunk" ? "" : `${row.leftText}\n${row.rightText}`
+      );
+    case "unified":
+      return unifiedLines.value.map((line) =>
+        line.kind === "context" || line.kind === "add" || line.kind === "del"
+          ? line.text
+          : ""
+      );
+    default:
+      return [];
+  }
+});
+
+const searchRows = computed(() =>
+  findSearchMatches(searchableRows.value, searchQuery.value)
+);
+
+const activeSearchRow = computed(() =>
+  searchRows.value.length > 0
+    ? searchRows.value[Math.min(activeSearchIdx.value, searchRows.value.length - 1)]
+    : -1
+);
+
+function lineMatchesSearch(text: string): boolean {
+  const needle = searchQuery.value.trim().toLowerCase();
+  return Boolean(needle) && text.toLowerCase().includes(needle);
+}
+
+function renderCodeLine(text: string): string {
+  return lineMatchesSearch(text)
+    ? highlightSearchHtml(text, searchQuery.value)
+    : highlightCodeLine(text);
+}
+
+function scrollToSearchMatch() {
+  const rows = searchRows.value;
+  if (rows.length === 0) return;
+  const idx = ((activeSearchIdx.value % rows.length) + rows.length) % rows.length;
+  activeSearchIdx.value = idx;
+  const offset = scrollOffsetForRow(
+    rows[idx],
+    activeRowCount.value,
+    rowHeights,
+    appliedEstimate
+  );
+  applyScrollTop(Math.max(0, offset - 24));
+  scheduleMeasure();
+}
+
+function jumpSearch(delta: 1 | -1) {
+  if (searchRows.value.length === 0) return;
+  activeSearchIdx.value =
+    (activeSearchIdx.value + delta + searchRows.value.length) % searchRows.value.length;
+  scrollToSearchMatch();
+}
+
+function openSearch() {
+  if (viewKind.value === "none") return;
+  searchOpen.value = true;
+  nextTick(() => {
+    searchInput.value?.focus();
+    searchInput.value?.select();
+  });
+}
+
+function closeSearch() {
+  searchOpen.value = false;
+  searchQuery.value = "";
+  activeSearchIdx.value = 0;
+}
+
+watch(searchQuery, () => {
+  activeSearchIdx.value = 0;
+  nextTick(() => scrollToSearchMatch());
+});
+
+function onSearchKeydown(event: KeyboardEvent) {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    jumpSearch(event.shiftKey ? -1 : 1);
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeSearch();
+  }
+}
+
+function onWindowKeydown(event: KeyboardEvent) {
+  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return;
+  const el = scrollContainer.value;
+  if (!el || el.getBoundingClientRect().width === 0) return;
+  if (viewKind.value === "none") return;
+  event.preventDefault();
+  openSearch();
+}
+
+onMounted(() => window.addEventListener("keydown", onWindowKeydown));
 </script>
 
 <template>
@@ -423,6 +537,61 @@ function jumpHunk(delta: 1 | -1) {
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
+        <div
+          v-if="searchOpen && viewKind !== 'none'"
+          class="flex items-center gap-1 px-1.5 h-6 rounded-md border"
+          style="background: var(--bg-surface); border-color: var(--border)"
+          data-guide-control="control-diff-find"
+        >
+          <Search class="w-3 h-3 shrink-0" style="color: var(--text-muted)" />
+          <input
+            ref="searchInput"
+            v-model="searchQuery"
+            type="search"
+            class="w-28 min-w-0 bg-transparent outline-none text-[11px]"
+            :placeholder="t('diffFindPlaceholder')"
+            :aria-label="t('diffFind')"
+            @keydown="onSearchKeydown"
+          />
+          <span class="text-[10px] font-mono-code tabular-nums shrink-0" style="color: var(--text-muted)">
+            <template v-if="searchQuery.trim()">
+              {{ searchRows.length > 0 ? `${activeSearchIdx + 1}/${searchRows.length}` : t("diffFindNoMatches") }}
+            </template>
+          </span>
+          <button
+            class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-30"
+            :disabled="searchRows.length === 0"
+            :title="t('diffFindPrev')"
+            @click="jumpSearch(-1)"
+          >
+            <ChevronUp class="w-3 h-3" />
+          </button>
+          <button
+            class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-30"
+            :disabled="searchRows.length === 0"
+            :title="t('diffFindNext')"
+            @click="jumpSearch(1)"
+          >
+            <ChevronDown class="w-3 h-3" />
+          </button>
+          <button
+            class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
+            :title="t('diffFindClose')"
+            @click="closeSearch"
+          >
+            <X class="w-3 h-3" />
+          </button>
+        </div>
+        <button
+          v-else-if="viewKind !== 'none'"
+          class="p-1 h-6 rounded-md border transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+          style="border-color: var(--border); color: var(--text-secondary); background: var(--bg-surface)"
+          :title="t('diffFind')"
+          data-guide-control="control-diff-find"
+          @click="openSearch"
+        >
+          <Search class="w-3.5 h-3.5" />
+        </button>
         <div
           v-if="diff && !diff.isBinary && !diff.isUnchanged && hunkRowIndices.length > 1"
           class="inline-flex items-center rounded-md border h-6 overflow-hidden"
@@ -644,6 +813,7 @@ function jumpHunk(delta: 1 | -1) {
             :key="plainWindow.start + idx"
             :data-row-index="plainWindow.start + idx"
             :data-row-kind="line.length > 0 ? 'code' : 'empty'"
+            :class="{ 'diff-search-current-row': plainWindow.start + idx === activeSearchRow }"
           >
             <td
               class="w-12 px-2.5 text-right align-top tabular-nums select-none text-[11px] border-r"
@@ -654,7 +824,7 @@ function jumpHunk(delta: 1 | -1) {
             <td
               class="px-3"
               :class="wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'"
-            ><span v-html="highlightCodeLine(line)" /></td>
+            ><span v-html="renderCodeLine(line)" /></td>
           </tr>
           <tr v-if="plainWindow.bottomPad > 0" aria-hidden="true">
             <td colspan="2" :style="{ height: plainWindow.bottomPad + 'px', padding: 0, border: 0 }" />
@@ -695,6 +865,7 @@ function jumpHunk(delta: 1 | -1) {
             v-for="(row, idx) in visibleSplitRows"
             :key="splitWindow.start + idx"
             :data-row-index="splitWindow.start + idx"
+            :class="{ 'diff-search-current-row': splitWindow.start + idx === activeSearchRow }"
             :data-row-kind="
               row.kind === 'hunk'
                 ? 'hunk'
@@ -737,7 +908,7 @@ function jumpHunk(delta: 1 | -1) {
                         : 'transparent',
                 }"
               >
-                <template v-if="row.leftSegments">
+                <template v-if="row.leftSegments && !lineMatchesSearch(row.leftText)">
                   <span
                     v-for="(seg, si) in row.leftSegments"
                     :key="si"
@@ -745,7 +916,7 @@ function jumpHunk(delta: 1 | -1) {
                     v-html="highlightCodeLine(seg.text)"
                   />
                 </template>
-                <span v-else v-html="highlightCodeLine(row.leftText)" />
+                <span v-else v-html="renderCodeLine(row.leftText)" />
               </td>
               <td
                 class="px-2 text-right align-top tabular-nums select-none text-[11px] border-r"
@@ -769,7 +940,7 @@ function jumpHunk(delta: 1 | -1) {
                         : 'transparent',
                 }"
               >
-                <template v-if="row.rightSegments">
+                <template v-if="row.rightSegments && !lineMatchesSearch(row.rightText)">
                   <span
                     v-for="(seg, si) in row.rightSegments"
                     :key="si"
@@ -777,7 +948,7 @@ function jumpHunk(delta: 1 | -1) {
                     v-html="highlightCodeLine(seg.text)"
                   />
                 </template>
-                <span v-else v-html="highlightCodeLine(row.rightText)" />
+                <span v-else v-html="renderCodeLine(row.rightText)" />
               </td>
             </template>
           </tr>
@@ -810,6 +981,7 @@ function jumpHunk(delta: 1 | -1) {
             v-for="(line, idx) in visibleUnifiedLines"
             :key="unifiedWindow.start + idx"
             :data-row-index="unifiedWindow.start + idx"
+            :class="{ 'diff-search-current-row': unifiedWindow.start + idx === activeSearchRow }"
             :data-row-kind="
               line.kind === 'hunk'
                 ? 'hunk'
@@ -879,7 +1051,7 @@ function jumpHunk(delta: 1 | -1) {
               >
                 <span class="inline-block w-3 select-none opacity-60">{{
                   line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "
-                }}</span><span v-html="highlightCodeLine(line.text)" />
+                }}</span><span v-html="renderCodeLine(line.text)" />
               </td>
             </template>
           </tr>
@@ -891,3 +1063,14 @@ function jumpHunk(delta: 1 | -1) {
     </div>
   </div>
 </template>
+
+<style scoped>
+:deep(.diff-search-hit) {
+  background: var(--warning);
+  color: var(--bg-surface);
+  border-radius: 2px;
+}
+.diff-search-current-row td {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+</style>

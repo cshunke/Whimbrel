@@ -445,3 +445,35 @@ export function highlightCodeLine(text: string): string {
   }
   return out;
 }
+
+/** Row indices whose text contains the literal query (case-insensitive). */
+export function findSearchMatches(texts: string[], query: string): number[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const rows: number[] = [];
+  for (let i = 0; i < texts.length; i++) {
+    if (texts[i].toLowerCase().includes(needle)) rows.push(i);
+  }
+  return rows;
+}
+
+/** Escape text and wrap literal query matches in `<mark class="diff-search-hit">`. */
+export function highlightSearchHtml(text: string, query: string): string {
+  const needle = query.trim();
+  if (!needle) return escapeHtml(text);
+  const lowerText = text.toLowerCase();
+  const lowerNeedle = needle.toLowerCase();
+  let out = "";
+  let pos = 0;
+  while (pos < text.length) {
+    const found = lowerText.indexOf(lowerNeedle, pos);
+    if (found === -1) {
+      out += escapeHtml(text.slice(pos));
+      break;
+    }
+    if (found > pos) out += escapeHtml(text.slice(pos, found));
+    out += `<mark class="diff-search-hit">${escapeHtml(text.slice(found, found + needle.length))}</mark>`;
+    pos = found + needle.length;
+  }
+  return out || escapeHtml(text);
+}

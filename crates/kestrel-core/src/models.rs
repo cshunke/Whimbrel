@@ -75,6 +75,10 @@ fn default_icon_style() -> String {
     "auto".into()
 }
 
+fn default_git_signing_format() -> String {
+    "gpg".into()
+}
+
 fn default_git_pull_mode() -> String {
     "ff-only".into()
 }
@@ -158,6 +162,12 @@ pub struct AppSettings {
     #[serde(default)]
     pub git_auto_prune: bool,
     #[serde(default)]
+    pub git_sign_commits: bool,
+    #[serde(default = "default_git_signing_format")]
+    pub git_signing_format: String, // "gpg" | "ssh"
+    #[serde(default)]
+    pub git_signing_key: Option<String>,
+    #[serde(default)]
     pub external_diff_tool: Option<String>,
     #[serde(default)]
     pub external_merge_tool: Option<String>,
@@ -208,6 +218,9 @@ impl Default for AppSettings {
             git_binary: None,
             git_pull_mode: default_git_pull_mode(),
             git_auto_prune: false,
+            git_sign_commits: false,
+            git_signing_format: default_git_signing_format(),
+            git_signing_key: None,
             external_diff_tool: None,
             external_merge_tool: None,
             terminal_app: None,
@@ -466,6 +479,9 @@ pub fn merge_imported_settings(current: &AppSettings, imported: &mut AppSettings
     imported.terminal_app = current.terminal_app.clone();
     imported.editor_command = current.editor_command.clone();
     imported.http_proxy = current.http_proxy.clone();
+    imported.git_sign_commits = current.git_sign_commits;
+    imported.git_signing_format = current.git_signing_format.clone();
+    imported.git_signing_key = current.git_signing_key.clone();
     imported.trust_server_cert = current.trust_server_cert;
     imported.global_ignores = current.global_ignores.clone();
     imported.ai = current.ai.clone();

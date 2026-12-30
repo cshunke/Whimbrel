@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildSplitRows,
-  computeDiffStats,
-  computeInlineDiff,
-  highlightCodeLine,
-  parseUnifiedDiff,
-  resolveSplitRowInlineDiff,
-} from "./diff";
+import { buildSplitRows, computeDiffStats, computeInlineDiff, highlightCodeLine, parseUnifiedDiff, resolveSplitRowInlineDiff, findSearchMatches, highlightSearchHtml } from "./diff";
 
 describe("diff parser", () => {
   it("parses unified diff and aligns side-by-side rows with inline word diff", () => {
@@ -140,5 +133,19 @@ describe("diff parser", () => {
     ]);
     // Second call returns cached object identity
     expect(resolveSplitRowInlineDiff(lazy[1])).toBe(resolved);
+  });
+});
+
+describe("diff search helpers", () => {
+  it("finds matching rows case-insensitively and ignores blank queries", () => {
+    expect(findSearchMatches(["Foo bar", "baz", "foo"], "FOO")).toEqual([0, 2]);
+    expect(findSearchMatches(["a"], "  ")).toEqual([]);
+  });
+
+  it("escapes HTML and wraps literal matches", () => {
+    expect(highlightSearchHtml("<Foo> & foo", "foo")).toBe(
+      '&lt;<mark class="diff-search-hit">Foo</mark>&gt; &amp; <mark class="diff-search-hit">foo</mark>'
+    );
+    expect(highlightSearchHtml("<x>", "")).toBe("&lt;x&gt;");
   });
 });
