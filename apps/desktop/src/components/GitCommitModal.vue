@@ -7,7 +7,6 @@ import { api } from "@/lib/tauri";
 import { effectiveLocale, useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
 import FileTypeIcon from "./FileTypeIcon.vue";
-import GuideButton from "./GuideButton.vue";
 
 const props = defineProps<{
   open: boolean;
@@ -205,6 +204,8 @@ function close() {
     <div
       class="w-[620px] max-w-[92vw] max-h-[85vh] rounded-xl border shadow-2xl flex flex-col overflow-hidden"
       style="background: var(--bg-surface); border-color: var(--border)"
+      data-guide-dialog="git-commit"
+      data-guide-control="control-git-commit"
     >
       <!-- Header -->
       <div
@@ -221,10 +222,6 @@ function close() {
           </div>
         </div>
         <div class="flex items-center gap-1.5">
-          <GuideButton
-            :question="t('guideQuestionOperation', { name: t('commit') })"
-            :context="{ dialog: 'git-commit', control: 'control-git-commit' }"
-          />
           <button
             class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
             :aria-label="t('close')"

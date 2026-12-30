@@ -86,6 +86,46 @@ describe("Guide store contract", () => {
     });
   });
 
+  it("toggles pick mode, closes an open panel, and explains the picked target", async () => {
+    const ask = vi
+      .spyOn(api, "guideAsk")
+      .mockResolvedValue('{"answer":"Update syncs the working copy."}');
+    const { guide } = setup();
+
+    guide.togglePicking();
+    expect(guide.picking).toBe(true);
+    guide.togglePicking();
+    expect(guide.picking).toBe(false);
+
+    guide.panel = {
+      loading: false,
+      question: "old question",
+      answer: "old answer",
+      actionId: null,
+      error: null,
+    };
+    guide.togglePicking();
+    expect(guide.panel).toBeNull();
+    expect(guide.picking).toBe(true);
+
+    await guide.askPicked({ view: "svn-changes", control: "op-update" });
+    expect(guide.picking).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    const [systemPrompt, userPrompt] = ask.mock.calls[0];
+    expect(systemPrompt).toContain("selected=op-update");
+    expect(systemPrompt).toContain("[op-update]");
+    expect(userPrompt).toContain("Question:");
+    expect(guide.panel?.question).toBeTruthy();
+  });
+
+  it("stops pick mode on Escape and keeps the panel closed", () => {
+    const { guide } = setup();
+    guide.togglePicking();
+    guide.stopPicking();
+    expect(guide.picking).toBe(false);
+    expect(guide.panel).toBeNull();
+  });
+
   it("ignores non-whitelisted action ids and reports request errors", async () => {
     const ask = vi
       .spyOn(api, "guideAsk")

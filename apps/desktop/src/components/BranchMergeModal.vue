@@ -5,7 +5,6 @@ import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import { isRelativeSvnTarget, urlWithinScope } from "@/lib/repoAuth";
-import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -142,6 +141,8 @@ async function runAction(
     <div
       class="w-[560px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden"
       style="background: var(--bg-surface); border-color: var(--border)"
+      data-guide-dialog="branch-merge"
+      data-guide-control="op-branch-merge"
     >
       <div
         class="px-4 py-3 border-b flex items-center justify-between"
@@ -149,10 +150,6 @@ async function runAction(
       >
         <span class="text-sm font-semibold">{{ t("branchModalTitle") }}</span>
         <div class="flex items-center gap-1.5">
-          <GuideButton
-            :question="t('guideQuestionOperation', { name: t('branchModalTitle') })"
-            :context="{ dialog: 'branch-merge', control: 'op-branch-merge' }"
-          />
           <button
             class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-default"
             :disabled="store.branchMergeInProgress"

@@ -172,7 +172,11 @@ function resolve(choice: GitResolution["choice"]) {
 </script>
 
 <template>
-  <section class="editor flex flex-col flex-1 min-w-0 min-h-0 h-full text-xs" :aria-label="t('gitConflictTitle')">
+  <section
+    class="editor flex flex-col flex-1 min-w-0 min-h-0 h-full text-xs"
+    :aria-label="t('gitConflictTitle')"
+    data-guide-control="control-git-conflict"
+  >
     <header class="bar border-b">
       <FileDiff class="size-4 shrink-0" />
       <h2 class="font-mono-code truncate flex-1" :title="file">{{ file }}</h2>

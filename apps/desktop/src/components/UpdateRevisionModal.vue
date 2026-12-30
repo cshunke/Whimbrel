@@ -4,7 +4,6 @@ import { ArrowDownToLine, Loader2, X } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { parseUpdateRevision, type UpdateRevisionChoice } from "@/lib/updateRevision";
-import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -60,6 +59,8 @@ async function submit() {
     <div
       class="w-[460px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden"
       style="background: var(--bg-surface); border-color: var(--border)"
+      data-guide-dialog="update-revision"
+      data-guide-control="op-update-to-revision"
     >
       <div
         class="px-4 py-3 border-b flex items-center justify-between"
@@ -67,10 +68,6 @@ async function submit() {
       >
         <span class="text-sm font-semibold">{{ t("updateToRevisionTitle") }}</span>
         <div class="flex items-center gap-1.5">
-          <GuideButton
-            :question="t('guideQuestionOperation', { name: t('updateToRevisionTitle') })"
-            :context="{ dialog: 'update-revision', control: 'op-update-to-revision' }"
-          />
           <button
             class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-default"
             :disabled="store.updateInProgress"

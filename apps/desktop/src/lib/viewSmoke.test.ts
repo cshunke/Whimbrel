@@ -10,6 +10,7 @@ import ContextMenuItem from "@/components/ContextMenuItem.vue";
 import DiffViewer from "@/components/DiffViewer.vue";
 import GitRefsPanel from "@/components/GitRefsPanel.vue";
 import GuidePanel from "@/components/GuidePanel.vue";
+import GuidePicker from "@/components/GuidePicker.vue";
 import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
 import { useGuideStore } from "@/stores/guide";
 import { getAppLocale, setAppLocale } from "@/lib/i18n";
@@ -176,7 +177,22 @@ describe("core view SSR mount smoke tests", () => {
     }
   });
 
-  it("exposes a Guide affordance for each transcript command", async () => {
+  it("renders the single Guide picker button", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const app = createSSRApp(GuidePicker);
+      app.use(createPinia());
+      const html = await renderToString(app);
+      expect(html).toContain("data-guide-pick-toggle");
+      expect(html).toContain("Ask Guide: what is this? / how do I use it?");
+      expect(html).not.toContain("guidePickHint");
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
+  it("exposes a Guide tap target for each transcript command", async () => {
     const previousLocale = getAppLocale();
     setAppLocale("en-US");
     try {
@@ -200,7 +216,7 @@ describe("core view SSR mount smoke tests", () => {
       app.use(pinia);
       const html = await renderToString(app);
       expect(html).toContain("svn update");
-      expect(html).toContain("Ask Guide: what is this? / how do I use it?");
+      expect(html).toContain('data-guide-command="svn update --accept postpone -- /tmp/demo"');
       expect(html).not.toContain("Run in terminal");
     } finally {
       setAppLocale(previousLocale);

@@ -15,7 +15,7 @@ import { useAssistantStore } from "@/stores/assistant";
 import { useAppUpdateStore } from "@/stores/appUpdate";
 import { useGuideStore } from "@/stores/guide";
 import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
-import GuideButton from "@/components/GuideButton.vue";
+import GuidePicker from "@/components/GuidePicker.vue";
 
 // Code-split closed-by-default modals & AI panel so initial paint parses only the active workspace shell.
 const CommitModal = defineAsyncComponent(() => import("@/components/CommitModal.vue"));
@@ -354,6 +354,7 @@ onUnmounted(() => {
     <UpdateRevisionModal />
     <RevisionGraphModal />
     <CommandPalette />
+    <GuidePicker />
 
     <!-- Streaming task progress -->
     <Transition name="toast">
@@ -390,12 +391,14 @@ onUnmounted(() => {
     <TransitionGroup
       name="toast"
       tag="div"
-      class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"
+      class="fixed bottom-4 right-16 z-50 flex flex-col gap-2 max-w-sm"
     >
       <div
         v-for="toast in store.toasts"
         :key="toast.id"
         class="px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2.5 backdrop-blur-md"
+        :data-guide-surface="toast.kind === 'error' ? 'error' : null"
+        :data-guide-error="toast.kind === 'error' ? toast.message : null"
         :style="{
           background: 'var(--bg-elevated)',
           borderColor: toast.kind === 'error' ? 'var(--danger)' : toast.kind === 'success' ? 'var(--success)' : 'var(--border)',
@@ -407,12 +410,6 @@ onUnmounted(() => {
         <CheckCircle2 v-else-if="toast.kind === 'success'" class="w-4 h-4 shrink-0 text-success" />
         <Info v-else class="w-4 h-4 shrink-0" style="color: var(--accent)" />
         <span class="leading-snug">{{ toast.message }}</span>
-        <GuideButton
-          v-if="toast.kind === 'error'"
-          compact
-          :question="t('guideQuestionError')"
-          :context="{ surface: 'error', errorMessage: toast.message }"
-        />
       </div>
     </TransitionGroup>
   </div>

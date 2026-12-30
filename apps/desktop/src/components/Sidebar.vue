@@ -420,6 +420,7 @@ onUnmounted(() => store.setLocalModal("relocate", false));
   <aside
     class="shrink-0 flex flex-col border-r h-full overflow-hidden"
     :style="{ width: width + 'px', background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }"
+    data-guide-control="concept-workspace"
     @click="showBatchMenu = false"
   >
     <!-- Clean macOS Traffic Light Top Region -->

@@ -9,6 +9,7 @@ import {
   parseGuideResponse,
   type GuidePromptContext,
 } from "@/lib/guidePrompt";
+import { guidePickQuestionKey } from "@/lib/guidePick";
 import {
   canRunGuideAction,
   executeGuideAction,
@@ -26,6 +27,7 @@ export interface GuidePanelState {
 
 export const useGuideStore = defineStore("guide", () => {
   const panel = ref<GuidePanelState | null>(null);
+  const picking = ref(false);
   let requestSeq = 0;
 
   const isOpen = computed(() => panel.value !== null);
@@ -33,6 +35,25 @@ export const useGuideStore = defineStore("guide", () => {
   function close() {
     requestSeq += 1;
     panel.value = null;
+  }
+
+  function togglePicking() {
+    if (picking.value) {
+      picking.value = false;
+      return;
+    }
+    if (panel.value) close();
+    picking.value = true;
+  }
+
+  function stopPicking() {
+    picking.value = false;
+  }
+
+  /** Explain the clicked UI target from Guide inspect mode. */
+  async function askPicked(context: Partial<GuidePromptContext>): Promise<void> {
+    picking.value = false;
+    await askGuide(t(guidePickQuestionKey(context)), context);
   }
 
   async function askGuide(
@@ -70,6 +91,7 @@ export const useGuideStore = defineStore("guide", () => {
     });
     const userPrompt = buildGuideUserPrompt(trimmed, fullContext);
 
+    picking.value = false;
     const seq = ++requestSeq;
     panel.value = {
       loading: true,
@@ -117,7 +139,11 @@ export const useGuideStore = defineStore("guide", () => {
 
   return {
     panel,
+    picking,
     isOpen,
+    togglePicking,
+    stopPicking,
+    askPicked,
     askGuide,
     runAction,
     close,

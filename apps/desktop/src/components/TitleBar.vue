@@ -9,7 +9,6 @@ import {
   FileCode2,
   FolderGit2,
   GitBranch,
-  HelpCircle,
   History,
   KeyRound,
   Moon,
@@ -35,32 +34,21 @@ import {
 import { useWorkspaceStore, type MainTab } from "@/stores/workspace";
 import { useAssistantStore } from "@/stores/assistant";
 import { useI18n } from "@/lib/i18n";
-import { useGuideStore } from "@/stores/guide";
-import GuideButton from "./GuideButton.vue";
-
 const store = useWorkspaceStore();
 const assistant = useAssistantStore();
-const guide = useGuideStore();
 const { t } = useI18n();
 
-function askGuideOperation(control: string, name: string) {
-  void guide.askGuide(t("guideQuestionOperation", { name }), {
-    view: "toolbar",
-    control,
-  });
-}
-
 const gitTabs = computed(() => [
-  { id: "changes" as const, label: t("gitTabChanges") },
-  { id: "history" as const, label: t("gitTabHistory") },
-  { id: "blame" as const, label: t("tabBlame") },
+  { id: "changes" as const, control: "control-tab-changes", label: t("gitTabChanges") },
+  { id: "history" as const, control: "control-tab-log", label: t("gitTabHistory") },
+  { id: "blame" as const, control: "control-tab-blame", label: t("tabBlame") },
 ]);
 
-const svnTabs = computed<{ id: MainTab; label: string }[]>(() => [
-  { id: "changes", label: t("tabChanges") },
-  { id: "log", label: t("tabLog") },
-  { id: "blame", label: t("tabBlame") },
-  { id: "repo", label: t("tabRepo") },
+const svnTabs = computed<{ id: MainTab; control: string; label: string }[]>(() => [
+  { id: "changes", control: "control-tab-changes", label: t("tabChanges") },
+  { id: "log", control: "control-tab-log", label: t("tabLog") },
+  { id: "blame", control: "control-tab-blame", label: t("tabBlame") },
+  { id: "repo", control: "control-tab-repo", label: t("tabRepo") },
 ]);
 
 const canOperateWc = computed(() => Boolean(store.activeWc) && !store.busyAction);
@@ -155,6 +143,8 @@ function confirmRevertChecked() {
         <DropdownMenuRoot v-if="store.activeWc">
           <DropdownMenuTrigger
             class="tb-btn tb-branch min-w-0 max-w-52"
+            data-guide-view="toolbar"
+            data-guide-control="op-branch-merge"
             :disabled="!canOperateWc"
             :title="`${store.activeWc.name} · r${store.activeWc.revision} · ${store.activeWc.url}`"
           >
@@ -197,14 +187,6 @@ function confirmRevertChecked() {
                 <Wrench class="w-3.5 h-3.5 shrink-0" />
                 <span>{{ t("cleanupTip") }}</span>
               </DropdownMenuItem>
-              <DropdownMenuSeparator class="my-1 border-t" style="border-color: var(--border-subtle)" />
-              <DropdownMenuItem
-                class="tb-menu-item"
-                @select="askGuideOperation('op-branch-merge', t('branchTip'))"
-              >
-                <HelpCircle class="w-3.5 h-3.5 shrink-0" />
-                <span>{{ t("guideOpen") }}</span>
-              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenuRoot>
@@ -234,6 +216,8 @@ function confirmRevertChecked() {
       <button
         v-for="tab in gitTabs"
         :key="tab.id"
+        data-guide-view="toolbar"
+        :data-guide-control="tab.control"
         class="px-2.5 py-1 rounded-md text-[12.5px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap"
         :style="
           store.gitTab === tab.id
@@ -256,6 +240,8 @@ function confirmRevertChecked() {
       <button
         v-for="tab in svnTabs"
         :key="tab.id"
+        data-guide-view="toolbar"
+        :data-guide-control="tab.control"
         class="px-2.5 py-1 rounded-md text-[12.5px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0"
         :style="
           store.activeTab === tab.id
@@ -287,6 +273,8 @@ function confirmRevertChecked() {
       <template v-else>
         <button
           class="toolbar-btn"
+          data-guide-view="toolbar"
+          data-guide-control="op-update"
           :disabled="!canOperateWc"
           :title="t('updateTip')"
           @click="store.updateWc()"
@@ -294,14 +282,11 @@ function confirmRevertChecked() {
           <ArrowDownToLine class="w-3.5 h-3.5" />
           <span class="tb-label">{{ t("update") }}</span>
         </button>
-        <GuideButton
-          compact
-          :question="t('guideQuestionOperation', { name: t('update') })"
-          :context="{ view: 'toolbar', control: 'op-update' }"
-        />
 
         <button
           class="toolbar-btn toolbar-btn-primary"
+          data-guide-view="toolbar"
+          data-guide-control="op-commit"
           :disabled="!canOperateWc"
           :title="t('commitTip')"
           @click="openCommit"
@@ -315,11 +300,6 @@ function confirmRevertChecked() {
             {{ store.changedCount }}
           </span>
         </button>
-        <GuideButton
-          compact
-          :question="t('guideQuestionOperation', { name: t('commit') })"
-          :context="{ view: 'toolbar', control: 'op-commit' }"
-        />
 
         <div class="w-px h-4 mx-0.5 shrink-0" style="background: var(--border)" />
 
@@ -356,6 +336,8 @@ function confirmRevertChecked() {
 
       <button
         class="toolbar-btn !px-2"
+        data-guide-view="toolbar"
+        data-guide-control="control-toolbar-ai-assistant"
         :style="assistant.showPanel ? 'background: var(--bg-selected); color: var(--accent)' : ''"
         :title="t('aiAssistantTitle')"
         @click="assistant.togglePanel()"
@@ -365,6 +347,8 @@ function confirmRevertChecked() {
 
       <button
         class="toolbar-btn !px-2"
+        data-guide-view="toolbar"
+        data-guide-control="control-transcript"
         :style="store.showTranscript ? 'background: var(--bg-selected); color: var(--accent)' : ''"
         :title="t('transcriptTip')"
         @click="store.showTranscript = !store.showTranscript"

@@ -8,64 +8,100 @@ function source(relativePath: string): string {
 }
 
 describe("Guide entry point wiring", () => {
-  it("wires view and empty-state affordances in SVN and Git views", () => {
+  it("annotates SVN and Git views and empty states for Guide pick mode", () => {
     const wc = source("components/WorkingCopyView.vue");
-    expect(wc).toContain("<GuideButton");
-    expect(wc).toContain("view: 'svn-changes'");
-    expect(wc).toContain("surface: 'empty-state'");
+    expect(wc).toContain('data-guide-view="svn-changes"');
+    expect(wc).toContain('data-guide-surface="empty-state"');
 
     const log = source("components/LogView.vue");
-    expect(log).toContain("view: 'svn-log'");
-    expect(log).toContain("surface: 'empty-state'");
+    expect(log).toContain('data-guide-view="svn-log"');
+    expect(log).toContain('data-guide-surface="empty-state"');
 
     const blame = source("components/BlameView.vue");
-    expect(blame).toContain("view: 'svn-blame'");
-    expect(blame).toContain("surface: 'empty-state'");
+    expect(blame).toContain('data-guide-view="svn-blame"');
+    expect(blame).toContain('data-guide-surface="empty-state"');
 
     const repo = source("components/RepoBrowserView.vue");
-    expect(repo).toContain("view: 'svn-repo'");
-    expect(repo).toContain("surface: 'empty-state'");
+    expect(repo).toContain('data-guide-view="svn-repo"');
+    expect(repo).toContain('data-guide-surface="empty-state"');
 
     const git = source("components/GitWorkspaceView.vue");
-    expect(git).toContain("view: 'git-changes'");
-    expect(git).toContain("view: 'git-blame'");
-    expect(git).toContain("surface: 'empty-state'");
+    expect(git).toContain('data-guide-view="git-changes"');
+    expect(git).toContain('data-guide-view="git-blame"');
+    expect(git).toContain('data-guide-surface="empty-state"');
 
     const history = source("components/GitHistoryView.vue");
-    expect(history).toContain("view: 'git-history'");
-    expect(history).toContain("surface: 'empty-state'");
+    expect(history).toContain('data-guide-view="git-history"');
+    expect(history).toContain('data-guide-surface="empty-state"');
   });
 
-  it("wires Operation affordances in the toolbar, context menus, and dialogs", () => {
+  it("annotates Operations, controls, and dialogs for Guide pick mode", () => {
     const titlebar = source("components/TitleBar.vue");
-    expect(titlebar).toContain("control: 'op-update'");
-    expect(titlebar).toContain("control: 'op-commit'");
-    expect(titlebar).toContain("op-branch-merge");
+    expect(titlebar).toContain('data-guide-control="op-update"');
+    expect(titlebar).toContain('data-guide-control="op-commit"');
+    expect(titlebar).toContain('data-guide-control="op-branch-merge"');
+    expect(titlebar).toContain(':data-guide-control="tab.control"');
 
     const git = source("components/GitWorkspaceView.vue");
-    expect(git).toContain("op-git-branch");
-    expect(git).toContain("openFileGuide");
-    expect(git).toContain("control: 'op-commit'");
+    expect(git).toContain('data-guide-control="op-git-branch"');
+    expect(git).toContain(':data-guide-control="op.control"');
+    expect(git).toContain('data-guide-control="control-git-stage"');
+    expect(git).toContain('data-guide-control="control-git-discard"');
+    expect(git).toContain('data-guide-control="control-git-conflict"');
+    expect(source("components/GitRefsPanel.vue")).toContain(
+      'data-guide-control="control-git-refs-panel"'
+    );
+    expect(source("components/GitConflictEditor.vue")).toContain(
+      'data-guide-control="control-git-conflict"'
+    );
 
-    expect(source("components/WorkingCopyView.vue")).toContain("openRowGuide");
-    expect(source("components/CommitModal.vue")).toContain("dialog: 'svn-commit'");
-    expect(source("components/BranchMergeModal.vue")).toContain("dialog: 'branch-merge'");
+    const wc = source("components/WorkingCopyView.vue");
+    expect(wc).toContain('data-guide-control="control-svn-filters"');
+    expect(wc).toContain('data-guide-control="control-svn-search"');
+    expect(wc).toContain('data-guide-control="control-svn-view-mode"');
+    expect(wc).toContain('data-guide-control="control-svn-row-actions"');
+    expect(wc).toContain('data-guide-control="control-svn-resolve-buttons"');
+    expect(wc).toContain('data-guide-control="control-svn-ai-merge"');
+
+    const commit = source("components/CommitModal.vue");
+    expect(commit).toContain('data-guide-dialog="svn-commit"');
+    expect(commit).toContain('data-guide-control="view-commit-dialog-svn"');
+    const branch = source("components/BranchMergeModal.vue");
+    expect(branch).toContain('data-guide-dialog="branch-merge"');
+    expect(branch).toContain('data-guide-control="op-branch-merge"');
     const updateRevision = source("components/UpdateRevisionModal.vue");
-    expect(updateRevision).toContain("dialog: 'update-revision'");
-    expect(updateRevision).toContain("control: 'op-update-to-revision'");
-    expect(source("components/GitCommitModal.vue")).toContain("dialog: 'git-commit'");
-    expect(source("components/SettingsModal.vue")).toContain("dialog: 'settings'");
+    expect(updateRevision).toContain('data-guide-dialog="update-revision"');
+    expect(updateRevision).toContain('data-guide-control="op-update-to-revision"');
+    const gitCommit = source("components/GitCommitModal.vue");
+    expect(gitCommit).toContain('data-guide-dialog="git-commit"');
+    expect(gitCommit).toContain('data-guide-control="control-git-commit"');
+    const settings = source("components/SettingsModal.vue");
+    expect(settings).toContain('data-guide-dialog="settings"');
+    expect(settings).toContain('data-guide-control="view-settings-ai"');
   });
 
-  it("wires Guide into error surfaces and transcript empty state", () => {
+  it("uses one Guide picker button and annotates error and transcript surfaces", () => {
+    const picker = source("components/GuidePicker.vue");
+    expect(picker).toContain("data-guide-pick-toggle");
+    expect(picker).toContain("guide.togglePicking()");
+    expect(picker).toContain("guideContextFromElement");
+    expect(picker).toContain("guide.askPicked");
+
     const app = source("App.vue");
-    expect(app).toContain("surface: 'error'");
-    expect(app).toContain("guideQuestionError");
-    expect(source("components/AiResultModal.vue")).toContain("surface: 'error'");
+    expect(app).toContain("<GuidePicker");
+    expect(app).not.toContain("GuideButton");
+    expect(app).toContain(":data-guide-surface=\"toast.kind === 'error' ? 'error' : null\"");
+    expect(app).toContain(":data-guide-error=\"toast.kind === 'error' ? toast.message : null\"");
+
+    const aiResult = source("components/AiResultModal.vue");
+    expect(aiResult).toContain('data-guide-surface="error"');
+    expect(aiResult).toContain(':data-guide-error="store.aiResultModal.error"');
+
     const transcript = source("components/TranscriptDrawer.vue");
-    expect(transcript).toContain("view: 'transcript'");
-    expect(transcript).toContain("command: item.command");
-    expect(transcript).toContain("guideQuestionCommand");
+    expect(transcript).toContain('data-guide-view="transcript"');
+    expect(transcript).toContain('data-guide-surface="empty-state"');
+    expect(transcript).toContain(':data-guide-command="item.command"');
+    expect(transcript).not.toContain("GuideButton");
   });
 });
 

@@ -28,7 +28,6 @@ import type { RepoListEntry } from "@/types/svn";
 import FileTypeIcon from "./FileTypeIcon.vue";
 import ContextMenu from "./ContextMenu.vue";
 import ContextMenuItem from "./ContextMenuItem.vue";
-import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -224,11 +223,13 @@ function formatSize(bytes?: number | null): string {
   <div
     class="flex flex-col h-full overflow-hidden"
     style="background: var(--bg-surface)"
+    data-guide-view="svn-repo"
   >
     <!-- Top URL + Actions Bar -->
     <div
       class="h-11 shrink-0 px-3 border-b flex items-center justify-between gap-2"
       style="background: var(--bg-window); border-color: var(--border)"
+      data-guide-control="control-svn-repo-toolbar"
     >
       <div class="flex items-center gap-2 min-w-0 flex-1">
         <button
@@ -249,8 +250,6 @@ function formatSize(bytes?: number | null): string {
           @blur="submitDraftUrl"
         />
       </div>
-
-      <GuideButton :context="{ view: 'svn-repo' }" />
 
       <div v-if="store.repoBrowseUrl" class="flex items-center gap-1.5 shrink-0">
         <button
@@ -358,12 +357,9 @@ function formatSize(bytes?: number | null): string {
       v-else-if="store.repoEntries.length === 0"
       class="flex-1 flex flex-col items-center justify-center gap-2 text-xs"
       style="color: var(--text-muted)"
+      data-guide-surface="empty-state"
     >
       <span>{{ t("repoEmpty") }}</span>
-      <GuideButton
-        :question="t('guideQuestionEmpty')"
-        :context="{ view: 'svn-repo', surface: 'empty-state' }"
-      />
     </div>
 
     <div v-else class="flex-1 overflow-auto">

@@ -17,7 +17,6 @@ import {
   FileCode2,
   FolderOpen,
   AlertTriangle,
-  HelpCircle,
   FileDiff,
   Archive,
   Activity,
@@ -40,7 +39,6 @@ import {
 import { resolveChangesListKey, type KeyboardTargetLike } from "@/lib/changesKeyboard";
 import { isSvnTextConflict } from "@/lib/svnConflict";
 import { useWorkspaceStore, type StatusFilter } from "@/stores/workspace";
-import { useGuideStore } from "@/stores/guide";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import type { StatusEntry } from "@/types/svn";
@@ -48,10 +46,8 @@ import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
 import ContextMenu from "./ContextMenu.vue";
 import ContextMenuItem from "./ContextMenuItem.vue";
-import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
-const guide = useGuideStore();
 const { t } = useI18n();
 const changelistInput = ref("");
 const changelistTarget = ref<string | null>(null);
@@ -86,16 +82,6 @@ function openContextMenu(e: MouseEvent | KeyboardEvent, entry: StatusEntry) {
   if (e instanceof KeyboardEvent) e.stopPropagation();
   store.selectFile(entry.path);
   ctxMenu.value = { ...contextMenuOpenSource(e), entry };
-}
-
-function openRowGuide() {
-  const entry = ctxMenu.value?.entry;
-  ctxMenu.value = null;
-  const control =
-    entry && (entry.itemStatus === "conflicted" || entry.treeConflicted)
-      ? "control-svn-resolve-buttons"
-      : "control-svn-row-actions";
-  void guide.askGuide(t("guideQuestionControl"), { view: "svn-changes", control });
 }
 
 const filters = computed<{ id: StatusFilter; label: string }[]>(() => [
@@ -336,7 +322,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col h-full overflow-hidden">
+  <div class="flex flex-col h-full overflow-hidden" data-guide-view="svn-changes">
     <!-- Filter & Search Bar -->
     <div
       class="h-10 shrink-0 px-3 border-b flex items-center justify-between gap-2"
@@ -345,6 +331,7 @@ onUnmounted(() => {
       <div
         class="flex items-center p-0.5 rounded-lg border gap-0.5"
         style="background: var(--bg-subtle); border-color: var(--border-subtle)"
+        data-guide-control="control-svn-filters"
       >
         <button
           v-for="f in filters"
@@ -366,6 +353,7 @@ onUnmounted(() => {
           class="px-2 h-7 rounded-md border text-[11px] font-medium flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5"
           style="border-color: var(--border); color: var(--text-secondary)"
           :title="t('applyPatch')"
+          data-guide-control="op-patch"
           @click="importPatch"
         >
           <FileDiff class="w-3.5 h-3.5" />
@@ -388,6 +376,7 @@ onUnmounted(() => {
           class="p-1.5 h-7 rounded-md border hover:bg-black/5 dark:hover:bg-white/5"
           style="border-color: var(--border); color: var(--text-secondary)"
           :title="t('shelvesTitle')"
+          data-guide-control="op-shelves"
           @click="store.openShelves()"
         >
           <Archive class="w-3.5 h-3.5" />
@@ -397,6 +386,7 @@ onUnmounted(() => {
           class="p-1.5 h-7 rounded-md border hover:bg-black/5 dark:hover:bg-white/5"
           style="border-color: var(--border); color: var(--text-secondary)"
           :title="t('healthTitle')"
+          data-guide-control="op-health"
           @click="store.checkHealth()"
         >
           <Activity class="w-3.5 h-3.5" />
@@ -405,6 +395,7 @@ onUnmounted(() => {
         <div
           class="flex items-center gap-1.5 px-2 h-7 rounded-md border w-48"
           style="background: var(--bg-surface); border-color: var(--border)"
+          data-guide-control="control-svn-search"
         >
           <Search class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
           <input
@@ -428,6 +419,7 @@ onUnmounted(() => {
         <div
           class="flex items-center p-0.5 rounded-md border gap-0.5"
           style="background: var(--bg-subtle); border-color: var(--border-subtle)"
+          data-guide-control="control-svn-view-mode"
         >
           <button
             class="p-1 rounded transition-all"
@@ -455,7 +447,6 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <GuideButton :context="{ view: 'svn-changes' }" />
       </div>
     </div>
 
@@ -512,6 +503,7 @@ onUnmounted(() => {
             v-if="store.filteredStatus.length === 0"
             class="p-6 text-center text-xs flex flex-col items-center gap-2"
             style="color: var(--text-muted)"
+            data-guide-surface="empty-state"
           >
             <template v-if="store.statusNoMatches">
               <span>{{ t("wcNoMatches") }}</span>
@@ -524,10 +516,6 @@ onUnmounted(() => {
               </button>
             </template>
             <span v-else>{{ t("wcClean") }}</span>
-            <GuideButton
-              :question="t('guideQuestionEmpty')"
-              :context="{ view: 'svn-changes', surface: 'empty-state' }"
-            />
           </div>
 
           <!-- Real Collapsible Tree Mode -->
@@ -544,6 +532,7 @@ onUnmounted(() => {
                 paddingLeft: `${8 + row.depth * 16}px`,
               }"
               tabindex="0"
+              :data-guide-control="row.entry && (row.entry.itemStatus === 'conflicted' || row.entry.treeConflicted) ? 'control-svn-resolve-buttons' : 'control-svn-row-actions'"
               @click="handleTreeRowClick(row)"
               @keydown="row.entry && openContextMenu($event, row.entry)"
               @contextmenu="row.entry && openContextMenu($event, row.entry)"
@@ -566,6 +555,7 @@ onUnmounted(() => {
                 v-if="row.entry && row.entry.itemStatus !== 'normal' && row.entry.itemStatus !== 'unversioned'"
                 type="checkbox"
                 class="rounded accent-blue-600 shrink-0"
+                data-guide-control="control-svn-checkbox"
                 :checked="store.checkedPaths.has(row.path)"
                 @click.stop
                 @change="store.toggleChecked(row.path)"
@@ -597,6 +587,7 @@ onUnmounted(() => {
               <div
                 v-if="row.entry"
                 class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0"
+                data-guide-control="control-svn-row-actions"
                 @click.stop
               >
                 <button
@@ -670,6 +661,7 @@ onUnmounted(() => {
                 paddingLeft: `${10 + depthIndent(entry.path)}px`,
               }"
               tabindex="0"
+              :data-guide-control="entry.itemStatus === 'conflicted' || entry.treeConflicted ? 'control-svn-resolve-buttons' : 'control-svn-row-actions'"
               @click="store.selectFile(entry.path)"
               @keydown="openContextMenu($event, entry)"
               @contextmenu="openContextMenu($event, entry)"
@@ -678,6 +670,7 @@ onUnmounted(() => {
                 v-if="entry.itemStatus !== 'normal' && entry.itemStatus !== 'unversioned'"
                 type="checkbox"
                 class="rounded accent-blue-600 shrink-0"
+                data-guide-control="control-svn-checkbox"
                 :checked="store.checkedPaths.has(entry.path)"
                 @click.stop
                 @change="store.toggleChecked(entry.path)"
@@ -715,6 +708,7 @@ onUnmounted(() => {
                 <div
                   v-if="entry.itemStatus === 'conflicted' || entry.treeConflicted"
                   class="mt-1 flex items-center gap-1"
+                  data-guide-control="control-svn-resolve-buttons"
                   @click.stop
                 >
                   <AlertTriangle class="w-3 h-3 text-danger shrink-0" />
@@ -739,6 +733,7 @@ onUnmounted(() => {
                   <button
                     v-if="isSvnTextConflict(entry)"
                     class="px-1.5 py-0.2 rounded text-[10px] bg-info/15 text-info hover:bg-info/25"
+                    data-guide-control="control-svn-ai-merge"
                     @click="store.requestAiConflictMerge(entry.path)"
                   >
                     {{ t("aiMergeBtn") }}
@@ -754,7 +749,11 @@ onUnmounted(() => {
               </div>
 
               <!-- Quick row actions -->
-              <div class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0" @click.stop>
+              <div
+                class="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0"
+                data-guide-control="control-svn-row-actions"
+                @click.stop
+              >
                 <button
                   v-if="entry.itemStatus === 'unversioned'"
                   class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
@@ -927,10 +926,6 @@ onUnmounted(() => {
         </template>
 
         <div style="border-color: var(--border-subtle)" class="my-1 border-t" role="separator" />
-        <ContextMenuItem @click="openRowGuide">
-          <HelpCircle class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
-          <span>{{ t("guideOpen") }}</span>
-        </ContextMenuItem>
         <ContextMenuItem @click="copyPath(ctxMenu.entry.path)">
           <Copy class="w-3.5 h-3.5 shrink-0" style="color: var(--text-muted)" />
           <span>{{ t("copyRelPath") }}</span>

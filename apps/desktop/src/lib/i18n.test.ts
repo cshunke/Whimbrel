@@ -36,6 +36,7 @@ it("keeps en-US and zh-CN message catalogs in parity", () => {
 it.each([
   "guideTitle",
   "guideOpen",
+  "guidePickHint",
   "guideOpenTip",
   "guideThinking",
   "guideUnknown",

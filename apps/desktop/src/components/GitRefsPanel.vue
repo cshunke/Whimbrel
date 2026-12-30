@@ -340,6 +340,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
     class="refs h-full w-full flex flex-col overflow-hidden text-xs"
     role="region"
     :aria-label="t('gitRefsRegionAria')"
+    data-guide-control="control-git-refs-panel"
   >
     <!-- Unified top search bar -->
     <div class="px-2.5 pt-2 pb-1.5 shrink-0">

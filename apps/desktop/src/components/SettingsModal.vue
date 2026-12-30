@@ -24,7 +24,6 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useAppUpdateStore } from "@/stores/appUpdate";
 import { useI18n } from "@/lib/i18n";
-import GuideButton from "./GuideButton.vue";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import AppSelect from "./AppSelect.vue";
@@ -400,6 +399,7 @@ function editAccount(params: {
     <div
       class="w-[740px] h-[540px] max-w-[94vw] max-h-[88vh] rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background: var(--bg-surface); border-color: var(--border)"
+      data-guide-dialog="settings"
     >
       <!-- Header -->
       <div
@@ -1021,12 +1021,7 @@ function editAccount(params: {
 
           <!-- AI Assistant Tab -->
           <template v-else-if="activeTab === 'ai'">
-            <div class="flex justify-end">
-              <GuideButton
-                :context="{ dialog: 'settings', control: 'view-settings-ai' }"
-              />
-            </div>
-            <div class="space-y-2">
+            <div class="space-y-2" data-guide-control="view-settings-ai">
               <div>
                 <div class="setting-label">{{ t("aiEndpointLabel") }}</div>
                 <div class="setting-desc">{{ t("aiEndpointDesc") }}</div>

@@ -4,7 +4,6 @@ import { Trash2, X } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
-import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -66,6 +65,7 @@ async function clear() {
 <template>
   <div
     v-if="store.showTranscript"
+    data-guide-view="transcript"
     class="shrink-0 flex flex-col overflow-hidden border-t"
     :style="{ height: height + 'px', background: 'var(--bg-window)', borderColor: 'var(--border)' }"
   >
@@ -104,18 +104,16 @@ async function clear() {
         v-if="store.transcript.length === 0"
         class="p-4 text-center flex flex-col items-center gap-2"
         style="color: var(--text-muted)"
+        data-guide-surface="empty-state"
       >
         <span>{{ t("noCommandsYet") }}</span>
-        <GuideButton
-          :question="t('guideQuestionEmpty')"
-          :context="{ view: 'transcript', surface: 'empty-state' }"
-        />
       </div>
       <div
         v-for="item in [...store.transcript].reverse()"
         :key="item.id"
         class="p-2.5 rounded-lg border"
         style="background: var(--bg-surface); border-color: var(--border-subtle)"
+        :data-guide-command="item.command"
       >
         <div class="flex items-center justify-between gap-2">
           <span class="font-medium truncate flex items-center gap-1.5 min-w-0">
@@ -132,11 +130,6 @@ async function clear() {
             <span class="truncate" style="color: var(--text-primary)">$ {{ item.command }}</span>
           </span>
           <span class="flex items-center gap-1.5 shrink-0">
-            <GuideButton
-              compact
-              :question="t('guideQuestionCommand')"
-              :context="{ view: 'transcript', command: item.command }"
-            />
             <span
               class="tabular-nums px-1.5 py-0.5 rounded text-[10px]"
               style="background: var(--bg-subtle); color: var(--text-muted)"

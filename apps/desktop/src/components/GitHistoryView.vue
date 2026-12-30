@@ -18,7 +18,6 @@ import { useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
 import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
-import GuideButton from "./GuideButton.vue";
 
 const props = defineProps<{
   path: string;
@@ -314,8 +313,14 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
 </script>
 
 <template>
-  <div class="history flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden text-xs">
-    <div class="toolbar flex flex-wrap items-center gap-2 px-3 py-1.5 border-b">
+  <div
+    class="history flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden text-xs"
+    data-guide-view="git-history"
+  >
+    <div
+      class="toolbar flex flex-wrap items-center gap-2 px-3 py-1.5 border-b"
+      data-guide-control="control-git-history-search"
+    >
       <label class="search flex flex-1 min-w-40 items-center gap-2 rounded-md border px-2 py-1">
         <Search class="size-3.5 shrink-0 muted" />
         <input v-model="query" type="search" class="w-full min-w-0 outline-none bg-transparent" :placeholder="searchLabel" :aria-label="searchLabel" />
@@ -350,7 +355,6 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
         <Loader2 class="size-3.5 animate-spin" />
         <span>{{ t("gitHistoryLoading") }}</span>
       </span>
-      <GuideButton :context="{ view: 'git-history' }" />
     </div>
 
     <SplitterGroup direction="vertical" class="flex-1 min-h-0">
@@ -361,13 +365,13 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
           :aria-busy="historyLoading"
           @scroll.passive="onHistScroll"
         >
-          <div v-if="!graph.length" class="p-4 text-center muted flex flex-col items-center gap-2" role="status">
+          <div
+            v-if="!graph.length"
+            class="p-4 text-center muted flex flex-col items-center gap-2"
+            role="status"
+            data-guide-surface="empty-state"
+          >
             <span>{{ historyLoading ? t("gitHistoryLoading") : t("noLogEntries") }}</span>
-            <GuideButton
-              v-if="!historyLoading"
-              :question="t('guideQuestionEmpty')"
-              :context="{ view: 'git-history', surface: 'empty-state' }"
-            />
           </div>
           <div v-else :style="{ minWidth: graphWidth + 415 + 'px' }">
             <div v-if="graphWindow.topPad > 0" :style="{ height: graphWindow.topPad + 'px' }" aria-hidden="true" />

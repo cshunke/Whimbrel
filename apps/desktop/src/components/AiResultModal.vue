@@ -5,7 +5,6 @@ import { linkifyRepoPaths, renderAssistantMarkdown } from "@/lib/aiMarkdown";
 import { splitAiAnswer } from "@/lib/aiAnswerDetail";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n } from "@/lib/i18n";
-import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -96,6 +95,8 @@ async function copyContent() {
         <div
           v-else-if="store.aiResultModal.error"
           class="space-y-3"
+          data-guide-surface="error"
+          :data-guide-error="store.aiResultModal.error"
         >
           <div class="text-xs leading-relaxed text-danger whitespace-pre-wrap">
             {{ store.aiResultModal.error }}
@@ -111,10 +112,6 @@ async function copyContent() {
             >
               {{ t("aiOpenSettings") }}
             </button>
-            <GuideButton
-              :question="t('guideQuestionError')"
-              :context="{ surface: 'error', errorMessage: store.aiResultModal.error }"
-            />
           </div>
         </div>
         <div

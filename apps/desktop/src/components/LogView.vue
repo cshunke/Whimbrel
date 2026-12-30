@@ -9,7 +9,6 @@ import { useI18n } from "@/lib/i18n";
 import type { LogEntry } from "@/types/svn";
 import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
-import GuideButton from "./GuideButton.vue";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
@@ -227,11 +226,16 @@ function actionClass(action: string): string {
 </script>
 
 <template>
-  <div class="log-view flex flex-col h-full overflow-hidden text-xs" @click="showRangePopover = false; showComparePopover = false">
+  <div
+    class="log-view flex flex-col h-full overflow-hidden text-xs"
+    data-guide-view="svn-log"
+    @click="showRangePopover = false; showComparePopover = false"
+  >
     <!-- Search & filter bar -->
     <div
       class="min-h-10 shrink-0 px-3 py-1.5 border-b flex items-center justify-between gap-2 flex-wrap"
       style="background: var(--bg-window); border-color: var(--border)"
+      data-guide-control="control-svn-log-search"
     >
       <div class="flex items-center gap-2 min-w-0 flex-wrap flex-1">
         <div
@@ -424,7 +428,6 @@ function actionClass(action: string): string {
           </div>
         </div>
 
-        <GuideButton :context="{ view: 'svn-log' }" />
         <span class="text-xs tabular-nums" style="color: var(--text-muted)">
           {{ t("revisionsCount", { n: visibleEntries.length }) }}
         </span>
@@ -443,12 +446,12 @@ function actionClass(action: string): string {
           <div v-if="store.logLoading && visibleEntries.length === 0" class="p-6 text-center muted">
             {{ t("loadingLog") }}
           </div>
-          <div v-else-if="visibleEntries.length === 0" class="p-6 text-center muted flex flex-col items-center gap-2">
+          <div
+            v-else-if="visibleEntries.length === 0"
+            class="p-6 text-center muted flex flex-col items-center gap-2"
+            data-guide-surface="empty-state"
+          >
             <span>{{ t("noLogEntries") }}</span>
-            <GuideButton
-              :question="t('guideQuestionEmpty')"
-              :context="{ view: 'svn-log', surface: 'empty-state' }"
-            />
           </div>
 
           <div v-if="logWindow.topPad > 0" :style="{ height: logWindow.topPad + 'px' }" aria-hidden="true" />
