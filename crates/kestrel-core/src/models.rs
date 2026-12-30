@@ -297,6 +297,15 @@ pub struct ConflictSide {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TreeConflictInfo {
+    pub action: String,
+    pub operation: String,
+    pub kind: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConflictDetail {
     pub path: String,
     pub is_text_conflict: bool,
@@ -307,6 +316,8 @@ pub struct ConflictDetail {
     pub base: ConflictSide,
     pub theirs: ConflictSide,
     pub working: ConflictSide,
+    pub property_description: Option<String>,
+    pub tree_conflict: Option<TreeConflictInfo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

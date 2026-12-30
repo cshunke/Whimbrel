@@ -195,3 +195,168 @@ async fn resolve_rejects_unsupported_accept_mode_before_spawning_svn() {
         runner.transcript()
     );
 }
+
+fn mk_property_conflict() -> Option<(TempDir, PathBuf)> {
+    if !svn_available() {
+        return None;
+    }
+    let tmp = TempDir::new().unwrap();
+    let repo_dir = tmp.path().join("repo");
+    assert!(StdCommand::new("svnadmin")
+        .args(["create", repo_dir.to_str().unwrap()])
+        .status()
+        .unwrap()
+        .success());
+    let repo_url = reqwest::Url::from_file_path(&repo_dir).unwrap().to_string();
+    let wc1 = tmp.path().join("wc1");
+    let wc2 = tmp.path().join("wc2");
+    svn(&["co", "-q", "--", &repo_url, wc1.to_str().unwrap()], tmp.path());
+    svn(&["co", "-q", "--", &repo_url, wc2.to_str().unwrap()], tmp.path());
+    std::fs::write(wc1.join("p.txt"), "x\n").unwrap();
+    svn(&["add", "-q", "p.txt"], &wc1);
+    svn(&["propset", "-q", "testprop", "base", "p.txt"], &wc1);
+    svn(&["commit", "-q", "-m", "base"], &wc1);
+    svn(&["update", "-q"], &wc2);
+    svn(&["propset", "-q", "testprop", "theirs", "p.txt"], &wc2);
+    svn(&["commit", "-q", "-m", "theirs"], &wc2);
+    svn(&["propset", "-q", "testprop", "mine", "p.txt"], &wc1);
+    let _ = StdCommand::new("svn")
+        .args(["update"])
+        .current_dir(&wc1)
+        .output()
+        .unwrap();
+    Some((tmp, wc1))
+}
+
+fn mk_tree_conflict() -> Option<(TempDir, PathBuf)> {
+    if !svn_available() {
+        return None;
+    }
+    let tmp = TempDir::new().unwrap();
+    let repo_dir = tmp.path().join("repo");
+    assert!(StdCommand::new("svnadmin")
+        .args(["create", repo_dir.to_str().unwrap()])
+        .status()
+        .unwrap()
+        .success());
+    let repo_url = reqwest::Url::from_file_path(&repo_dir).unwrap().to_string();
+    let wc1 = tmp.path().join("wc1");
+    let wc2 = tmp.path().join("wc2");
+    svn(&["co", "-q", "--", &repo_url, wc1.to_str().unwrap()], tmp.path());
+    svn(&["co", "-q", "--", &repo_url, wc2.to_str().unwrap()], tmp.path());
+    std::fs::write(wc2.join("t.txt"), "theirs\n").unwrap();
+    svn(&["add", "-q", "t.txt"], &wc2);
+    svn(&["commit", "-q", "-m", "theirs"], &wc2);
+    std::fs::write(wc1.join("t.txt"), "local\n").unwrap();
+    svn(&["add", "-q", "t.txt"], &wc1);
+    let _ = StdCommand::new("svn")
+        .args(["update"])
+        .current_dir(&wc1)
+        .output()
+        .unwrap();
+    Some((tmp, wc1))
+}
+
+fn mk_binary_conflict() -> Option<(TempDir, PathBuf)> {
+    if !svn_available() {
+        return None;
+    }
+    let tmp = TempDir::new().unwrap();
+    let repo_dir = tmp.path().join("repo");
+    assert!(StdCommand::new("svnadmin")
+        .args(["create", repo_dir.to_str().unwrap()])
+        .status()
+        .unwrap()
+        .success());
+    let repo_url = reqwest::Url::from_file_path(&repo_dir).unwrap().to_string();
+    let wc1 = tmp.path().join("wc1");
+    let wc2 = tmp.path().join("wc2");
+    svn(&["co", "-q", "--", &repo_url, wc1.to_str().unwrap()], tmp.path());
+    std::fs::write(wc1.join("b.dat"), b"\x00base\x01").unwrap();
+    svn(&["add", "-q", "b.dat"], &wc1);
+    svn(&["commit", "-q", "-m", "base"], &wc1);
+    svn(&["co", "-q", "--", &repo_url, wc2.to_str().unwrap()], tmp.path());
+    std::fs::write(wc2.join("b.dat"), b"\x00theirs\x01").unwrap();
+    svn(&["commit", "-q", "-m", "theirs"], &wc2);
+    std::fs::write(wc1.join("b.dat"), b"\x00mine\x01").unwrap();
+    let _ = StdCommand::new("svn")
+        .args(["update"])
+        .current_dir(&wc1)
+        .output()
+        .unwrap();
+    Some((tmp, wc1))
+}
+
+#[tokio::test]
+async fn resolve_clears_property_conflicts_with_whole_path_modes() {
+    for mode in ["mine-full", "theirs-full", "working"] {
+        let Some((_tmp, wc)) = mk_property_conflict() else {
+            return;
+        };
+        let runner = SvnRunner::default();
+        let ops = SvnOps::new(&runner);
+        ops.resolve(&wc, &["p.txt".to_string()], mode)
+            .await
+            .unwrap_or_else(|e| panic!("property mode {mode} failed: {e}"));
+        let status = ops.status(&wc, false, None).await.unwrap();
+        assert!(
+            !status.iter().any(|entry| entry.path == "p.txt"
+                && (entry.item_status == "conflicted" || entry.props_status == "conflicted")),
+            "property mode {mode} left conflict: {status:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn resolve_clears_tree_conflict_and_rejects_inapplicable_modes() {
+    let Some((_tmp, wc)) = mk_tree_conflict() else {
+        return;
+    };
+    let runner = SvnRunner::default();
+    let ops = SvnOps::new(&runner);
+    let err = ops
+        .resolve(&wc, &["t.txt".to_string()], "mine-full")
+        .await
+        .unwrap_err();
+    assert!(!err.to_string().trim().is_empty());
+    let status = ops.status(&wc, false, None).await.unwrap();
+    assert!(
+        status.iter().any(|entry| entry.path == "t.txt" && entry.tree_conflicted),
+        "inapplicable mode must not clear the tree conflict: {status:?}"
+    );
+
+    ops.resolve(&wc, &["t.txt".to_string()], "working")
+        .await
+        .unwrap();
+    let status = ops.status(&wc, false, None).await.unwrap();
+    assert!(
+        !status.iter().any(|entry| entry.path == "t.txt" && entry.tree_conflicted),
+        "working should resolve the tree conflict: {status:?}"
+    );
+}
+
+#[tokio::test]
+async fn resolve_clears_binary_conflicts_with_whole_path_modes() {
+    for mode in ["mine-full", "theirs-full", "working"] {
+        let Some((_tmp, wc)) = mk_binary_conflict() else {
+            return;
+        };
+        let runner = SvnRunner::default();
+        let ops = SvnOps::new(&runner);
+        ops.resolve(&wc, &["b.dat".to_string()], mode)
+            .await
+            .unwrap_or_else(|e| panic!("binary mode {mode} failed: {e}"));
+        let status = ops.status(&wc, false, None).await.unwrap();
+        assert!(
+            !status.iter().any(|entry| entry.path == "b.dat"
+                && (entry.item_status == "conflicted" || entry.props_status == "conflicted")),
+            "binary mode {mode} left conflict: {status:?}"
+        );
+        if mode == "mine-full" {
+            assert_eq!(std::fs::read(wc.join("b.dat")).unwrap(), b"\x00mine\x01");
+        }
+        if mode == "theirs-full" {
+            assert_eq!(std::fs::read(wc.join("b.dat")).unwrap(), b"\x00theirs\x01");
+        }
+    }
+}

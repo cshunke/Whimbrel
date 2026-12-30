@@ -35,6 +35,8 @@ function makeDetail(path: string, overrides: Partial<ConflictDetail> = {}): Conf
     base: side("BASE\n"),
     theirs: side("THEIRS\n"),
     working: side("<<<<<<< .mine\nMINE\n=======\nTHEIRS\n>>>>>>> .r2\n"),
+    propertyDescription: null,
+    treeConflict: null,
     ...overrides,
   };
 }
@@ -402,6 +404,58 @@ describe("Resolve Conflicts dialog resolution actions", () => {
     expect(store.resolveConflictPath).toBe("src/a.txt");
     expect(store.resolveConflictDetail?.path).toBe("src/a.txt");
     expect(store.resolveConflictResolving).toBe(false);
+    expect(store.showResolveConflictDialog).toBe(true);
+  });
+});
+
+describe("Resolve Conflicts dialog non-text conflicts", () => {
+  beforeEach(() => {
+    setAppLocale("en-US");
+  });
+
+  it("gates non-text conflicts to whole-path modes and resolves them with danger confirmation", async () => {
+    const propertyEntry = entry({
+      path: "p.txt",
+      itemStatus: "normal",
+      propsStatus: "conflicted",
+    });
+    const status = vi
+      .spyOn(api, "svnStatus")
+      .mockResolvedValueOnce([propertyEntry])
+      .mockResolvedValue([]);
+    vi.spyOn(api, "svnConflictDetail").mockResolvedValue(
+      makeDetail("p.txt", {
+        isTextConflict: false,
+        isPropertyConflict: true,
+        mine: side(null),
+        base: side(null),
+        theirs: side(null),
+        working: side("x\n"),
+        propertyDescription: "testprop: mine vs theirs",
+      })
+    );
+    const resolve = vi.spyOn(api, "svnResolve").mockResolvedValue("Resolved");
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+    expect(store.resolveConflictDetail?.path).toBe("p.txt");
+
+    for (const mode of ["base", "mine-conflict", "theirs-conflict"] as const) {
+      await store.resolveConflictWithMode(mode);
+      expect(store.confirmDialog).toBeNull();
+      expect(resolve).not.toHaveBeenCalled();
+    }
+
+    await store.resolveConflictWithMode("mine-full");
+    expect(store.confirmDialog?.danger).toBe(true);
+    const dialog = store.confirmDialog!;
+    store.confirmDialog = null;
+    await dialog.onConfirm();
+
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(resolve).toHaveBeenCalledWith("/tmp/demo", ["p.txt"], "mine-full");
+    expect(status.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(store.resolveConflictEntries).toEqual([]);
+    expect(store.resolveConflictPath).toBeNull();
     expect(store.showResolveConflictDialog).toBe(true);
   });
 });

@@ -221,6 +221,25 @@ fn read_detail_side(wc_path: &Path, rel: Option<&str>) -> Result<ConflictSide> {
     })
 }
 
+fn read_property_description(wc_path: &Path, rel_path: &str) -> Option<String> {
+    let rel = format!("{rel_path}.prej");
+    let full = safe_wc_join(wc_path, &rel).ok()?;
+    if !full.is_file() {
+        return None;
+    }
+    let meta = std::fs::metadata(&full).ok()?;
+    if meta.len() > CONFLICT_SIDE_LIMIT_BYTES as u64 {
+        return None;
+    }
+    let bytes = std::fs::read(&full).ok()?;
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    if text.trim().is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
 pub(crate) fn build_conflict_detail(
     wc_path: &Path,
     rel_path: &str,
@@ -228,7 +247,12 @@ pub(crate) fn build_conflict_detail(
 ) -> Result<ConflictDetail> {
     let paths = discover_conflict_artifacts(wc_path, rel_path)?;
     let working = read_detail_side(wc_path, Some(rel_path))?;
-    let mine = read_detail_side(wc_path, paths.mine.as_deref())?;
+    // SVN keeps binary conflicts' local side directly in the working file (no `.mine` artifact).
+    let mine = if paths.mine.is_none() && working.reason_code.as_deref() == Some("binary") {
+        working.clone()
+    } else {
+        read_detail_side(wc_path, paths.mine.as_deref())?
+    };
     let base = read_detail_side(wc_path, paths.base.as_deref())?;
     let theirs = read_detail_side(wc_path, paths.theirs.as_deref())?;
 
@@ -240,6 +264,11 @@ pub(crate) fn build_conflict_detail(
     let is_binary_conflict =
         item_conflicted && working.reason_code.as_deref() == Some("binary");
     let is_text_conflict = item_conflicted && !is_binary_conflict;
+    let property_description = if is_property_conflict {
+        read_property_description(wc_path, rel_path)
+    } else {
+        None
+    };
 
     Ok(ConflictDetail {
         path: rel_path.to_string(),
@@ -251,5 +280,7 @@ pub(crate) fn build_conflict_detail(
         base,
         theirs,
         working,
+        property_description,
+        tree_conflict: None,
     })
 }

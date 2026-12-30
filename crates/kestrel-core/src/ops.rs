@@ -10,7 +10,7 @@ use crate::path_safety::{
 use crate::runner::{CancelFlag, OutputCallback, SvnRunner};
 use crate::xml::{
     parse_blame_xml, parse_info_xml, parse_list_xml, parse_log_xml, parse_proplist_xml,
-    parse_status_xml,
+    parse_status_xml, parse_tree_conflict_xml,
 };
 use base64::Engine;
 use std::path::Path;
@@ -509,6 +509,25 @@ impl<'a> SvnOps<'a> {
         Ok(entries.into_iter().find(|entry| entry.path == rel_path))
     }
 
+    async fn tree_conflict_info(
+        &self,
+        wc_path: &Path,
+        rel_path: &str,
+        creds: Option<&Credentials>,
+    ) -> Result<Option<crate::models::TreeConflictInfo>> {
+        let escaped = escape_svn_target(rel_path);
+        let xml = self
+            .runner
+            .run_text(
+                &["info", "--xml", "--", &escaped],
+                Some(wc_path),
+                creds,
+                None,
+            )
+            .await?;
+        parse_tree_conflict_xml(&xml)
+    }
+
     /// Read-only structured detail for one conflicted working-copy path.
     pub async fn conflict_detail(
         &self,
@@ -518,7 +537,16 @@ impl<'a> SvnOps<'a> {
     ) -> Result<ConflictDetail> {
         safe_wc_join(wc_path, rel_path)?;
         let entry = self.path_status(wc_path, rel_path, creds).await?;
-        crate::conflict::build_conflict_detail(wc_path, rel_path, entry.as_ref())
+        let mut detail =
+            crate::conflict::build_conflict_detail(wc_path, rel_path, entry.as_ref())?;
+        if detail.is_tree_conflict {
+            detail.tree_conflict = self
+                .tree_conflict_info(wc_path, rel_path, creds)
+                .await
+                .ok()
+                .flatten();
+        }
+        Ok(detail)
     }
 
     pub async fn resolve(

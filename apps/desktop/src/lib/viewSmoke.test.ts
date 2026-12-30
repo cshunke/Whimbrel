@@ -406,6 +406,8 @@ describe("core view SSR mount smoke tests", () => {
         base: available("line 1\nshared\nline 3\n"),
         theirs: available("line 1\nTHEIRS\nline 3\n"),
         working: available("line 1\n<<<<<<< .mine\nMINE\n=======\nTHEIRS\n>>>>>>> .r2\nline 3\n"),
+        propertyDescription: null,
+        treeConflict: null,
         ...overrides,
       });
       const render = async () => {
@@ -466,22 +468,92 @@ describe("core view SSR mount smoke tests", () => {
       const missingHtml = await render();
       expect(missingHtml).toContain("This side is missing.");
 
+      const missing = {
+        available: false,
+        content: null,
+        reason: "missing",
+        reasonCode: "missing" as const,
+      };
       ws.resolveConflictDetail = detail({
         isTextConflict: false,
         isPropertyConflict: true,
+        mine: missing,
+        base: missing,
+        theirs: missing,
+        propertyDescription: "testprop: mine vs theirs",
       });
       const propertyHtml = await render();
       expect(propertyHtml).toContain("Property conflict");
       expect(propertyHtml).toContain("Text comparison is not available for this conflict kind.");
+      expect(propertyHtml).toContain("Property conflict description");
+      expect(propertyHtml).toContain("testprop: mine vs theirs");
+      expect(propertyHtml).toContain("Unavailable sides");
+      expect(propertyHtml).toContain("This side is missing.");
+      expect(propertyHtml).toContain('data-guide-control="control-svn-nontext-conflict-actions"');
+      for (const label of ["Use Mine", "Use Theirs", "Keep Working File"]) {
+        expect(propertyHtml).toContain(label);
+      }
       expect(propertyHtml).not.toContain("Mine vs Theirs");
+      expect(propertyHtml).not.toContain("Use Base");
+      expect(propertyHtml).not.toContain("Mine in Conflict Blocks");
+      expect(propertyHtml).not.toContain("Conflicted blocks only");
 
+      ws.statusEntries = [
+        {
+          path: "src/a.txt",
+          itemStatus: "normal",
+          propsStatus: "none",
+          copied: false,
+          treeConflicted: true,
+          isDir: false,
+        },
+      ];
+      ws.resolveConflictDetail = detail({
+        isTextConflict: false,
+        isTreeConflict: true,
+        mine: missing,
+        base: missing,
+        theirs: missing,
+        working: available("local\n"),
+        treeConflict: { action: "add", operation: "update", kind: "file", reason: "add" },
+      });
+      const treeHtml = await render();
+      expect(treeHtml).toContain("Tree conflict");
+      expect(treeHtml).toContain("Tree conflict details");
+      expect(treeHtml).toContain("Action");
+      expect(treeHtml).toContain("update");
+      expect(treeHtml).toContain("Reason");
+      expect(treeHtml).toContain("add");
+      expect(treeHtml).toContain('data-guide-control="control-svn-nontext-conflict-actions"');
+      expect(treeHtml).toContain("Use Mine");
+      expect(treeHtml).toContain("Keep Working File");
+      expect(treeHtml).not.toContain("Mine vs Theirs");
+      expect(treeHtml).not.toContain("Mine in Conflict Blocks");
+
+      const unavailableBinary = {
+        available: false,
+        content: null,
+        reason: "binary",
+        reasonCode: "binary" as const,
+      };
+      ws.statusEntries = [conflicting("src/a.txt")];
       ws.resolveConflictDetail = detail({
         isTextConflict: false,
         isBinaryConflict: true,
+        mine: unavailableBinary,
+        base: unavailableBinary,
+        theirs: unavailableBinary,
+        working: unavailableBinary,
       });
       const binaryHtml = await render();
       expect(binaryHtml).toContain("Binary conflict");
       expect(binaryHtml).toContain("This is a binary conflict. Text comparison is unavailable.");
+      expect(binaryHtml).toContain("Binary file — text comparison is unavailable.");
+      expect(binaryHtml).toContain("Use Mine");
+      expect(binaryHtml).toContain("Use Theirs");
+      expect(binaryHtml).toContain("Keep Working File");
+      expect(binaryHtml).not.toContain("Mine vs Theirs");
+      expect(binaryHtml).not.toContain("Use Base");
 
       ws.resolveConflictDetail = null;
       ws.resolveConflictDetailError = "detail exploded";

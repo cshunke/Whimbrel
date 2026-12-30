@@ -84,6 +84,18 @@ const workingLines = computed(() => {
   }));
 });
 
+const unavailableNonTextSides = computed(() => {
+  const detail = selectedDetail.value;
+  if (!detail || isTextConflict.value) return [];
+  const items: Array<{ label: MessageKey; side: ConflictSide }> = [
+    { label: "conflictSideLabelMine", side: detail.mine },
+    { label: "conflictSideLabelBase", side: detail.base },
+    { label: "conflictSideLabelTheirs", side: detail.theirs },
+    { label: "conflictSideLabelWorking", side: detail.working },
+  ];
+  return items.filter((item) => !item.side.available);
+});
+
 function sideMessage(side: ConflictSide): string {
   return t(conflictSideMessageKey(side));
 }
@@ -393,15 +405,69 @@ function close() {
               </div>
             </template>
 
-            <div v-else class="flex-1 p-5 space-y-2 text-xs">
+            <div v-else class="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 text-xs">
               <div v-if="selectedKind === 'binary'" class="text-danger leading-relaxed">
                 {{ t("conflictBinaryNotice") }}
               </div>
-              <div
-                v-else
-                class="leading-relaxed"
-                style="color: var(--text-muted)"
-              >
+
+              <div v-if="selectedDetail.isPropertyConflict" class="space-y-1.5">
+                <div class="text-[11px] font-semibold">
+                  {{ t("conflictPropertyDescription") }}
+                </div>
+                <pre
+                  v-if="selectedDetail.propertyDescription"
+                  class="rounded-lg border p-3 font-mono-code text-[11px] leading-[1.55] whitespace-pre-wrap select-text m-0"
+                  style="border-color: var(--border-subtle); background: var(--bg-window)"
+                >{{ selectedDetail.propertyDescription }}</pre>
+                <div v-else style="color: var(--text-muted)">
+                  {{ t("conflictPropertyNoDescription") }}
+                </div>
+              </div>
+
+              <div v-if="selectedDetail.isTreeConflict" class="space-y-1.5">
+                <div class="text-[11px] font-semibold">
+                  {{ t("conflictTreeDetails") }}
+                </div>
+                <dl
+                  v-if="selectedDetail.treeConflict"
+                  class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 m-0 rounded-lg border p-3"
+                  style="border-color: var(--border-subtle); background: var(--bg-window)"
+                >
+                  <dt style="color: var(--text-muted)">{{ t("conflictTreeAction") }}</dt>
+                  <dd class="m-0 font-mono-code">{{ selectedDetail.treeConflict.action }}</dd>
+                  <dt style="color: var(--text-muted)">{{ t("conflictTreeOperation") }}</dt>
+                  <dd class="m-0 font-mono-code">{{ selectedDetail.treeConflict.operation }}</dd>
+                  <dt style="color: var(--text-muted)">{{ t("conflictTreeKind") }}</dt>
+                  <dd class="m-0 font-mono-code">{{ selectedDetail.treeConflict.kind }}</dd>
+                  <dt style="color: var(--text-muted)">{{ t("conflictTreeReason") }}</dt>
+                  <dd class="m-0 font-mono-code">{{ selectedDetail.treeConflict.reason }}</dd>
+                </dl>
+                <div v-else style="color: var(--text-muted)">
+                  {{ t("conflictTreeNoMetadata") }}
+                </div>
+              </div>
+
+              <div v-if="unavailableNonTextSides.length > 0" class="space-y-1">
+                <div
+                  class="text-[10px] uppercase tracking-wider font-semibold"
+                  style="color: var(--text-muted)"
+                >
+                  {{ t("conflictUnavailableSides") }}
+                </div>
+                <div
+                  v-for="item in unavailableNonTextSides"
+                  :key="item.label"
+                  class="text-[11px]"
+                  style="color: var(--text-muted)"
+                >
+                  <span class="font-medium" style="color: var(--text-secondary)">
+                    {{ t(item.label) }}:
+                  </span>
+                  {{ sideMessage(item.side) }}
+                </div>
+              </div>
+
+              <div v-if="selectedKind !== 'binary'" class="leading-relaxed" style="color: var(--text-muted)">
                 {{ t("conflictTextComparisonUnavailable") }}
               </div>
             </div>
@@ -470,6 +536,33 @@ function close() {
               {{ t("conflictActionTheirsConflict") }}
             </button>
           </div>
+          <button
+            class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-success/15 text-success hover:bg-success/25 disabled:opacity-40 disabled:cursor-default ml-auto"
+            :disabled="store.resolveConflictResolving"
+            @click="store.resolveConflictWithMode('working')"
+          >
+            {{ t("conflictActionKeepWorking") }}
+          </button>
+        </div>
+        <div
+          v-else-if="selectedDetail && !store.resolveConflictDetailLoading && !isTextConflict"
+          class="flex items-center gap-1.5 flex-1 min-w-0"
+          data-guide-control="control-svn-nontext-conflict-actions"
+        >
+          <button
+            class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-40 disabled:cursor-default"
+            :disabled="store.resolveConflictResolving"
+            @click="store.resolveConflictWithMode('mine-full')"
+          >
+            {{ t("conflictActionUseMine") }}
+          </button>
+          <button
+            class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-40 disabled:cursor-default"
+            :disabled="store.resolveConflictResolving"
+            @click="store.resolveConflictWithMode('theirs-full')"
+          >
+            {{ t("conflictActionUseTheirs") }}
+          </button>
           <button
             class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-success/15 text-success hover:bg-success/25 disabled:opacity-40 disabled:cursor-default ml-auto"
             :disabled="store.resolveConflictResolving"

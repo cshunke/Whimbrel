@@ -126,6 +126,13 @@ export interface ConflictSide {
   reasonCode: ConflictSideReason | null;
 }
 
+export interface TreeConflictInfo {
+  action: string;
+  operation: string;
+  kind: string;
+  reason: string;
+}
+
 export interface ConflictDetail {
   path: string;
   isTextConflict: boolean;
@@ -136,6 +143,8 @@ export interface ConflictDetail {
   base: ConflictSide;
   theirs: ConflictSide;
   working: ConflictSide;
+  propertyDescription: string | null;
+  treeConflict: TreeConflictInfo | null;
 }
 
 export interface LogPath {

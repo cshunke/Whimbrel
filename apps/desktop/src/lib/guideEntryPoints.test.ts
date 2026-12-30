@@ -84,6 +84,7 @@ describe("Guide entry point wiring", () => {
     expect(resolveDialog).toContain('data-guide-control="control-svn-conflict-list"');
     expect(resolveDialog).toContain('data-guide-control="control-svn-conflict-comparison"');
     expect(resolveDialog).toContain('data-guide-control="control-svn-conflict-actions"');
+    expect(resolveDialog).toContain('data-guide-control="control-svn-nontext-conflict-actions"');
     expect(wc).toContain('data-guide-control="op-resolve-conflicts"');
   });
 
@@ -194,6 +195,7 @@ describe("Guide index coverage for wired entry points", () => {
         "control-svn-conflict-list",
         "control-svn-conflict-comparison",
         "control-svn-conflict-actions",
+        "control-svn-nontext-conflict-actions",
         "operation-resolve",
       ])
     );

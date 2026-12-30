@@ -1,6 +1,7 @@
 use crate::error::{Result, SvnError};
 use crate::models::{
     BlameLine, LockInfo, LogEntry, LogPath, RepoListEntry, StatusEntry, SvnInfo, SvnProperty,
+    TreeConflictInfo,
 };
 use quick_xml::de::from_str;
 use serde::Deserialize;
@@ -75,6 +76,46 @@ pub fn parse_info_xml(xml: &str) -> Result<SvnInfo> {
         last_changed_date: commit.date,
         node_kind: entry.kind,
     })
+}
+
+#[derive(Debug, Deserialize)]
+struct XmlInfoTreeOnly {
+    #[serde(default)]
+    entry: Vec<XmlInfoTreeEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+struct XmlInfoTreeEntry {
+    #[serde(rename = "tree-conflict", default)]
+    tree_conflict: Option<XmlTreeConflict>,
+}
+
+#[derive(Debug, Deserialize)]
+struct XmlTreeConflict {
+    #[serde(rename = "@action", default)]
+    action: String,
+    #[serde(rename = "@operation", default)]
+    operation: String,
+    #[serde(rename = "@kind", default)]
+    kind: String,
+    #[serde(rename = "@reason", default)]
+    reason: String,
+}
+
+/// Extract the first `<tree-conflict>` metadata block from `svn info --xml`.
+pub fn parse_tree_conflict_xml(xml: &str) -> Result<Option<TreeConflictInfo>> {
+    let parsed: XmlInfoTreeOnly =
+        from_str(xml).map_err(|e| SvnError::XmlParse(e.to_string()))?;
+    Ok(parsed
+        .entry
+        .into_iter()
+        .find_map(|entry| entry.tree_conflict)
+        .map(|tc| TreeConflictInfo {
+            action: tc.action,
+            operation: tc.operation,
+            kind: tc.kind,
+            reason: tc.reason,
+        }))
 }
 
 // ---------------------------------------------------------------------------

@@ -208,3 +208,131 @@ async fn conflict_detail_handles_text_and_property_conflict_together() {
     assert_side(&detail.mine, "line 1\nMINE\nline 3\n");
     assert_side(&detail.theirs, "line 1\nTHEIRS\nline 3\n");
 }
+
+fn property_conflict_fixture() -> Option<(TempDir, PathBuf)> {
+    if !svn_available() {
+        return None;
+    }
+    let tmp = TempDir::new().unwrap();
+    let repo_url = init_repo(tmp.path());
+    let wc1 = tmp.path().join("wc1");
+    let wc2 = tmp.path().join("wc2");
+    checkout(&repo_url, &wc1, tmp.path());
+    std::fs::write(wc1.join("p.txt"), "x\n").unwrap();
+    svn(&["add", "-q", "p.txt"], &wc1);
+    svn(&["propset", "-q", "testprop", "base", "p.txt"], &wc1);
+    svn(&["commit", "-q", "-m", "base"], &wc1);
+
+    checkout(&repo_url, &wc2, tmp.path());
+    svn(&["propset", "-q", "testprop", "theirs", "p.txt"], &wc2);
+    svn(&["commit", "-q", "-m", "theirs"], &wc2);
+
+    svn(&["propset", "-q", "testprop", "mine", "p.txt"], &wc1);
+    update_allow_conflict(&wc1);
+    assert!(wc1.join("p.txt.prej").is_file());
+    Some((tmp, wc1))
+}
+
+fn tree_conflict_fixture() -> Option<(TempDir, PathBuf)> {
+    if !svn_available() {
+        return None;
+    }
+    let tmp = TempDir::new().unwrap();
+    let repo_url = init_repo(tmp.path());
+    let wc1 = tmp.path().join("wc1");
+    let wc2 = tmp.path().join("wc2");
+    checkout(&repo_url, &wc1, tmp.path());
+    checkout(&repo_url, &wc2, tmp.path());
+
+    std::fs::write(wc2.join("t.txt"), "theirs\n").unwrap();
+    svn(&["add", "-q", "t.txt"], &wc2);
+    svn(&["commit", "-q", "-m", "theirs"], &wc2);
+
+    std::fs::write(wc1.join("t.txt"), "local\n").unwrap();
+    svn(&["add", "-q", "t.txt"], &wc1);
+    update_allow_conflict(&wc1);
+    Some((tmp, wc1))
+}
+
+fn binary_conflict_fixture() -> Option<(TempDir, PathBuf)> {
+    if !svn_available() {
+        return None;
+    }
+    let tmp = TempDir::new().unwrap();
+    let repo_url = init_repo(tmp.path());
+    let wc1 = tmp.path().join("wc1");
+    let wc2 = tmp.path().join("wc2");
+    checkout(&repo_url, &wc1, tmp.path());
+    std::fs::write(wc1.join("b.dat"), b"\x00base\x01").unwrap();
+    svn(&["add", "-q", "b.dat"], &wc1);
+    svn(&["commit", "-q", "-m", "base"], &wc1);
+
+    checkout(&repo_url, &wc2, tmp.path());
+    std::fs::write(wc2.join("b.dat"), b"\x00theirs\x01").unwrap();
+    svn(&["commit", "-q", "-m", "theirs"], &wc2);
+
+    std::fs::write(wc1.join("b.dat"), b"\x00mine\x01").unwrap();
+    update_allow_conflict(&wc1);
+    Some((tmp, wc1))
+}
+
+#[tokio::test]
+async fn conflict_detail_returns_property_conflict_description() {
+    let Some((_tmp, wc)) = property_conflict_fixture() else {
+        return;
+    };
+    let runner = SvnRunner::default();
+    let ops = SvnOps::new(&runner);
+    let detail = ops.conflict_detail(&wc, "p.txt", None).await.unwrap();
+
+    assert!(detail.is_property_conflict);
+    assert!(!detail.is_text_conflict);
+    assert!(!detail.is_binary_conflict);
+    assert!(!detail.is_tree_conflict);
+    let description = detail.property_description.unwrap();
+    assert!(description.contains("testprop"), "{description}");
+    assert!(detail.working.available);
+    assert!(!detail.theirs.available);
+    assert_eq!(detail.theirs.reason_code.as_deref(), Some("missing"));
+    assert!(detail.tree_conflict.is_none());
+}
+
+#[tokio::test]
+async fn conflict_detail_returns_tree_conflict_metadata() {
+    let Some((_tmp, wc)) = tree_conflict_fixture() else {
+        return;
+    };
+    let runner = SvnRunner::default();
+    let ops = SvnOps::new(&runner);
+    let detail = ops.conflict_detail(&wc, "t.txt", None).await.unwrap();
+
+    assert!(detail.is_tree_conflict);
+    assert!(!detail.is_text_conflict);
+    assert!(!detail.is_binary_conflict);
+    let tree = detail.tree_conflict.unwrap();
+    assert_eq!(tree.action, "add");
+    assert_eq!(tree.operation, "update");
+    assert_eq!(tree.kind, "file");
+    assert_eq!(tree.reason, "add");
+    assert!(detail.property_description.is_none());
+}
+
+#[tokio::test]
+async fn conflict_detail_returns_binary_content_conflict() {
+    let Some((_tmp, wc)) = binary_conflict_fixture() else {
+        return;
+    };
+    let runner = SvnRunner::default();
+    let ops = SvnOps::new(&runner);
+    let detail = ops.conflict_detail(&wc, "b.dat", None).await.unwrap();
+
+    assert!(detail.is_binary_conflict);
+    assert!(!detail.is_text_conflict);
+    assert!(!detail.is_property_conflict);
+    assert!(!detail.is_tree_conflict);
+    for side in [&detail.mine, &detail.base, &detail.theirs, &detail.working] {
+        assert!(!side.available);
+        assert_eq!(side.reason_code.as_deref(), Some("binary"));
+        assert!(side.reason.as_deref().unwrap().to_lowercase().contains("binary"));
+    }
+}
