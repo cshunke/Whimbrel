@@ -107,6 +107,7 @@ watch(
   [() => store.showCommitModal, () => allCommitPaths.value.join("|")],
   () => {
     if (store.showCommitModal) {
+      store.clearCommitConflictGuard();
       refreshHygiene();
     } else {
       hygiene.value = [];
@@ -256,6 +257,41 @@ async function submit() {
             @keydown.meta.enter.prevent="submit"
             @keydown.ctrl.enter.prevent="submit"
           />
+        </div>
+
+        <div
+          v-if="store.commitConflictPaths.length > 0"
+          class="rounded-lg border p-3 space-y-2"
+          style="border-color: var(--danger); background: var(--bg-window)"
+          data-guide-control="control-svn-commit-conflict-warning"
+          role="alert"
+        >
+          <div class="flex items-start gap-2">
+            <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0 text-danger" />
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-danger">
+                {{ t("commitConflictGuardTitle") }}
+              </div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-secondary)">
+                {{ t("commitConflictGuardDesc") }}
+              </div>
+            </div>
+          </div>
+          <ul class="m-0 pl-5 list-disc font-mono-code text-[11px] text-danger space-y-0.5">
+            <li v-for="path in store.commitConflictPaths" :key="path" class="break-all">
+              {{ path }}
+            </li>
+          </ul>
+          <div class="flex justify-end">
+            <button
+              class="px-2.5 py-1.5 rounded-md border text-[11px] font-medium disabled:opacity-40 disabled:cursor-default"
+              style="border-color: var(--danger); color: var(--danger)"
+              :disabled="store.svnCommitInProgress"
+              @click="store.resolveCommitConflicts()"
+            >
+              {{ t("commitResolveConflictsBtn") }}
+            </button>
+          </div>
         </div>
 
         <div>

@@ -66,6 +66,7 @@ describe("Guide entry point wiring", () => {
     const commit = source("components/CommitModal.vue");
     expect(commit).toContain('data-guide-dialog="svn-commit"');
     expect(commit).toContain('data-guide-control="view-commit-dialog-svn"');
+    expect(commit).toContain('data-guide-control="control-svn-commit-conflict-warning"');
     const branch = source("components/BranchMergeModal.vue");
     expect(branch).toContain('data-guide-dialog="branch-merge"');
     expect(branch).toContain('data-guide-control="op-branch-merge"');
@@ -179,6 +180,7 @@ describe("Guide index coverage for wired entry points", () => {
         "empty-transcript",
       ])
     );
+    expect(byContext("svn-commit")).toContain("control-svn-commit-conflict-warning");
     expect(byContext("svn-changes")).toEqual(
       expect.arrayContaining([
         "view-svn-changes",

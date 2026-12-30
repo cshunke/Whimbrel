@@ -225,6 +225,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const showCommandPalette = ref(false);
   const commitDraftMessage = ref<string | null>(null);
   const commitDraftUnversioned = ref<string[] | null>(null);
+  const commitConflictPaths = ref<string[]>([]);
   const branchPreset = ref<{ mode?: "switch" | "merge" | "branch"; targetUrl?: string } | null>(null);
   const aiResultModal = ref<{
     title: string;
@@ -277,7 +278,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   function closeCommitModal(): boolean {
     if (svnCommitInProgress.value) return false;
     showCommitModal.value = false;
+    commitConflictPaths.value = [];
     return true;
+  }
+  function clearCommitConflictGuard() {
+    commitConflictPaths.value = [];
   }
   function closeBranchModal(): boolean {
     if (branchMergeInProgress.value) return false;
@@ -1369,6 +1374,29 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     return await runWcAction(t("actionCleanup"), () => api.svnCleanup(wc.path));
   }
 
+  function conflictedAmongCommitPaths(paths: string[]): string[] {
+    const statusMap = new Map(statusEntries.value.map((entry) => [entry.path, entry]));
+    const conflicted: string[] = [];
+    for (const path of paths) {
+      const entry = statusMap.get(path);
+      if (entry && isSvnConflicted(entry) && !conflicted.includes(path)) {
+        conflicted.push(path);
+      }
+    }
+    return conflicted;
+  }
+
+  async function resolveCommitConflicts() {
+    const wc = activeWc.value;
+    if (!wc || isGit.value) return;
+    const firstPath = commitConflictPaths.value[0] ?? null;
+    flushCommitDraftSave();
+    showCommitModal.value = false;
+    commitConflictPaths.value = [];
+    activeTab.value = "changes";
+    await openResolveConflicts(firstPath);
+  }
+
   async function commitFiles(
     paths: string[],
     message: string,
@@ -1376,6 +1404,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   ): Promise<boolean> {
     const wc = activeWc.value;
     if (!wc || svnCommitInProgress.value) return false;
+    const conflicted = conflictedAmongCommitPaths(Array.from(new Set([...paths, ...addPaths])));
+    if (conflicted.length > 0) {
+      commitConflictPaths.value = conflicted;
+      return false;
+    }
+    commitConflictPaths.value = [];
     svnCommitInProgress.value = true;
     try {
       if (addPaths.length > 0) {
@@ -2751,6 +2785,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     showCommandPalette,
     commitDraftMessage,
     commitDraftUnversioned,
+    commitConflictPaths,
+    clearCommitConflictGuard,
+    resolveCommitConflicts,
     loadCommitDraft,
     consumeCommitDraft,
     saveCommitDraft,

@@ -15,6 +15,7 @@ import TranscriptDrawer from "@/components/TranscriptDrawer.vue";
 import WorkingCopyView from "@/components/WorkingCopyView.vue";
 import ResolveConflictsModal from "@/components/ResolveConflictsModal.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
+import CommitModal from "@/components/CommitModal.vue";
 import { useGuideStore } from "@/stores/guide";
 import { getAppLocale, setAppLocale } from "@/lib/i18n";
 import { useAssistantStore } from "@/stores/assistant";
@@ -566,6 +567,50 @@ describe("core view SSR mount smoke tests", () => {
       ws.statusEntries = [];
       const emptyHtml = await render();
       expect(emptyHtml).toContain("All conflicts are resolved.");
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
+  it("renders the commit conflict warning with conflicted paths and a Resolve Conflicts button", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const ws = useWorkspaceStore(pinia);
+      ws.config.workingCopies = [
+        {
+          kind: "svn",
+          id: "wc-1",
+          name: "demo",
+          path: "/tmp/demo",
+          url: "file:///tmp/repo",
+          repoRoot: "file:///tmp/repo",
+          revision: 2,
+        },
+      ];
+      ws.activeWcId = "wc-1";
+      ws.showCommitModal = true;
+      ws.statusEntries = [
+        {
+          path: "src/a.txt",
+          itemStatus: "conflicted",
+          propsStatus: "none",
+          copied: false,
+          treeConflicted: false,
+          isDir: false,
+        },
+      ];
+      ws.checkedPaths = new Set(["src/a.txt"]);
+      ws.commitConflictPaths = ["src/a.txt"];
+
+      const app = createSSRApp(CommitModal);
+      app.use(pinia);
+      const html = await renderToString(app);
+      expect(html).toContain('data-guide-control="control-svn-commit-conflict-warning"');
+      expect(html).toContain("Conflicted paths still selected");
+      expect(html).toContain("src/a.txt");
+      expect(html).toContain("Resolve Conflicts...");
     } finally {
       setAppLocale(previousLocale);
     }
