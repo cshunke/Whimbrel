@@ -42,7 +42,6 @@ it.each([
   "guideOpenTip",
   "guideThinking",
   "guideUnknown",
-  "guideDoIt",
   "guideActionConfirmDesc",
   "guideQuestionView",
   "guideQuestionOperation",

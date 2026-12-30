@@ -160,7 +160,8 @@ describe("core view SSR mount smoke tests", () => {
       expect(html).toContain("What is Update?");
       expect(html).toContain("Update pulls the latest changes.");
       expect(html).toContain("Update syncs the working copy with the repository.");
-      expect(html).toContain("Do it: Update working copy");
+      expect(html).toContain("Update working copy");
+      expect(html).not.toContain("Do it");
       expect(html).toContain("Still unclear? Ask a follow-up…");
 
       guide.panel = {
@@ -173,7 +174,7 @@ describe("core view SSR mount smoke tests", () => {
       };
       const unknownHtml = await render();
       expect(unknownHtml).toContain("I don&#039;t know.");
-      expect(unknownHtml).not.toContain("Do it");
+      expect(unknownHtml).not.toContain("Update working copy");
 
       guide.panel = {
         loading: false,

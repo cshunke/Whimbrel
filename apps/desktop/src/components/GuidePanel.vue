@@ -217,7 +217,7 @@ async function sendFollowUp() {
             :title="t('guideActionConfirmDesc', { action: actionLabel })"
             @click="void guide.runAction()"
           >
-            {{ t("guideDoItWith", { action: actionLabel }) }}
+            {{ actionLabel }}
           </button>
           <button
             class="px-3 py-1.5 rounded-md text-xs font-medium border"

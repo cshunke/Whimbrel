@@ -186,7 +186,7 @@ describe("Guide store contract", () => {
     expect(guide.panel?.actionId).toBeNull();
   });
 
-  it("offers no Do it action for an informational control like status filters", async () => {
+  it("offers no action button for an informational control like status filters", async () => {
     const ask = vi.spyOn(api, "guideAsk").mockResolvedValue(
       '{"answer":"Status filters only narrow the list.","actionId":"update-workspace"}'
     );

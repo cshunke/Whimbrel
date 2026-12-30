@@ -58,7 +58,7 @@ describe("Guide action whitelist and execution", () => {
     expect(GUIDE_ACTIONS["open-repo-view"].vcs).toBe("svn");
   });
 
-  it("labels the Do it button with the action that will run", () => {
+  it("labels the action button with the action that will run", () => {
     const previous = getAppLocale();
     setAppLocale("en-US");
     try {

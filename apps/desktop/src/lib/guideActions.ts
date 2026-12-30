@@ -62,7 +62,7 @@ export const GUIDE_ACTIONS: Record<string, GuideActionDef> = {
 
 export const GUIDE_ACTION_IDS: string[] = Object.keys(GUIDE_ACTIONS);
 
-/** Human label for the "Do it" button so the user sees what will run. */
+/** Human label shown on the Guide action button so the user sees what will run. */
 export function guideActionLabel(id: string | null | undefined): string {
   const action = getGuideAction(id);
   if (!action) return "";
@@ -74,7 +74,7 @@ export function guideActionLabel(id: string | null | undefined): string {
     if (tab === "blame") return t("tabBlame");
     if (tab === "repo") return t("tabRepo");
   }
-  return action.tool ? toolLabel(action.tool) : t("guideDoIt");
+  return action.tool ? toolLabel(action.tool) : "";
 }
 
 /** Whitelisted action ids applicable to the active VCS. */
@@ -141,7 +141,7 @@ export async function executeGuideAction(
     ws.askConfirm({
       title: `${t("aiAssistantConfirmTitle")} · ${toolLabel(tool)}`,
       description: t("guideActionConfirmDesc", { action: toolLabel(tool) }),
-      confirmLabel: t("guideDoIt"),
+      confirmLabel: t("confirmRun"),
       danger: DANGER_TOOLS.has(tool),
       onConfirm: run,
     });
