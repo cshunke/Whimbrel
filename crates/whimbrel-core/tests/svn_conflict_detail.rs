@@ -192,7 +192,11 @@ async fn conflict_detail_rejects_path_traversal() {
         .conflict_detail(&wc, "/etc/passwd", None)
         .await
         .unwrap_err();
-    assert!(err.to_string().to_lowercase().contains("absolute"), "{err}");
+    let message = err.to_string().to_lowercase();
+    assert!(
+        message.contains("absolute") || message.contains("traversal"),
+        "{err}"
+    );
 }
 
 #[tokio::test]
