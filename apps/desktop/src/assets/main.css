@@ -27,6 +27,7 @@
   --diff-del-word: rgba(239, 68, 68, 0.28);
   --diff-del-gutter: rgba(239, 68, 68, 0.18);
   --diff-hunk-bg: rgba(37, 99, 235, 0.065);
+  --diff-empty-bg: rgba(15, 23, 42, 0.025);
   --tok-keyword: #6d28d9;
   --tok-string: #047857;
   --tok-number: #b45309;
@@ -70,6 +71,7 @@
   --diff-del-word: rgba(244, 63, 94, 0.36);
   --diff-del-gutter: rgba(244, 63, 94, 0.24);
   --diff-hunk-bg: rgba(59, 130, 246, 0.13);
+  --diff-empty-bg: rgba(255, 255, 255, 0.025);
   --tok-keyword: #c4b5fd;
   --tok-string: #34d399;
   --tok-number: #fbbf24;

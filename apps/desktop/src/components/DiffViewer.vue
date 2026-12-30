@@ -733,7 +733,7 @@ function jumpHunk(delta: 1 | -1) {
                     row.leftKind === 'del'
                       ? 'var(--diff-del-bg)'
                       : row.leftKind === 'empty'
-                        ? 'var(--bg-subtle)'
+                        ? 'var(--diff-empty-bg)'
                         : 'transparent',
                 }"
               >
@@ -765,7 +765,7 @@ function jumpHunk(delta: 1 | -1) {
                     row.rightKind === 'add'
                       ? 'var(--diff-add-bg)'
                       : row.rightKind === 'empty'
-                        ? 'var(--bg-subtle)'
+                        ? 'var(--diff-empty-bg)'
                         : 'transparent',
                 }"
               >
