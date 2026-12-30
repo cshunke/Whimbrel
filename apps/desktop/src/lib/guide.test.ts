@@ -153,6 +153,21 @@ describe("Guide prompt and response contract", () => {
     expect(user).toContain("svn update");
   });
 
+  it("passes a clicked control label into the prompt so the button explains itself", () => {
+    const prompt = buildGuideSystemPrompt(entries, {
+      locale: "en-US",
+      context: { view: "svn-changes", controlLabel: "Flat list" },
+      allowedActionIds: [],
+    });
+    expect(prompt).toContain("clicked=Flat list");
+    expect(prompt).toContain("clicked label names the control");
+    const user = buildGuideUserPrompt("What is this?", {
+      view: "svn-changes",
+      controlLabel: "Flat list",
+    });
+    expect(user).toContain("Clicked control: Flat list");
+  });
+
   it("parses fenced JSON answers and enforces the action-id whitelist", () => {
     const raw =
       '```json\n{"answer":"Update synchronizes the working copy.","actionId":"update-workspace"}\n```';

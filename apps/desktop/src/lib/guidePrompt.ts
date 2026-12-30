@@ -5,6 +5,7 @@ import type { GuideEntry } from "./guideTypes";
 export interface GuidePromptContext extends GuideSelectionContext {
   errorMessage?: string | null;
   command?: string | null;
+  controlLabel?: string | null;
 }
 
 export interface GuideSystemPromptOptions {
@@ -42,6 +43,7 @@ export function buildGuideSystemPrompt(
   if (options.context.view) contextBits.push(`view=${options.context.view}`);
   if (options.context.dialog) contextBits.push(`dialog=${options.context.dialog}`);
   if (options.context.control) contextBits.push(`selected=${options.context.control}`);
+  if (options.context.controlLabel) contextBits.push(`clicked=${options.context.controlLabel}`);
   if (options.context.surface) contextBits.push(`surface=${options.context.surface}`);
   if (options.context.command) contextBits.push(`command=${options.context.command}`);
   if (options.context.errorMessage) {
@@ -54,6 +56,7 @@ export function buildGuideSystemPrompt(
     "Answer ONLY from the curated Kestrel feature index entries provided below.",
     'If those entries do not cover the question, reply with an explicit "I don\'t know." and nothing invented.',
     "Never invent features, menus, controls, Operations, or behavior that are not in the provided entries.",
+    "A clicked label names the control the user picked; explain that control from the matching provided entry, or say you do not know if no entry matches.",
     "Answers must be 1-3 concise sentences.",
     "CLI commands may appear only as explanations of what Kestrel ran or which Operation a command maps to; never instruct the user to run commands in a terminal.",
     AI_OUTPUT_CONTRACT,
@@ -66,6 +69,7 @@ export function buildGuideSystemPrompt(
 
 export function buildGuideUserPrompt(question: string, context?: GuidePromptContext): string {
   const lines = [`Question: ${question.trim()}`];
+  if (context?.controlLabel) lines.push(`Clicked control: ${context.controlLabel}`);
   if (context?.errorMessage) lines.push(`Visible error: ${context.errorMessage}`);
   if (context?.command) lines.push(`Transcript command: ${context.command}`);
   return lines.join("\n");

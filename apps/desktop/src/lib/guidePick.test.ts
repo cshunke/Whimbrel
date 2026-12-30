@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  GUIDE_INTERACTIVE_SELECTOR,
   GUIDE_TARGET_SELECTOR,
+  findGuideEntryByLabel,
   guideContextFromElement,
   guidePickQuestionKey,
   type GuidePickElement,
@@ -8,25 +10,42 @@ import {
 
 type FakeElement = GuidePickElement & { parentElement: FakeElement | null };
 
+interface FakeOptions {
+  interactive?: boolean;
+  text?: string | null;
+}
+
 function el(
-  attrs: Record<string, string>,
-  parent: FakeElement | null = null
+  attrs: Record<string, string> = {},
+  parent: FakeElement | null = null,
+  opts: FakeOptions = {}
 ): FakeElement {
   const node: FakeElement = {
     parentElement: parent,
+    textContent: opts.text ?? null,
     getAttribute: (name) => attrs[name] ?? null,
     closest: (selector: string) => {
-      if (selector !== GUIDE_TARGET_SELECTOR) return null;
-      const annotated = Object.keys(attrs).some((name) => name.startsWith("data-guide-"));
-      if (annotated) return node;
-      return parent?.closest(selector) ?? null;
+      if (selector === GUIDE_TARGET_SELECTOR) {
+        const annotated = Object.keys(attrs).some((name) => name.startsWith("data-guide-"));
+        return annotated ? node : parent?.closest(selector) ?? null;
+      }
+      if (selector === GUIDE_INTERACTIVE_SELECTOR) {
+        if (opts.interactive) return node;
+        return parent?.closest(selector) ?? null;
+      }
+      if (selector === "[data-guide-pick-toggle]") {
+        return attrs["data-guide-pick-toggle"] !== undefined
+          ? node
+          : parent?.closest(selector) ?? null;
+      }
+      return null;
     },
   };
   return node;
 }
 
 describe("guideContextFromElement", () => {
-  it("returns null when the clicked element has no annotated ancestor", () => {
+  it("returns null when the clicked element has no annotated ancestor or control", () => {
     expect(guideContextFromElement(el({ class: "plain" }))).toBeNull();
     expect(guideContextFromElement(null)).toBeNull();
   });
@@ -75,12 +94,96 @@ describe("guideContextFromElement", () => {
       errorMessage: "Authentication failed",
     });
   });
+
+  it("explains a clicked button instead of the surrounding view", () => {
+    const view = el({ "data-guide-view": "git-changes" });
+    const discard = el({ title: "Discard" }, view, { interactive: true });
+    const svgChild = el({}, discard);
+    expect(guideContextFromElement(svgChild)).toEqual({
+      view: "git-changes",
+      control: "control-git-discard",
+    });
+  });
+
+  it("matches a control label by feature-index keywords", () => {
+    const view = el({ "data-guide-view": "git-changes" });
+    const blame = el({ title: "Blame" }, view, { interactive: true });
+    expect(guideContextFromElement(blame)).toEqual({
+      view: "git-changes",
+      control: "view-git-blame",
+    });
+  });
+
+  it("keeps the clicked label when no feature-index entry matches", () => {
+    const view = el({ "data-guide-view": "svn-changes" });
+    const refresh = el({ title: "Refresh Status" }, view, { interactive: true });
+    expect(guideContextFromElement(refresh)).toEqual({
+      view: "svn-changes",
+      controlLabel: "Refresh Status",
+    });
+  });
+
+  it("prefers an explicit data-guide-control over label inference", () => {
+    const view = el({ "data-guide-view": "svn-changes" });
+    const button = el(
+      { title: "Whatever", "data-guide-control": "op-update" },
+      view,
+      { interactive: true }
+    );
+    expect(guideContextFromElement(button)).toEqual({
+      view: "svn-changes",
+      control: "op-update",
+    });
+  });
+
+  it("uses visible text for text buttons", () => {
+    const button = el({}, null, { interactive: true, text: "Open in Editor" });
+    expect(guideContextFromElement(button)).toEqual({ controlLabel: "Open in Editor" });
+  });
+
+  it("keeps an annotated group control while adding the clicked button label", () => {
+    const view = el({ "data-guide-view": "svn-changes" });
+    const filters = el({ "data-guide-control": "control-svn-filters" }, view);
+    const custom = el({}, filters, { interactive: true, text: "Custom pill" });
+    expect(guideContextFromElement(custom)).toEqual({
+      view: "svn-changes",
+      control: "control-svn-filters",
+      controlLabel: "Custom pill",
+    });
+    const changed = el({}, filters, { interactive: true, text: "Changed" });
+    expect(guideContextFromElement(changed)).toEqual({
+      view: "svn-changes",
+      control: "control-svn-filters",
+    });
+  });
+
+  it("resolves a standalone labelled button without a view ancestor", () => {
+    const revert = el({ title: "Revert" }, null, { interactive: true });
+    expect(guideContextFromElement(revert)).toEqual({ control: "op-revert" });
+  });
+});
+
+describe("findGuideEntryByLabel", () => {
+  it("matches names and keywords case-insensitively and prefers the active view", () => {
+    expect(findGuideEntryByLabel("discard", { view: "git-changes" })?.id).toBe(
+      "control-git-discard"
+    );
+    expect(findGuideEntryByLabel("Discard…", { view: "git-changes" })?.id).toBe(
+      "control-git-discard"
+    );
+    expect(findGuideEntryByLabel("Blame", { view: "git-changes" })?.id).toBe(
+      "view-git-blame"
+    );
+    expect(findGuideEntryByLabel("", { view: "git-changes" })).toBeUndefined();
+    expect(findGuideEntryByLabel("nonexistent control")).toBeUndefined();
+  });
 });
 
 describe("guidePickQuestionKey", () => {
   it("maps the picked target to its question template", () => {
     expect(guidePickQuestionKey({ view: "svn-changes" })).toBe("guideQuestionView");
     expect(guidePickQuestionKey({ control: "op-update" })).toBe("guideQuestionControl");
+    expect(guidePickQuestionKey({ controlLabel: "Flat list" })).toBe("guideQuestionControl");
     expect(guidePickQuestionKey({ surface: "empty-state" })).toBe("guideQuestionEmpty");
     expect(guidePickQuestionKey({ surface: "error" })).toBe("guideQuestionError");
     expect(guidePickQuestionKey({ command: "svn update" })).toBe("guideQuestionCommand");
