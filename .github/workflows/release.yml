@@ -89,6 +89,8 @@ jobs:
           DELIMITER="KESTREL_NOTES_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
           {
             echo "body<<${DELIMITER}"
+            echo "Kestrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux."
+            echo
             git log --pretty=format:'- %s' "$RANGE"
             echo
             echo "${DELIMITER}"
@@ -117,12 +119,12 @@ jobs:
           fi
           if [ -n "$EXISTING" ]; then
             gh release edit "$GITHUB_REF_NAME" \
-              --title "Kestrel $GITHUB_REF_NAME" \
+              --title "Kestrel $GITHUB_REF_NAME — SVN client & Git GUI" \
               --notes-file release-notes.md \
               $PRERELEASE_FLAG
             echo "draft=$EXISTING" >> "$GITHUB_OUTPUT"
           else
-            gh release create "$GITHUB_REF_NAME" --draft --title "Kestrel $GITHUB_REF_NAME" \
+            gh release create "$GITHUB_REF_NAME" --draft --title "Kestrel $GITHUB_REF_NAME — SVN client & Git GUI" \
               --notes-file release-notes.md \
               $PRERELEASE_FLAG
             echo "draft=true" >> "$GITHUB_OUTPUT"

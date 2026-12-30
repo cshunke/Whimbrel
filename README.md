@@ -30,7 +30,7 @@
   </picture>
 </p>
 
-Kestrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux — a graphical Subversion client for teams that still rely on SVN, and a lightweight Git client for everything else. It is an open-source alternative to TortoiseSVN, Cornerstone, Versions, SmartSVN, and Sourcetree: open an SVN working copy or Git repository, review changes side by side, commit, inspect the log and blame, manage branches and merges, and resolve conflicts without a terminal or a subscription.
+Kestrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux — a graphical Subversion client (SVN GUI) for teams that still rely on SVN, and a lightweight Git client for everything else. It is an open-source alternative to TortoiseSVN, Cornerstone, Versions, SmartSVN, and Sourcetree, including a TortoiseSVN alternative for Mac and Linux: open an SVN working copy or Git repository, review changes side by side, commit, inspect the log and blame, manage branches and merges, and resolve conflicts without a terminal or a subscription.
 
 Switch between Git repositories and SVN working copies in one window. Select a file to compare changes side by side. Save in your editor and Kestrel refreshes the active workspace automatically.
 
@@ -143,6 +143,18 @@ Yes. Kestrel is both an SVN client and a Git client: stage by hunk, commit or am
 
 **Does Kestrel upload my code or data anywhere?**
 No. All version-control operations run locally through your installed `svn` and `git` binaries. The optional AI assistant only talks to the OpenAI-compatible endpoint you configure, and your API key is stored in the OS credential store.
+
+**What is a good free SVN client for macOS?**
+Kestrel is a free, open-source SVN client for macOS (Apple Silicon and Intel), Windows, and Linux. It covers the everyday Subversion GUI workflow: working-copy status, update, commit, log, blame, text and image diffs, branch/tag/merge with dry-run preview, switch, cleanup, lock/unlock, shelves, and conflict resolution.
+
+**Is there a TortoiseSVN alternative for Mac or Linux?**
+Yes. TortoiseSVN is Windows-only and integrates with Explorer; Kestrel is a standalone cross-platform SVN client with the same interface on macOS, Windows, and Linux.
+
+**Can I use SVN without the command line?**
+Yes. Kestrel wraps your installed `svn` binary in a graphical SVN client — browse working-copy changes, review diffs and image changes, commit, update, branch, merge, switch, resolve conflicts, and browse remote repositories from one window.
+
+**Is Kestrel an open-source alternative to Cornerstone, Versions, or SmartSVN?**
+Yes. Kestrel is free and open source under the MIT License, and it also includes a Git client in the same window.
 
 **Which platforms are supported?**
 macOS (Apple Silicon and Intel), Windows x64, and Linux x64 (`.deb`, `.rpm`, AppImage).

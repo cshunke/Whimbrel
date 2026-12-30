@@ -90,6 +90,7 @@ review_classified.json
 !.github/scripts/
 !.github/ui-preview/
 !.github/ISSUE_TEMPLATE/
+!.github/social-preview.png
 
 
 CODING_STANDARDS.md

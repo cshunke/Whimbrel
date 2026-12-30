@@ -30,7 +30,7 @@
   </picture>
 </p>
 
-Kestrel 是一款免费开源的 SVN 客户端（SVN 管理工具）与 Git 桌面客户端，支持 macOS、Windows 和 Linux，可作为 TortoiseSVN、Cornerstone、Versions、SmartSVN、Sourcetree 等图形客户端的开源替代。打开 SVN 工作副本或 Git 仓库后，可以并排查看改动、提交、查看版本日志与逐行追溯（blame）、管理分支与合并、解决冲突，全程不需要终端，也没有订阅费用。
+Kestrel 是一款免费开源的 SVN 客户端（SVN 管理工具 / SVN 图形客户端，Subversion GUI）与 Git 桌面客户端，支持 macOS、Windows 和 Linux，可作为 TortoiseSVN（小乌龟）、Cornerstone、Versions、SmartSVN、Sourcetree 等图形客户端的开源替代，也是在 Mac 和 Linux 上使用 SVN 的图形化方案。打开 SVN 工作副本或 Git 仓库后，可以并排查看改动、提交、查看版本日志与逐行追溯（blame）、管理分支与合并、解决冲突，全程不需要终端，也没有订阅费用。
 
 在同一个窗口里切换 Git 仓库和 SVN 工作副本。选中文件就能并排查看改动，在编辑器里保存后，当前工作区会自动刷新。
 
@@ -143,6 +143,18 @@ Git 沿用系统 Git 的凭据助手或 SSH 代理。SVN 书签和凭据单独�
 
 **会把代码或数据上传到服务器吗？**
 不会。所有版本控制操作都通过本机已安装的 `svn` 与 `git` 命令行工具在本地完成。可选的 AI 助手只连接你自己配置的 OpenAI 兼容端点，API Key 保存在系统凭据存储中。
+
+**Mac 上有什么免费好用的 SVN 客户端？**
+Kestrel 是 macOS（Apple 芯片与 Intel）、Windows、Linux 上免费开源的 SVN 客户端，覆盖常用的 Subversion 图形界面操作：工作副本状态、更新、提交、日志、blame、文本与图片对比、带 Dry Run 预演的分支/标签/合并、切换 URL、清理、锁定/解锁、Shelves 暂存以及冲突解决。
+
+**TortoiseSVN（小乌龟）有 Mac / Linux 替代品吗？**
+有。TortoiseSVN 只支持 Windows 并集成到资源管理器；Kestrel 是独立的跨平台 SVN 客户端，在 macOS、Windows、Linux 上界面一致。
+
+**不会 SVN 命令行也能用吗？**
+可以。Kestrel 用图形界面封装本机已安装的 `svn` 命令：查看工作副本改动、文本与图片差异、提交、更新、分支、合并、切换、解决冲突、浏览远程仓库，都能在一个窗口里完成。
+
+**有 Cornerstone、Versions 或 SmartSVN 的开源替代吗？**
+有。Kestrel 基于 MIT 许可证免费开源，并在同一个窗口里提供 Git 客户端。
 
 **支持哪些平台？**
 macOS（Apple 芯片与 Intel）、Windows x64、Linux x64（`.deb`、`.rpm`、AppImage）。
