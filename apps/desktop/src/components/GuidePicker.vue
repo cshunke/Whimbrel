@@ -2,10 +2,12 @@
 import { onBeforeUnmount, watch } from "vue";
 import { HelpCircle } from "lucide-vue-next";
 import { useGuideStore } from "@/stores/guide";
+import { useAssistantStore } from "@/stores/assistant";
 import { useI18n } from "@/lib/i18n";
 import { guideContextFromElement, guidePickTargetElement } from "@/lib/guidePick";
 
 const guide = useGuideStore();
+const assistant = useAssistantStore();
 const { t } = useI18n();
 
 const SWALLOWED_EVENTS = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"] as const;
@@ -92,7 +94,7 @@ onBeforeUnmount(detach);
     type="button"
     data-guide-pick-toggle
     class="guide-pick-toggle"
-    :class="{ active: guide.picking }"
+    :class="{ active: guide.picking, shifted: assistant.showPanel }"
     :title="t('guideOpenTip')"
     :aria-label="t('guideOpenTip')"
     :aria-pressed="guide.picking"
@@ -123,7 +125,16 @@ onBeforeUnmount(detach);
   background: var(--bg-elevated);
   color: var(--text-secondary);
   box-shadow: var(--shadow-md);
-  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease,
+    right 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.guide-pick-toggle.shifted {
+  right: calc(360px + 14px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-pick-toggle {
+    transition: none;
+  }
 }
 .guide-pick-toggle:hover {
   color: var(--accent);

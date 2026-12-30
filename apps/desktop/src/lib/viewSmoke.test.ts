@@ -183,12 +183,19 @@ describe("core view SSR mount smoke tests", () => {
     const previousLocale = getAppLocale();
     setAppLocale("en-US");
     try {
+      const pinia = createPinia();
       const app = createSSRApp(GuidePicker);
-      app.use(createPinia());
+      app.use(pinia);
       const html = await renderToString(app);
       expect(html).toContain("data-guide-pick-toggle");
       expect(html).toContain("Ask Guide: what is this? / how do I use it?");
       expect(html).not.toContain("guidePickHint");
+      expect(html).not.toContain("shifted");
+
+      const assistant = useAssistantStore(pinia);
+      assistant.showPanel = true;
+      const withPanel = await renderToString(createSSRApp(GuidePicker).use(pinia));
+      expect(withPanel).toContain("shifted");
     } finally {
       setAppLocale(previousLocale);
     }
