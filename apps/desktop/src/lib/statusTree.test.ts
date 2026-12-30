@@ -40,6 +40,7 @@ describe("statusBadge", () => {
   it("maps conflict and statuses", () => {
     expect(statusBadge({ itemStatus: "modified" }).label).toBe("M");
     expect(statusBadge({ itemStatus: "normal", treeConflicted: true }).label).toBe("C");
+    expect(statusBadge({ itemStatus: "normal", propsStatus: "conflicted" }).label).toBe("C");
     expect(statusBadge({ itemStatus: "unversioned" }).label).toBe("?");
   });
 });

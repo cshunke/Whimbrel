@@ -439,7 +439,7 @@ export const useAssistantStore = defineStore("assistant", () => {
         requested = Array.from(ws.checkedPaths);
       } else {
         requested = entries
-          .filter((e) => isSvnCommittableStatus(e.itemStatus) && !e.treeConflicted)
+          .filter((e) => isSvnCommittableStatus(e.itemStatus) && !isSvnConflicted(e))
           .map((e) => e.path);
         auto = true;
       }
@@ -454,7 +454,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     const addPaths = requested.filter((p) => statusMap.get(p)?.itemStatus === "unversioned");
     const tracked = requested.filter((p) => {
       const e = statusMap.get(p);
-      return Boolean(e && isSvnCommittableStatus(e.itemStatus) && !e.treeConflicted);
+      return Boolean(e && isSvnCommittableStatus(e.itemStatus) && !isSvnConflicted(e));
     });
     if (tracked.length === 0 && addPaths.length === 0) {
       throw new Error("No changed files to commit.");

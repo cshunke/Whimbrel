@@ -2,6 +2,7 @@ export interface StatusTreeInput {
   path: string;
   isDir: boolean;
   itemStatus: string;
+  propsStatus?: string;
   treeConflicted?: boolean;
 }
 
@@ -105,8 +106,14 @@ export interface StatusBadge {
   cls: string;
 }
 
-export function statusBadge(entry: Pick<StatusTreeInput, "itemStatus" | "treeConflicted">): StatusBadge {
-  if (entry.treeConflicted || entry.itemStatus === "conflicted") {
+export function statusBadge(
+  entry: Pick<StatusTreeInput, "itemStatus" | "propsStatus" | "treeConflicted">
+): StatusBadge {
+  if (
+    entry.treeConflicted ||
+    entry.itemStatus === "conflicted" ||
+    entry.propsStatus === "conflicted"
+  ) {
     return { label: "C", cls: "bg-danger/20 text-danger" };
   }
   switch (entry.itemStatus) {

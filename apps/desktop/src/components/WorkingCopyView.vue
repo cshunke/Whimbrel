@@ -573,7 +573,7 @@ onUnmounted(() => {
               />
 
               <span
-                v-if="row.entry && row.entry.itemStatus !== 'normal'"
+                v-if="row.entry && (row.entry.itemStatus !== 'normal' || isSvnConflicted(row.entry))"
                 class="w-4 h-4 rounded text-[10px] font-bold flex items-center justify-center shrink-0 font-mono-code"
                 :class="statusBadge(row.entry).cls"
               >
@@ -690,7 +690,7 @@ onUnmounted(() => {
               <span v-else class="w-3.5 shrink-0" />
 
               <span
-                v-if="entry.itemStatus !== 'normal'"
+                v-if="entry.itemStatus !== 'normal' || isSvnConflicted(entry)"
                 class="w-4 h-4 rounded text-[10px] font-bold flex items-center justify-center shrink-0 font-mono-code"
                 :class="statusBadge(entry).cls"
               >

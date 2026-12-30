@@ -443,6 +443,7 @@ describe("Resolve Conflicts dialog non-text conflicts", () => {
       await store.resolveConflictWithMode(mode);
       expect(store.confirmDialog).toBeNull();
       expect(resolve).not.toHaveBeenCalled();
+      expect(store.resolveConflictDetailError).toBeTruthy();
     }
 
     await store.resolveConflictWithMode("mine-full");
@@ -453,6 +454,7 @@ describe("Resolve Conflicts dialog non-text conflicts", () => {
 
     expect(resolve).toHaveBeenCalledTimes(1);
     expect(resolve).toHaveBeenCalledWith("/tmp/demo", ["p.txt"], "mine-full");
+    expect(store.resolveConflictDetailError).toBeNull();
     expect(status.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(store.resolveConflictEntries).toEqual([]);
     expect(store.resolveConflictPath).toBeNull();

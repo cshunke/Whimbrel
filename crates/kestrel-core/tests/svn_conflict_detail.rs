@@ -1,4 +1,4 @@
-use kestrel_core::{ConflictDetail, SvnOps, SvnRunner};
+use kestrel_core::{ConflictDetail, ConflictSideReason, SvnOps, SvnRunner};
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
 use tempfile::TempDir;
@@ -158,15 +158,15 @@ async fn conflict_detail_reports_missing_binary_and_oversized_sides() {
     assert!(detail.working.available);
 
     assert!(!detail.theirs.available);
-    assert_eq!(detail.theirs.reason_code.as_deref(), Some("missing"));
+    assert_eq!(detail.theirs.reason_code, Some(ConflictSideReason::Missing));
     assert!(detail.theirs.reason.as_deref().unwrap().to_lowercase().contains("missing"));
 
     assert!(!detail.mine.available);
-    assert_eq!(detail.mine.reason_code.as_deref(), Some("binary"));
+    assert_eq!(detail.mine.reason_code, Some(ConflictSideReason::Binary));
     assert!(detail.mine.reason.as_deref().unwrap().to_lowercase().contains("binary"));
 
     assert!(!detail.base.available);
-    assert_eq!(detail.base.reason_code.as_deref(), Some("tooLarge"));
+    assert_eq!(detail.base.reason_code, Some(ConflictSideReason::TooLarge));
     let reason = detail.base.reason.as_deref().unwrap().to_lowercase();
     assert!(reason.contains("large") || reason.contains("limit"), "{reason}");
 }
@@ -293,7 +293,7 @@ async fn conflict_detail_returns_property_conflict_description() {
     assert!(description.contains("testprop"), "{description}");
     assert!(detail.working.available);
     assert!(!detail.theirs.available);
-    assert_eq!(detail.theirs.reason_code.as_deref(), Some("missing"));
+    assert_eq!(detail.theirs.reason_code, Some(ConflictSideReason::Missing));
     assert!(detail.tree_conflict.is_none());
 }
 
@@ -332,7 +332,7 @@ async fn conflict_detail_returns_binary_content_conflict() {
     assert!(!detail.is_tree_conflict);
     for side in [&detail.mine, &detail.base, &detail.theirs, &detail.working] {
         assert!(!side.available);
-        assert_eq!(side.reason_code.as_deref(), Some("binary"));
+        assert_eq!(side.reason_code, Some(ConflictSideReason::Binary));
         assert!(side.reason.as_deref().unwrap().to_lowercase().contains("binary"));
     }
 }

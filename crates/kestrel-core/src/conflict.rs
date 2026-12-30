@@ -1,5 +1,5 @@
 use crate::error::{Result, SvnError};
-use crate::models::{ConflictDetail, ConflictSide, StatusEntry};
+use crate::models::{ConflictDetail, ConflictSide, ConflictSideReason, StatusEntry};
 use crate::path_safety::safe_wc_join;
 use std::path::Path;
 
@@ -165,31 +165,31 @@ pub(crate) fn read_conflict_artifacts(
     })
 }
 
-fn unavailable(reason: String, code: &str) -> ConflictSide {
+fn unavailable(reason: String, code: ConflictSideReason) -> ConflictSide {
     ConflictSide {
         available: false,
         content: None,
         reason: Some(reason),
-        reason_code: Some(code.to_string()),
+        reason_code: Some(code),
     }
 }
 
 fn read_detail_side(wc_path: &Path, rel: Option<&str>) -> Result<ConflictSide> {
     let Some(rel) = rel else {
-        return Ok(unavailable("Conflict side is missing.".into(), "missing"));
+        return Ok(unavailable("Conflict side is missing.".into(), ConflictSideReason::Missing));
     };
     let full = safe_wc_join(wc_path, rel)?;
     let meta = match std::fs::metadata(&full) {
         Ok(meta) => meta,
-        Err(_) => return Ok(unavailable(format!("Conflict side is missing: {rel}"), "missing")),
+        Err(_) => return Ok(unavailable(format!("Conflict side is missing: {rel}"), ConflictSideReason::Missing)),
     };
     if !meta.is_file() {
-        return Ok(unavailable(format!("Conflict side is missing: {rel}"), "missing"));
+        return Ok(unavailable(format!("Conflict side is missing: {rel}"), ConflictSideReason::Missing));
     }
     if meta.len() > CONFLICT_SIDE_LIMIT_BYTES as u64 {
         return Ok(unavailable(
             format!("Conflict side exceeds the 1 MiB display limit: {rel}"),
-            "tooLarge",
+            ConflictSideReason::TooLarge,
         ));
     }
     let bytes = match std::fs::read(&full) {
@@ -197,20 +197,20 @@ fn read_detail_side(wc_path: &Path, rel: Option<&str>) -> Result<ConflictSide> {
         Err(e) => {
             return Ok(unavailable(
                 format!("Conflict side could not be read ({rel}): {e}"),
-                "readError",
+                ConflictSideReason::ReadError,
             ))
         }
     };
     if bytes.len() > CONFLICT_SIDE_LIMIT_BYTES {
         return Ok(unavailable(
             format!("Conflict side exceeds the 1 MiB display limit: {rel}"),
-            "tooLarge",
+            ConflictSideReason::TooLarge,
         ));
     }
     if bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
         return Ok(unavailable(
             format!("Conflict side is binary; text display is unavailable: {rel}"),
-            "binary",
+            ConflictSideReason::Binary,
         ));
     }
     Ok(ConflictSide {
@@ -248,7 +248,7 @@ pub(crate) fn build_conflict_detail(
     let paths = discover_conflict_artifacts(wc_path, rel_path)?;
     let working = read_detail_side(wc_path, Some(rel_path))?;
     // SVN keeps binary conflicts' local side directly in the working file (no `.mine` artifact).
-    let mine = if paths.mine.is_none() && working.reason_code.as_deref() == Some("binary") {
+    let mine = if paths.mine.is_none() && working.reason_code == Some(ConflictSideReason::Binary) {
         working.clone()
     } else {
         read_detail_side(wc_path, paths.mine.as_deref())?
@@ -262,7 +262,7 @@ pub(crate) fn build_conflict_detail(
         .unwrap_or(false);
     let is_tree_conflict = entry.map(|e| e.tree_conflicted).unwrap_or(false);
     let is_binary_conflict =
-        item_conflicted && working.reason_code.as_deref() == Some("binary");
+        item_conflicted && working.reason_code == Some(ConflictSideReason::Binary);
     let is_text_conflict = item_conflicted && !is_binary_conflict;
     let property_description = if is_property_conflict {
         read_property_description(wc_path, rel_path)

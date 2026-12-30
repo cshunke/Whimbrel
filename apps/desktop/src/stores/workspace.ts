@@ -6,6 +6,7 @@ import { pickScopedCredential, urlWithinScope } from "@/lib/repoAuth";
 import {
   conflictKind,
   isSvnConflicted,
+  nextConflictPath,
   resolutionModesForKind,
   type ConflictComparisonMode,
   type ResolutionMode,
@@ -28,6 +29,7 @@ import type {
   BlameLine,
   ConflictDetail,
   DiffResult,
+  HygieneIssue,
   LocaleSetting,
   LogEntry,
   RepoBookmark,
@@ -1612,8 +1614,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         resolveConflictDetailError.value = null;
         return;
       }
-      const next = entries[previousIndex] ?? entries[0];
-      await loadResolveConflictDetail(next.path);
+      const nextPath = nextConflictPath(
+        entries.map((entry) => entry.path),
+        previousIndex
+      );
+      if (nextPath) await loadResolveConflictDetail(nextPath);
     } catch (e) {
       if (seq !== resolveConflictRequestSeq) return;
       if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
@@ -1633,30 +1638,15 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (!wc || isGit.value || !path || resolveConflictResolving.value) return;
     if (!detail || detail.path !== path) return;
     const kind = conflictKind(detail);
-    if (!resolutionModesForKind(kind).includes(mode)) return;
+    if (!resolutionModesForKind(kind).includes(mode)) {
+      resolveConflictDetailError.value = t("conflictModeUnsupported");
+      return;
+    }
 
     if (mode === "working") {
-      let markerIssues: Array<{ path: string; line?: number | null }> = [];
-      try {
-        const issues = await api.checkCommitHygiene(wc.path, [path]);
-        markerIssues = issues.filter((issue) => issue.rule === "conflict-marker");
-      } catch {
-        // Non-fatal: fall through to resolve when hygiene scan is unavailable
-      }
-      if (markerIssues.length > 0) {
-        const formatted = markerIssues
-          .map((issue) => (issue.line ? `${issue.path}:${issue.line}` : issue.path))
-          .join("\n");
-        askConfirm({
-          title: t("confirmTitleResolveWorkingMarkers"),
-          description: t("confirmDescResolveWorkingMarkers", { paths: formatted }),
-          confirmLabel: t("confirmResolveWorkingAnyway"),
-          danger: true,
-          onConfirm: () => executeResolveConflict("working"),
-        });
-        return;
-      }
-      await executeResolveConflict("working");
+      await resolveWorkingWithMarkerGuard(wc.path, [path], () =>
+        executeResolveConflict("working")
+      );
       return;
     }
 
@@ -1670,38 +1660,18 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     });
   }
 
-  async function requestResolveFiles(
+  async function resolveWorkingWithMarkerGuard(
+    wcPath: string,
     paths: string[],
-    accept: "mine-full" | "theirs-full" | "working"
+    run: () => Promise<unknown>
   ): Promise<boolean> {
-    const wc = activeWc.value;
-    if (!wc || paths.length === 0) return false;
-    const pathList = paths.join(", ");
-
-    if (accept === "mine-full" || accept === "theirs-full") {
-      const isMine = accept === "mine-full";
-      askConfirm({
-        title: t(isMine ? "confirmTitleResolveMine" : "confirmTitleResolveTheirs"),
-        description: t(isMine ? "confirmDescResolveMine" : "confirmDescResolveTheirs", {
-          paths: pathList,
-        }),
-        confirmLabel: t(isMine ? "confirmResolveMine" : "confirmResolveTheirs"),
-        danger: true,
-        onConfirm: () => {
-          void resolveFiles(paths, accept);
-        },
-      });
-      return false;
-    }
-
-    let markerIssues: Array<{ path: string; line?: number | null }> = [];
+    let markerIssues: HygieneIssue[] = [];
     try {
-      const issues = await api.checkCommitHygiene(wc.path, paths);
+      const issues = await api.checkCommitHygiene(wcPath, paths);
       markerIssues = issues.filter((issue) => issue.rule === "conflict-marker");
     } catch {
       // Non-fatal: fall through to resolve when hygiene scan is unavailable
     }
-
     if (markerIssues.length > 0) {
       const formatted = markerIssues
         .map((issue) => (issue.line ? `${issue.path}:${issue.line}` : issue.path))
@@ -1711,14 +1681,36 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         description: t("confirmDescResolveWorkingMarkers", { paths: formatted }),
         confirmLabel: t("confirmResolveWorkingAnyway"),
         danger: true,
-        onConfirm: () => {
-          void resolveFiles(paths, "working");
-        },
+        onConfirm: run,
       });
       return false;
     }
+    await run();
+    return true;
+  }
 
-    return await resolveFiles(paths, "working");
+  async function requestResolveFiles(
+    paths: string[],
+    accept: "mine-full" | "theirs-full" | "working"
+  ): Promise<boolean> {
+    const wc = activeWc.value;
+    if (!wc || paths.length === 0) return false;
+    if (accept === "working") {
+      return await resolveWorkingWithMarkerGuard(wc.path, paths, () =>
+        resolveFiles(paths, "working")
+      );
+    }
+    const keys = RESOLUTION_CONFIRM_KEYS[accept];
+    askConfirm({
+      title: t(keys.title),
+      description: t(keys.description, { paths: paths.join(", ") }),
+      confirmLabel: t(keys.confirm),
+      danger: true,
+      onConfirm: () => {
+        void resolveFiles(paths, accept);
+      },
+    });
+    return false;
   }
 
   async function lockFiles(paths: string[], steal = false): Promise<boolean> {

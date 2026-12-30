@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildConflictDiffPreview,
+  buildConflictWorkingLines,
   buildPreviewDiff,
+  conflictComparisonLabelKey,
   conflictComparisonSides,
   conflictKind,
   conflictSideMessageKey,
@@ -9,6 +11,7 @@ import {
   isConflictMarkerLine,
   isSvnConflicted,
   isSvnTextConflict,
+  nextConflictPath,
   normalizeConflictText,
   resolutionModesForKind,
 } from "./svnConflict";
@@ -204,5 +207,30 @@ describe("resolutionModesForKind", () => {
     for (const kind of ["binary", "property", "tree"] as const) {
       expect(resolutionModesForKind(kind)).toEqual(["mine-full", "theirs-full", "working"]);
     }
+  });
+});
+
+describe("comparison labels, working lines, and next conflict selection", () => {
+  it("maps comparison modes to labels", () => {
+    expect(conflictComparisonLabelKey("mine-vs-theirs")).toBe("conflictComparisonMineTheirs");
+    expect(conflictComparisonLabelKey("base-vs-mine")).toBe("conflictComparisonBaseMine");
+    expect(conflictComparisonLabelKey("working")).toBe("conflictComparisonWorking");
+  });
+
+  it("builds numbered working-file lines with marker flags", () => {
+    expect(buildConflictWorkingLines("a\n<<<<<<< .mine\n=======\n>>>>>>> .r2\nb\n")).toEqual([
+      { num: 1, text: "a", marker: false },
+      { num: 2, text: "<<<<<<< .mine", marker: true },
+      { num: 3, text: "=======", marker: true },
+      { num: 4, text: ">>>>>>> .r2", marker: true },
+      { num: 5, text: "b", marker: false },
+    ]);
+  });
+
+  it("selects the next unresolved conflict path", () => {
+    expect(nextConflictPath(["b.txt"], 0)).toBe("b.txt");
+    expect(nextConflictPath(["a.txt", "c.txt"], 1)).toBe("c.txt");
+    expect(nextConflictPath(["a.txt", "b.txt"], 2)).toBe("a.txt");
+    expect(nextConflictPath([], 0)).toBeNull();
   });
 });

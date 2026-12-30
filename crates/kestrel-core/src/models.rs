@@ -286,13 +286,22 @@ pub struct StatusEntry {
     pub is_dir: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConflictSideReason {
+    Missing,
+    Binary,
+    TooLarge,
+    ReadError,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictSide {
     pub available: bool,
     pub content: Option<String>,
     pub reason: Option<String>,
-    pub reason_code: Option<String>,
+    pub reason_code: Option<ConflictSideReason>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

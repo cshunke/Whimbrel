@@ -1,4 +1,5 @@
-import type { StatusEntry } from "@/types/svn";
+import type { ConflictDetail, ConflictSide, StatusEntry } from "@/types/svn";
+import type { MessageKey } from "@/lib/i18n";
 
 const BINARY_EXTENSIONS = new Set([
   "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "pdf",
@@ -47,6 +48,53 @@ function splitDiffLines(text: string): string[] {
   return text.replace(/\r\n/g, "\n").split("\n");
 }
 
+interface LineDiffOp {
+  kind: "context" | "del" | "add";
+  leftIdx?: number;
+  rightIdx?: number;
+}
+
+const DIFF_CELL_LIMIT = 4_000_000;
+
+/** Shared LCS line-diff operation list used by the preview and conflict comparison helpers. */
+function computeLineDiffOps(left: string[], right: string[]): LineDiffOp[] {
+  const n = left.length;
+  const m = right.length;
+  const ops: LineDiffOp[] = [];
+  const cells = (n + 1) * (m + 1);
+  if (cells > DIFF_CELL_LIMIT) {
+    for (let i = 0; i < n; i++) ops.push({ kind: "del", leftIdx: i });
+    for (let j = 0; j < m; j++) ops.push({ kind: "add", rightIdx: j });
+    return ops;
+  }
+  const width = m + 1;
+  const dp = new Uint32Array((n + 1) * width);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i * width + j] =
+        left[i] === right[j]
+          ? 1 + dp[(i + 1) * width + (j + 1)]
+          : Math.max(dp[(i + 1) * width + j], dp[i * width + (j + 1)]);
+    }
+  }
+  let i = 0;
+  let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && left[i] === right[j]) {
+      ops.push({ kind: "context", leftIdx: i, rightIdx: j });
+      i++;
+      j++;
+    } else if (j >= m || (i < n && dp[(i + 1) * width + j] >= dp[i * width + (j + 1)])) {
+      ops.push({ kind: "del", leftIdx: i });
+      i++;
+    } else {
+      ops.push({ kind: "add", rightIdx: j });
+      j++;
+    }
+  }
+  return ops;
+}
+
 /**
  * Build a unified diff between the current conflicted working file and the merged result
  * for the preview dialog. Uses LCS for accurate hunks and falls back to whole-file replacement
@@ -58,48 +106,17 @@ export function buildPreviewDiff(currentText: string, mergedText: string): strin
   const header = "--- current\n+++ merged";
   const n = oldLines.length;
   const m = newLines.length;
-  const cells = (n + 1) * (m + 1);
-  if (cells > 4_000_000) {
-    const body = [
-      ...oldLines.map((line) => `-${line}`),
-      ...newLines.map((line) => `+${line}`),
-    ].join("\n");
-    return `${header}\n@@ -1,${n} +1,${m} @@\n${body}`;
-  }
-  const width = m + 1;
-  const dp = new Uint32Array((n + 1) * width);
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      dp[i * width + j] =
-        oldLines[i] === newLines[j]
-          ? 1 + dp[(i + 1) * width + (j + 1)]
-          : Math.max(dp[(i + 1) * width + j], dp[i * width + (j + 1)]);
-    }
-  }
   const lines: string[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && oldLines[i] === newLines[j]) {
-      lines.push(` ${oldLines[i]}`);
-      i++;
-      j++;
-    } else if (j >= m || (i < n && dp[(i + 1) * width + j] >= dp[i * width + (j + 1)])) {
-      lines.push(`-${oldLines[i]}`);
-      i++;
-    } else {
-      lines.push(`+${newLines[j]}`);
-      j++;
-    }
+  for (const op of computeLineDiffOps(oldLines, newLines)) {
+    if (op.kind === "context") lines.push(` ${oldLines[op.leftIdx!]}`);
+    else if (op.kind === "del") lines.push(`-${oldLines[op.leftIdx!]}`);
+    else lines.push(`+${newLines[op.rightIdx!]}`);
   }
   if (lines.length === 0) {
     return `${header}\n@@ -1,${n} +1,${m} @@`;
   }
   return `${header}\n@@ -1,${n} +1,${m} @@\n${lines.join("\n")}`;
 }
-
-import type { ConflictDetail, ConflictSide } from "@/types/svn";
-import type { MessageKey } from "@/lib/i18n";
 
 export type ConflictKind = "text" | "binary" | "property" | "tree";
 export type ConflictComparisonMode = "mine-vs-theirs" | "base-vs-mine" | "working";
@@ -110,6 +127,12 @@ export type ResolutionMode =
   | "mine-conflict"
   | "theirs-conflict"
   | "working";
+
+export const CONFLICT_COMPARISON_MODES: readonly ConflictComparisonMode[] = [
+  "mine-vs-theirs",
+  "base-vs-mine",
+  "working",
+];
 
 export const TEXT_RESOLUTION_MODES: readonly ResolutionMode[] = [
   "mine-full",
@@ -163,6 +186,17 @@ export function conflictComparisonSides(mode: ConflictComparisonMode): {
   }
 }
 
+export function conflictComparisonLabelKey(mode: ConflictComparisonMode): MessageKey {
+  switch (mode) {
+    case "mine-vs-theirs":
+      return "conflictComparisonMineTheirs";
+    case "base-vs-mine":
+      return "conflictComparisonBaseMine";
+    case "working":
+      return "conflictComparisonWorking";
+  }
+}
+
 export function conflictKindLabelKey(kind: ConflictKind): MessageKey {
   switch (kind) {
     case "text":
@@ -183,7 +217,7 @@ export function conflictKindFromEntry(
   if (entry.itemStatus === "conflicted") {
     return hasBinaryExtension(entry.path) ? "binary" : "text";
   }
-  if (entry.propsStatus === "conflicted") return "property";
+  // Property conflicts are the remaining conflicted kind for a non-content entry.
   return "property";
 }
 
@@ -200,6 +234,15 @@ export function conflictSideMessageKey(
     default:
       return "conflictSideReadError";
   }
+}
+
+/** Pick the next conflict to focus after resolving the entry at `resolvedIndex`. */
+export function nextConflictPath(
+  remainingPaths: readonly string[],
+  resolvedIndex: number
+): string | null {
+  if (remainingPaths.length === 0) return null;
+  return remainingPaths[Math.max(0, resolvedIndex)] ?? remainingPaths[0];
 }
 
 export function isConflictMarkerLine(line: string): boolean {
@@ -223,6 +266,21 @@ export function splitConflictDisplayLines(text: string): string[] {
   const lines = normalized.split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   return lines;
+}
+
+export interface ConflictWorkingLine {
+  num: number;
+  text: string;
+  marker: boolean;
+}
+
+/** Build numbered display lines for the Working File tab, highlighting marker lines. */
+export function buildConflictWorkingLines(text: string): ConflictWorkingLine[] {
+  return splitConflictDisplayLines(text).map((line, index) => ({
+    num: index + 1,
+    text: line,
+    marker: isConflictMarkerLine(line),
+  }));
 }
 
 export const CONFLICT_DIFF_ROW_LIMIT = 2000;
@@ -251,50 +309,11 @@ export interface ConflictDiffPreview {
  */
 export function buildConflictDiffPreview(
   leftText: string,
-  rightText: string,
-  maxRows = CONFLICT_DIFF_ROW_LIMIT
+  rightText: string
 ): ConflictDiffPreview {
   const left = splitConflictDisplayLines(leftText);
   const right = splitConflictDisplayLines(rightText);
-  const n = left.length;
-  const m = right.length;
-
-  type Op = { kind: "context" | "del" | "add"; leftIdx?: number; rightIdx?: number };
-  const ops: Op[] = [];
-  const cells = (n + 1) * (m + 1);
-  if (cells > 4_000_000) {
-    for (let i = 0; i < n; i++) ops.push({ kind: "del", leftIdx: i });
-    for (let j = 0; j < m; j++) ops.push({ kind: "add", rightIdx: j });
-  } else {
-    const width = m + 1;
-    const dp = new Uint32Array((n + 1) * width);
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i * width + j] =
-          left[i] === right[j]
-            ? 1 + dp[(i + 1) * width + (j + 1)]
-            : Math.max(dp[(i + 1) * width + j], dp[i * width + (j + 1)]);
-      }
-    }
-    let i = 0;
-    let j = 0;
-    while (i < n || j < m) {
-      if (i < n && j < m && left[i] === right[j]) {
-        ops.push({ kind: "context", leftIdx: i, rightIdx: j });
-        i++;
-        j++;
-      } else if (
-        j >= m ||
-        (i < n && dp[(i + 1) * width + j] >= dp[i * width + (j + 1)])
-      ) {
-        ops.push({ kind: "del", leftIdx: i });
-        i++;
-      } else {
-        ops.push({ kind: "add", rightIdx: j });
-        j++;
-      }
-    }
-  }
+  const ops = computeLineDiffOps(left, right);
 
   const allRows: ConflictDiffRow[] = [];
   let additions = 0;
@@ -343,9 +362,9 @@ export function buildConflictDiffPreview(
     }
   }
 
-  const truncated = allRows.length > maxRows;
+  const truncated = allRows.length > CONFLICT_DIFF_ROW_LIMIT;
   return {
-    rows: truncated ? allRows.slice(0, maxRows) : allRows,
+    rows: truncated ? allRows.slice(0, CONFLICT_DIFF_ROW_LIMIT) : allRows,
     additions,
     deletions,
     truncated,

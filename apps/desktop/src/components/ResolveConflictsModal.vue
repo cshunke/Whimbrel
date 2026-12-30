@@ -4,34 +4,21 @@ import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, X } from "lucide-vue-n
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import {
+  CONFLICT_COMPARISON_MODES,
   buildConflictDiffPreview,
+  buildConflictWorkingLines,
+  conflictComparisonLabelKey,
   conflictComparisonSides,
   conflictKind,
   conflictKindFromEntry,
   conflictKindLabelKey,
   conflictSideMessageKey,
   hasExtraPropertyConflict,
-  isConflictMarkerLine,
-  splitConflictDisplayLines,
-  type ConflictComparisonMode,
 } from "@/lib/svnConflict";
 import type { ConflictSide } from "@/types/svn";
 
 const store = useWorkspaceStore();
 const { t } = useI18n();
-
-const comparisonModes: ConflictComparisonMode[] = ["mine-vs-theirs", "base-vs-mine", "working"];
-
-function comparisonLabelKey(mode: ConflictComparisonMode): MessageKey {
-  switch (mode) {
-    case "mine-vs-theirs":
-      return "conflictComparisonMineTheirs";
-    case "base-vs-mine":
-      return "conflictComparisonBaseMine";
-    case "working":
-      return "conflictComparisonWorking";
-  }
-}
 
 const selectedEntry = computed(() => {
   const path = store.resolveConflictPath;
@@ -77,11 +64,7 @@ const workingLines = computed(() => {
   if (!isTextConflict.value || store.resolveConflictComparison !== "working") return [];
   const working = selectedDetail.value?.working;
   if (!working?.available) return [];
-  return splitConflictDisplayLines(working.content ?? "").map((text, index) => ({
-    num: index + 1,
-    text,
-    marker: isConflictMarkerLine(text),
-  }));
+  return buildConflictWorkingLines(working.content ?? "");
 });
 
 const unavailableNonTextSides = computed(() => {
@@ -284,7 +267,7 @@ function close() {
                 data-guide-control="control-svn-conflict-comparison"
               >
                 <button
-                  v-for="mode in comparisonModes"
+                  v-for="mode in CONFLICT_COMPARISON_MODES"
                   :key="mode"
                   class="px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors"
                   :style="
@@ -294,7 +277,7 @@ function close() {
                   "
                   @click="store.setResolveConflictComparison(mode)"
                 >
-                  {{ t(comparisonLabelKey(mode)) }}
+                  {{ t(conflictComparisonLabelKey(mode)) }}
                 </button>
                 <span
                   v-if="pairPreview"
