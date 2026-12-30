@@ -4,10 +4,13 @@ import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import { pickScopedCredential, urlWithinScope } from "@/lib/repoAuth";
 import {
+  conflictKind,
   isSvnConflicted,
+  resolutionModesForKind,
   type ConflictComparisonMode,
+  type ResolutionMode,
 } from "@/lib/svnConflict";
-import { effectiveLocale, setAppLocale, t } from "@/lib/i18n";
+import { effectiveLocale, setAppLocale, t, type MessageKey } from "@/lib/i18n";
 import { applyAppearanceCssVars, resolveAppIconVariant } from "@/lib/appearance";
 import { routeAppError } from "@/lib/errorRouting";
 import {
@@ -244,6 +247,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const resolveConflictResolving = ref(false);
   const resolveConflictComparison = ref<ConflictComparisonMode>("mine-vs-theirs");
   let resolveConflictDetailSeq = 0;
+  let resolveConflictRequestSeq = 0;
   const authPrompt = ref<{
     vcs: "svn" | "git";
     repoKey: string;
@@ -1466,6 +1470,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (!wc || isGit.value) return;
     const wcId = wc.id;
     resolveConflictDetailSeq += 1;
+    resolveConflictRequestSeq += 1;
     showResolveConflictDialog.value = true;
     resolveConflictPath.value = null;
     resolveConflictDetail.value = null;
@@ -1490,6 +1495,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   function closeResolveConflicts() {
     resolveConflictDetailSeq += 1;
+    resolveConflictRequestSeq += 1;
     showResolveConflictDialog.value = false;
     resolveConflictPath.value = null;
     resolveConflictDetail.value = null;
@@ -1511,6 +1517,123 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   function setResolveConflictComparison(mode: ConflictComparisonMode) {
     resolveConflictComparison.value = mode;
+  }
+
+  const RESOLUTION_CONFIRM_KEYS: Record<
+    Exclude<ResolutionMode, "working">,
+    { title: MessageKey; description: MessageKey; confirm: MessageKey }
+  > = {
+    "mine-full": {
+      title: "confirmTitleResolveMine",
+      description: "confirmDescResolveMine",
+      confirm: "confirmResolveMine",
+    },
+    "theirs-full": {
+      title: "confirmTitleResolveTheirs",
+      description: "confirmDescResolveTheirs",
+      confirm: "confirmResolveTheirs",
+    },
+    base: {
+      title: "confirmTitleResolveBase",
+      description: "confirmDescResolveBase",
+      confirm: "conflictActionUseBase",
+    },
+    "mine-conflict": {
+      title: "confirmTitleResolveMineConflict",
+      description: "confirmDescResolveMineConflict",
+      confirm: "conflictActionMineConflict",
+    },
+    "theirs-conflict": {
+      title: "confirmTitleResolveTheirsConflict",
+      description: "confirmDescResolveTheirsConflict",
+      confirm: "conflictActionTheirsConflict",
+    },
+  };
+
+  async function executeResolveConflict(mode: ResolutionMode) {
+    const wc = activeWc.value;
+    const path = resolveConflictPath.value;
+    if (!wc || isGit.value || !path || resolveConflictResolving.value) return;
+    const wcId = wc.id;
+    const previousIndex = Math.max(
+      0,
+      resolveConflictEntries.value.findIndex((entry) => entry.path === path)
+    );
+    const seq = ++resolveConflictRequestSeq;
+    resolveConflictResolving.value = true;
+    resolveConflictDetailError.value = null;
+    try {
+      await api.svnResolve(wc.path, [path], mode);
+      if (seq !== resolveConflictRequestSeq) return;
+      if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
+      await refreshStatus();
+      if (seq !== resolveConflictRequestSeq) return;
+      if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
+      const entries = resolveConflictEntries.value;
+      if (entries.length === 0) {
+        resolveConflictDetailSeq += 1;
+        resolveConflictPath.value = null;
+        resolveConflictDetail.value = null;
+        resolveConflictDetailLoading.value = false;
+        resolveConflictDetailError.value = null;
+        return;
+      }
+      const next = entries[previousIndex] ?? entries[0];
+      await loadResolveConflictDetail(next.path);
+    } catch (e) {
+      if (seq !== resolveConflictRequestSeq) return;
+      if (!showResolveConflictDialog.value || activeWcId.value !== wcId) return;
+      resolveConflictDetailError.value = resolveConflictErrorMessage(e);
+    } finally {
+      if (seq === resolveConflictRequestSeq) {
+        resolveConflictResolving.value = false;
+        await refreshTranscript();
+      }
+    }
+  }
+
+  async function resolveConflictWithMode(mode: ResolutionMode) {
+    const wc = activeWc.value;
+    const path = resolveConflictPath.value;
+    const detail = resolveConflictDetail.value;
+    if (!wc || isGit.value || !path || resolveConflictResolving.value) return;
+    if (!detail || detail.path !== path) return;
+    const kind = conflictKind(detail);
+    if (!resolutionModesForKind(kind).includes(mode)) return;
+
+    if (mode === "working") {
+      let markerIssues: Array<{ path: string; line?: number | null }> = [];
+      try {
+        const issues = await api.checkCommitHygiene(wc.path, [path]);
+        markerIssues = issues.filter((issue) => issue.rule === "conflict-marker");
+      } catch {
+        // Non-fatal: fall through to resolve when hygiene scan is unavailable
+      }
+      if (markerIssues.length > 0) {
+        const formatted = markerIssues
+          .map((issue) => (issue.line ? `${issue.path}:${issue.line}` : issue.path))
+          .join("\n");
+        askConfirm({
+          title: t("confirmTitleResolveWorkingMarkers"),
+          description: t("confirmDescResolveWorkingMarkers", { paths: formatted }),
+          confirmLabel: t("confirmResolveWorkingAnyway"),
+          danger: true,
+          onConfirm: () => executeResolveConflict("working"),
+        });
+        return;
+      }
+      await executeResolveConflict("working");
+      return;
+    }
+
+    const keys = RESOLUTION_CONFIRM_KEYS[mode];
+    askConfirm({
+      title: t(keys.title),
+      description: t(keys.description, { paths: path }),
+      confirmLabel: t(keys.confirm),
+      danger: true,
+      onConfirm: () => executeResolveConflict(mode),
+    });
   }
 
   async function requestResolveFiles(
@@ -2650,6 +2773,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     selectResolveConflict,
     retryResolveConflictDetail,
     setResolveConflictComparison,
+    resolveConflictWithMode,
     authPrompt,
     toasts,
     notify,

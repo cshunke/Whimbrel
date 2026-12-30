@@ -10,6 +10,7 @@ import {
   isSvnConflicted,
   isSvnTextConflict,
   normalizeConflictText,
+  resolutionModesForKind,
 } from "./svnConflict";
 
 const base = {
@@ -187,5 +188,21 @@ describe("buildConflictDiffPreview", () => {
     expect(preview.totalRows).toBe(2005);
     expect(preview.additions).toBe(2005);
     expect(preview.deletions).toBe(0);
+  });
+});
+
+describe("resolutionModesForKind", () => {
+  it("offers all six modes for text conflicts and whole-path modes for non-text conflicts", () => {
+    expect(resolutionModesForKind("text")).toEqual([
+      "mine-full",
+      "theirs-full",
+      "base",
+      "mine-conflict",
+      "theirs-conflict",
+      "working",
+    ]);
+    for (const kind of ["binary", "property", "tree"] as const) {
+      expect(resolutionModesForKind(kind)).toEqual(["mine-full", "theirs-full", "working"]);
+    }
   });
 });

@@ -527,6 +527,20 @@ impl<'a> SvnOps<'a> {
         paths: &[String],
         accept: &str,
     ) -> Result<String> {
+        const ACCEPT_MODES: [&str; 6] = [
+            "base",
+            "working",
+            "mine-conflict",
+            "theirs-conflict",
+            "mine-full",
+            "theirs-full",
+        ];
+        if !ACCEPT_MODES.contains(&accept) {
+            return Err(SvnError::CommandFailed {
+                code: None,
+                stderr: format!("Unsupported SVN resolve accept mode: {accept}"),
+            });
+        }
         let escaped = escape_rel_paths(wc_path, paths)?;
         let mut args: Vec<&str> = vec!["resolve", "--accept", accept, "--"];
         args.extend(escaped.iter().map(String::as_str));

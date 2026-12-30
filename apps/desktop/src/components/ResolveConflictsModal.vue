@@ -202,7 +202,7 @@ function close() {
           </div>
 
           <div
-            v-else-if="store.resolveConflictDetailError"
+            v-else-if="store.resolveConflictDetailError && !selectedDetail"
             class="flex-1 p-5 flex flex-col items-start gap-3 text-xs"
             data-guide-surface="error"
             :data-guide-error="store.resolveConflictDetailError"
@@ -253,6 +253,16 @@ function close() {
               >
                 {{ t("conflictAlsoProperty") }}
               </div>
+            </div>
+            <div
+              v-if="store.resolveConflictDetailError"
+              class="px-4 py-2 border-b flex items-start gap-2 text-xs text-danger whitespace-pre-wrap leading-relaxed"
+              style="border-color: var(--border-subtle); background: var(--bg-window)"
+              data-guide-surface="error"
+              :data-guide-error="store.resolveConflictDetailError"
+            >
+              <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{{ store.resolveConflictDetailError }}</span>
             </div>
 
             <template v-if="isTextConflict">
@@ -400,11 +410,76 @@ function close() {
       </div>
 
       <div
-        class="px-4 py-2.5 border-t flex items-center justify-end gap-2 shrink-0"
+        class="px-4 py-2.5 border-t flex items-center gap-2 shrink-0"
         style="background: var(--bg-window); border-color: var(--border)"
       >
+        <div
+          v-if="selectedDetail && !store.resolveConflictDetailLoading && isTextConflict"
+          class="flex flex-wrap items-center gap-3 flex-1 min-w-0"
+          data-guide-control="control-svn-conflict-actions"
+        >
+          <div class="flex items-center gap-1.5">
+            <span
+              class="text-[10px] uppercase tracking-wider font-semibold"
+              style="color: var(--text-muted)"
+            >
+              {{ t("conflictActionsWholeFile") }}
+            </span>
+            <button
+              class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-40 disabled:cursor-default"
+              :disabled="store.resolveConflictResolving"
+              @click="store.resolveConflictWithMode('mine-full')"
+            >
+              {{ t("conflictActionUseMine") }}
+            </button>
+            <button
+              class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-40 disabled:cursor-default"
+              :disabled="store.resolveConflictResolving"
+              @click="store.resolveConflictWithMode('theirs-full')"
+            >
+              {{ t("conflictActionUseTheirs") }}
+            </button>
+            <button
+              class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-40 disabled:cursor-default"
+              :disabled="store.resolveConflictResolving"
+              @click="store.resolveConflictWithMode('base')"
+            >
+              {{ t("conflictActionUseBase") }}
+            </button>
+          </div>
+          <div class="w-px h-5" style="background: var(--border-subtle)" />
+          <div class="flex items-center gap-1.5">
+            <span
+              class="text-[10px] uppercase tracking-wider font-semibold"
+              style="color: var(--text-muted)"
+            >
+              {{ t("conflictActionsBlocks") }}
+            </span>
+            <button
+              class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-info/10 text-info hover:bg-info/20 disabled:opacity-40 disabled:cursor-default"
+              :disabled="store.resolveConflictResolving"
+              @click="store.resolveConflictWithMode('mine-conflict')"
+            >
+              {{ t("conflictActionMineConflict") }}
+            </button>
+            <button
+              class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-info/10 text-info hover:bg-info/20 disabled:opacity-40 disabled:cursor-default"
+              :disabled="store.resolveConflictResolving"
+              @click="store.resolveConflictWithMode('theirs-conflict')"
+            >
+              {{ t("conflictActionTheirsConflict") }}
+            </button>
+          </div>
+          <button
+            class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-success/15 text-success hover:bg-success/25 disabled:opacity-40 disabled:cursor-default ml-auto"
+            :disabled="store.resolveConflictResolving"
+            @click="store.resolveConflictWithMode('working')"
+          >
+            {{ t("conflictActionKeepWorking") }}
+          </button>
+        </div>
         <button
-          class="px-3 py-1.5 rounded-md text-xs font-medium border disabled:opacity-40"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border disabled:opacity-40 ml-auto shrink-0"
           style="border-color: var(--border)"
           :disabled="store.resolveConflictResolving"
           @click="close"

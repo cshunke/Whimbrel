@@ -55,6 +55,8 @@ it.each([
   "resolveConflictsTitle",
   "conflictComparisonMineTheirs",
   "conflictSideMissing",
+  "conflictActionMineConflict",
+  "confirmTitleResolveBase",
 ] as const)("provides distinct en-US and zh-CN Guide/AI merge copy for %s", (key) => {
   setAppLocale("en-US");
   const en = t(key);

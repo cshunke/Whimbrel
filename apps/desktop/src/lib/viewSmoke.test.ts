@@ -435,6 +435,19 @@ describe("core view SSR mount smoke tests", () => {
       expect(textHtml).toContain('data-guide-control="control-svn-conflict-list"');
       expect(textHtml).toContain("MINE");
       expect(textHtml).toContain("THEIRS");
+      expect(textHtml).toContain('data-guide-control="control-svn-conflict-actions"');
+      for (const label of [
+        "Use Mine",
+        "Use Theirs",
+        "Use Base",
+        "Mine in Conflict Blocks",
+        "Theirs in Conflict Blocks",
+        "Keep Working File",
+        "Whole file",
+        "Conflicted blocks only",
+      ]) {
+        expect(textHtml).toContain(label);
+      }
 
       ws.resolveConflictComparison = "working";
       const workingHtml = await render();

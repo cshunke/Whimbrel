@@ -715,6 +715,26 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     contexts: ["resolve-conflicts"],
     keywords: ["mine vs theirs", "base vs mine", "working file", "对比", "当前文件", "冲突标记"],
   },
+  {
+    id: "control-svn-conflict-actions",
+    vcs: "svn",
+    kind: "control",
+    name: "Conflict resolution actions",
+    what: "Use Mine, Use Theirs, Use Base, Mine in Conflict Blocks, Theirs in Conflict Blocks, and Keep Working File actions for a text conflict.",
+    where: "Resolve Conflicts dialog footer for a text conflict.",
+    effect: "Overwriting modes ask for danger confirmation before running svn resolve with the matching accept mode; Keep Working File warns when conflict markers remain and otherwise resolves with --accept working.",
+    cli: [
+      "svn resolve --accept base",
+      "svn resolve --accept working",
+      "svn resolve --accept mine-conflict",
+      "svn resolve --accept theirs-conflict",
+      "svn resolve --accept mine-full",
+      "svn resolve --accept theirs-full",
+    ],
+    operation: "operation-resolve",
+    contexts: ["resolve-conflicts"],
+    keywords: ["use mine", "use theirs", "use base", "mine-conflict", "theirs-conflict", "keep working file", "用我的版本", "用对方版本", "用基准版本", "冲突块用我的", "冲突块用对方", "保留当前文件"],
+  },
   // ---------------------------------------------------------------------------
   // Dialogs and shared UI
   // ---------------------------------------------------------------------------

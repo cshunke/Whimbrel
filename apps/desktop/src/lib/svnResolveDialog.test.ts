@@ -1,6 +1,7 @@
 import { createPinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/tauri";
+import { setAppLocale } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
 import type { ConflictDetail, ConflictSide, StatusEntry } from "@/types/svn";
 
@@ -256,5 +257,151 @@ describe("Resolve Conflicts dialog store contract", () => {
 
     expect(store.showResolveConflictDialog).toBe(false);
     expect(detail).not.toHaveBeenCalled();
+  });
+});
+
+function textEntry(path: string): StatusEntry {
+  return entry({ path, itemStatus: "conflicted" });
+}
+
+describe("Resolve Conflicts dialog resolution actions", () => {
+  const overwritingModes = [
+    "mine-full",
+    "theirs-full",
+    "base",
+    "mine-conflict",
+    "theirs-conflict",
+  ] as const;
+  const copyChecks: Record<(typeof overwritingModes)[number], RegExp> = {
+    "mine-full": /pre-conflict|mine/i,
+    "theirs-full": /remote|theirs/i,
+    base: /ancestor|base/i,
+    "mine-conflict": /conflict blocks/i,
+    "theirs-conflict": /conflict blocks/i,
+  };
+
+  beforeEach(() => {
+    setAppLocale("en-US");
+  });
+
+  it.each(overwritingModes)(
+    "confirms with danger and mode-specific copy before %s, resolves only the selected path, and advances",
+    async (mode) => {
+      const status = vi
+        .spyOn(api, "svnStatus")
+        .mockResolvedValueOnce([textEntry("src/a.txt"), textEntry("src/b.txt")])
+        .mockResolvedValue([textEntry("src/b.txt")]);
+      vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+        makeDetail(relPath)
+      );
+      const resolve = vi.spyOn(api, "svnResolve").mockResolvedValue("Resolved");
+      const store = setupSvnStore();
+
+      await store.openResolveConflicts();
+      expect(store.resolveConflictDetail?.path).toBe("src/a.txt");
+
+      await store.resolveConflictWithMode(mode);
+      expect(resolve).not.toHaveBeenCalled();
+      const dialog = store.confirmDialog;
+      expect(dialog).not.toBeNull();
+      expect(dialog?.danger).toBe(true);
+      expect(dialog?.description).toContain("src/a.txt");
+      expect(dialog?.title).toMatch(copyChecks[mode]);
+
+      // Cancelling leaves the file and dialog state untouched.
+      store.confirmDialog = null;
+      expect(resolve).not.toHaveBeenCalled();
+      expect(store.resolveConflictPath).toBe("src/a.txt");
+      expect(store.resolveConflictDetail?.path).toBe("src/a.txt");
+
+      await store.resolveConflictWithMode(mode);
+      const confirmed = store.confirmDialog!;
+      store.confirmDialog = null;
+      await confirmed.onConfirm();
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(resolve).toHaveBeenCalledWith("/tmp/demo", ["src/a.txt"], mode);
+      expect(status.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(store.resolveConflictPath).toBe("src/b.txt");
+      expect(store.resolveConflictDetail?.path).toBe("src/b.txt");
+    }
+  );
+
+  it("warns through the existing marker confirmation before working resolve", async () => {
+    vi.spyOn(api, "svnStatus")
+      .mockResolvedValueOnce([textEntry("src/a.txt")])
+      .mockResolvedValue([]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    const hygiene = vi.spyOn(api, "checkCommitHygiene").mockResolvedValue([
+      { path: "src/a.txt", rule: "conflict-marker", line: 7, detail: null },
+    ]);
+    const resolve = vi.spyOn(api, "svnResolve").mockResolvedValue("Resolved");
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+
+    await store.resolveConflictWithMode("working");
+    expect(hygiene).toHaveBeenCalledWith("/tmp/demo", ["src/a.txt"]);
+    expect(resolve).not.toHaveBeenCalled();
+    const dialog = store.confirmDialog;
+    expect(dialog?.danger).toBe(true);
+    expect(dialog?.description).toContain("src/a.txt:7");
+
+    store.confirmDialog = null;
+    await store.resolveConflictWithMode("working");
+    const confirmed = store.confirmDialog!;
+    store.confirmDialog = null;
+    await confirmed.onConfirm();
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(resolve).toHaveBeenCalledWith("/tmp/demo", ["src/a.txt"], "working");
+  });
+
+  it("resolves working directly without markers and shows the all-resolved state after the last conflict", async () => {
+    vi.spyOn(api, "svnStatus")
+      .mockResolvedValueOnce([textEntry("src/a.txt")])
+      .mockResolvedValue([]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    const hygiene = vi.spyOn(api, "checkCommitHygiene").mockResolvedValue([]);
+    const resolve = vi.spyOn(api, "svnResolve").mockResolvedValue("Resolved");
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+
+    await store.resolveConflictWithMode("working");
+
+    expect(hygiene).toHaveBeenCalledWith("/tmp/demo", ["src/a.txt"]);
+    expect(store.confirmDialog).toBeNull();
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(resolve).toHaveBeenCalledWith("/tmp/demo", ["src/a.txt"], "working");
+    expect(store.resolveConflictEntries).toEqual([]);
+    expect(store.resolveConflictPath).toBeNull();
+    expect(store.resolveConflictDetail).toBeNull();
+    expect(store.resolveConflictDetailLoading).toBe(false);
+    expect(store.showResolveConflictDialog).toBe(true);
+  });
+
+  it("keeps the selection and exposes the error inline when resolve fails", async () => {
+    vi.spyOn(api, "svnStatus").mockResolvedValue([textEntry("src/a.txt")]);
+    vi.spyOn(api, "svnConflictDetail").mockImplementation(async (_wc, relPath) =>
+      makeDetail(relPath)
+    );
+    vi.spyOn(api, "svnResolve").mockRejectedValue({
+      code: "COMMAND_FAILED",
+      message: "resolve failed",
+    });
+    const store = setupSvnStore();
+    await store.openResolveConflicts();
+
+    await store.resolveConflictWithMode("base");
+    const confirmed = store.confirmDialog!;
+    store.confirmDialog = null;
+    await confirmed.onConfirm();
+
+    expect(store.resolveConflictDetailError).toContain("resolve failed");
+    expect(store.resolveConflictPath).toBe("src/a.txt");
+    expect(store.resolveConflictDetail?.path).toBe("src/a.txt");
+    expect(store.resolveConflictResolving).toBe(false);
+    expect(store.showResolveConflictDialog).toBe(true);
   });
 });

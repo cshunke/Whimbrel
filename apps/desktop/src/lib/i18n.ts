@@ -308,6 +308,23 @@ const messages = {
     conflictSideBinary: "Binary file — text comparison is unavailable.",
     conflictSideTooLarge: "This side exceeds the 1 MiB text display limit.",
     conflictSideReadError: "This side could not be read.",
+    conflictActionUseMine: "Use Mine",
+    conflictActionUseTheirs: "Use Theirs",
+    conflictActionUseBase: "Use Base",
+    conflictActionMineConflict: "Mine in Conflict Blocks",
+    conflictActionTheirsConflict: "Theirs in Conflict Blocks",
+    conflictActionKeepWorking: "Keep Working File",
+    conflictActionsWholeFile: "Whole file",
+    conflictActionsBlocks: "Conflicted blocks only",
+    confirmTitleResolveBase: "Use Base Version?",
+    confirmDescResolveBase:
+      "Replace {paths} with the common ancestor (base) version? Your local edits, merged changes, and conflict resolution will be replaced.",
+    confirmTitleResolveMineConflict: "Use Mine in Conflict Blocks?",
+    confirmDescResolveMineConflict:
+      "Resolve the conflicted blocks in {paths} with your pre-conflict local version (.mine)? Remote changes in those blocks are discarded; non-conflicting merged changes are kept.",
+    confirmTitleResolveTheirsConflict: "Use Theirs in Conflict Blocks?",
+    confirmDescResolveTheirsConflict:
+      "Resolve the conflicted blocks in {paths} with the remote version? Local changes in those blocks are discarded; non-conflicting merged changes are kept.",
     // Context menu & Deep SVN
     ignoreFile: "Add to svn:ignore (exact name)",
     ignoreExt: "Add to svn:ignore (*.ext)",
@@ -1020,6 +1037,23 @@ const messages = {
     conflictSideBinary: "二进制文件，无法进行文本比较。",
     conflictSideTooLarge: "此侧超过 1 MiB 文本显示上限。",
     conflictSideReadError: "无法读取此侧内容。",
+    conflictActionUseMine: "用我的版本",
+    conflictActionUseTheirs: "用对方版本",
+    conflictActionUseBase: "用基准版本",
+    conflictActionMineConflict: "冲突块用我的",
+    conflictActionTheirsConflict: "冲突块用对方",
+    conflictActionKeepWorking: "保留当前文件",
+    conflictActionsWholeFile: "整文件",
+    conflictActionsBlocks: "仅冲突块",
+    confirmTitleResolveBase: "使用基准版本？",
+    confirmDescResolveBase:
+      "用共同祖先（基准）版本替换 {paths}？你的本地修改、已合并改动和冲突处理结果都会被替换。",
+    confirmTitleResolveMineConflict: "冲突块使用本地版本？",
+    confirmDescResolveMineConflict:
+      "在 {paths} 的冲突块中使用冲突前的本地版本（.mine）？这些冲突块中的远程改动会被丢弃，非冲突的已合并改动会保留。",
+    confirmTitleResolveTheirsConflict: "冲突块使用远程版本？",
+    confirmDescResolveTheirsConflict:
+      "在 {paths} 的冲突块中使用远程版本？这些冲突块中的本地改动会被丢弃，非冲突的已合并改动会保留。",
     // Context menu & Deep SVN
     ignoreFile: "加入 svn:ignore（精确文件名）",
     ignoreExt: "加入 svn:ignore（按扩展名）",

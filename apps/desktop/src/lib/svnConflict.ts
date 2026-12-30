@@ -103,6 +103,33 @@ import type { MessageKey } from "@/lib/i18n";
 
 export type ConflictKind = "text" | "binary" | "property" | "tree";
 export type ConflictComparisonMode = "mine-vs-theirs" | "base-vs-mine" | "working";
+export type ResolutionMode =
+  | "mine-full"
+  | "theirs-full"
+  | "base"
+  | "mine-conflict"
+  | "theirs-conflict"
+  | "working";
+
+export const TEXT_RESOLUTION_MODES: readonly ResolutionMode[] = [
+  "mine-full",
+  "theirs-full",
+  "base",
+  "mine-conflict",
+  "theirs-conflict",
+  "working",
+];
+
+export const WHOLE_PATH_RESOLUTION_MODES: readonly ResolutionMode[] = [
+  "mine-full",
+  "theirs-full",
+  "working",
+];
+
+/** Available SVN resolve accept modes per conflict kind. */
+export function resolutionModesForKind(kind: ConflictKind): ResolutionMode[] {
+  return [...(kind === "text" ? TEXT_RESOLUTION_MODES : WHOLE_PATH_RESOLUTION_MODES)];
+}
 
 type ConflictFlags = Pick<
   ConflictDetail,
