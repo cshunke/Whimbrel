@@ -574,6 +574,8 @@ function visibleTextForAssistant(m: {
 
 <style scoped>
 .ai-panel {
+  width: 360px;
+  max-width: 42vw;
   transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ai-panel-enter-active,

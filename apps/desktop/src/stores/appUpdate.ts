@@ -1,5 +1,5 @@
 import { computed, ref } from "vue";
-import { defineStore } from "pinia";
+import { acceptHMRUpdate, defineStore } from "pinia";
 import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -186,3 +186,7 @@ export const useAppUpdateStore = defineStore("appUpdate", () => {
     closeModal,
   };
 });
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useAppUpdateStore, import.meta.hot));
+}

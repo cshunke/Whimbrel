@@ -1,4 +1,4 @@
-import { defineStore } from "pinia";
+import { acceptHMRUpdate, defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "@/lib/tauri";
@@ -133,7 +133,7 @@ export const useAssistantStore = defineStore("assistant", () => {
   const conversations = ref<AssistantConversation[]>(readStoredConversations());
   const activeConversationId = ref<string | null>(null);
   const panelExpanded = ref(false);
-  const panelWidth = computed(() => (panelExpanded.value ? 560 : 360));
+  const panelWidth = computed(() => (panelExpanded.value ? 480 : 360));
   const conversationTitle = computed(() => titleFromMessages(messages.value));
 
   let queue: QueuedCall[] = [];
@@ -677,3 +677,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     toolLabel,
   };
 });
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useAssistantStore, import.meta.hot));
+}

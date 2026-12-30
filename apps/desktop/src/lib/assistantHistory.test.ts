@@ -50,7 +50,7 @@ describe("assistant conversations", () => {
     expect(assistant.panelWidth).toBe(360);
     assistant.togglePanelWidth();
     expect(assistant.panelExpanded).toBe(true);
-    expect(assistant.panelWidth).toBe(560);
+    expect(assistant.panelWidth).toBe(480);
     assistant.togglePanelWidth();
     expect(assistant.panelWidth).toBe(360);
 

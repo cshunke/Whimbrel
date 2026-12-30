@@ -1,4 +1,4 @@
-import { defineStore } from "pinia";
+import { acceptHMRUpdate, defineStore } from "pinia";
 import { computed, ref, shallowRef } from "vue";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
@@ -2620,3 +2620,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     refreshTranscript,
   };
 });
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useWorkspaceStore, import.meta.hot));
+}

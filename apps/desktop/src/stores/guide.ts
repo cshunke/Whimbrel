@@ -1,4 +1,4 @@
-import { defineStore } from "pinia";
+import { acceptHMRUpdate, defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api } from "@/lib/tauri";
 import { effectiveLocale, t } from "@/lib/i18n";
@@ -190,3 +190,7 @@ export const useGuideStore = defineStore("guide", () => {
     close,
   };
 });
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useGuideStore, import.meta.hot));
+}

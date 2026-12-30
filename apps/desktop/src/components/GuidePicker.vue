@@ -95,7 +95,11 @@ onBeforeUnmount(detach);
     data-guide-pick-toggle
     class="guide-pick-toggle"
     :class="{ active: guide.picking, shifted: assistant.showPanel }"
-    :style="{ right: assistant.showPanel ? `${assistant.panelWidth + 14}px` : undefined }"
+    :style="{
+      right: assistant.showPanel
+        ? `calc(min(${assistant.panelWidth}px, 42vw) + 14px)`
+        : undefined,
+    }"
     :title="t('guideOpenTip')"
     :aria-label="t('guideOpenTip')"
     :aria-pressed="guide.picking"
