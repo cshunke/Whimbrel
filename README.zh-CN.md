@@ -4,15 +4,23 @@
 </h1>
 
 <p align="center">
-  <strong>开源的 Git 与 Subversion（SVN）桌面客户端</strong><br>
+  <strong>开源的 SVN 管理工具 · SVN 客户端 · Git 桌面客户端</strong><br>
+  TortoiseSVN、Cornerstone、Versions、SmartSVN、Sourcetree 的开源替代<br>
   macOS · Windows · Linux
 </p>
 
 <p align="center">
-  <a href="#快速开始"><strong>快速开始</strong></a> ·
+  <a href="#下载安装"><strong>下载安装</strong></a> ·
+  <a href="#快速开始">从源码运行</a> ·
   <a href="https://github.com/cshunke/kestrel/releases">版本发布</a> ·
   <a href="https://github.com/cshunke/kestrel/issues">反馈问题</a> ·
   <a href="README.md">English</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/cshunke/kestrel/releases/latest"><img src="https://img.shields.io/github/v/release/cshunke/kestrel?style=flat-square" alt="最新版本"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/cshunke/kestrel?style=flat-square" alt="MIT 许可证"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat-square" alt="支持平台：macOS、Windows、Linux">
 </p>
 
 <p align="center">
@@ -21,6 +29,8 @@
     <img src=".github/ui-preview/working-copy-light.png" alt="Kestrel 工作副本视图：变更文件列表与并排差异对比" width="900">
   </picture>
 </p>
+
+Kestrel 是一款免费开源的 SVN 客户端（SVN 管理工具）与 Git 桌面客户端，支持 macOS、Windows 和 Linux，可作为 TortoiseSVN、Cornerstone、Versions、SmartSVN、Sourcetree 等图形客户端的开源替代。打开 SVN 工作副本或 Git 仓库后，可以并排查看改动、提交、查看版本日志与逐行追溯（blame）、管理分支与合并、解决冲突，全程不需要终端，也没有订阅费用。
 
 在同一个窗口里切换 Git 仓库和 SVN 工作副本。选中文件就能并排查看改动，在编辑器里保存后，当前工作区会自动刷新。
 
@@ -39,6 +49,19 @@
 - **SVN 冲突 AI 合并**　面对文本冲突，AI 会综合本地版本、基线、仓库版本和带冲突标记的工作文件生成整文件合并结果，先预览 diff，再在确认后一次完成写回与标记冲突已解决。
 - **应用内指南（Guide）**　点击指南按钮进入拾取模式，再点击任意视图、控件、对话框、错误、空状态或命令记录，就能让 AI 在原地解释它是什么。回答只来自 Kestrel 的精选功能索引，若索引未覆盖会明说；建议的操作按钮（直接用操作名标注，如「更新工作副本」）会在既有确认规则下执行对应操作或助手工具。
 - **AI 助手（可选）**　连接自己的 OpenAI 兼容服务，流式回答并调用工作区工具，审查选中的改动、起草提交信息、总结版本记录、拆分 Git 提交或建议冲突合并方案。API 密钥保存在系统凭据存储中。
+
+## 下载安装
+
+从 [GitHub Releases](https://github.com/cshunke/kestrel/releases/latest) 下载最新安装包：
+
+| 平台 | 安装包 |
+| --- | --- |
+| macOS（Apple 芯片） | `Kestrel-<version>_aarch64.dmg` |
+| macOS（Intel） | `Kestrel-<version>_x64.dmg` |
+| Windows x64 | `Kestrel-<version>_x64-setup.exe` 或 `.msi` |
+| Linux x64 | `.deb`、`.rpm` 或 `.AppImage` |
+
+Kestrel 基于 MIT 许可证免费开源。安装包目前未做代码签名或公证，首次打开时 macOS Gatekeeper 或 Windows SmartScreen 可能给出提示；Linux 上的应用内更新仅支持 AppImage。
 
 ## 快速开始
 
@@ -106,6 +129,23 @@ Git 沿用系统 Git 的凭据助手或 SSH 代理。SVN 书签和凭据单独�
 - **原生集成**：凭据保存在操作系统凭据存储中，在文件管理器中显示、在终端中打开，以及实时 **SVN 命令记录** 控制台。
 
 </details>
+
+## 常见问题
+
+**有免费开源的 SVN 管理工具吗？**
+有。Kestrel 基于 MIT 许可证免费开源，不需要账号、许可证或订阅，所有操作都在本地完成，也没有遥测。
+
+**macOS 上能用吗？可以替代 TortoiseSVN 吗？**
+可以。日常的 SVN 操作都已覆盖：工作副本状态、更新、提交、日志、逐行追溯（blame）、文本与图片差异、带 Dry Run 预演的分支/标签/合并、切换 URL、清理、锁定/解锁、Shelves 本地暂存与冲突解决，并且在 macOS、Windows、Linux 上界面一致。与 TortoiseSVN 不同，Kestrel 是独立应用，不提供 Windows 资源管理器图标叠加集成。
+
+**支持 Git 吗？**
+支持。它同时是 SVN 客户端和 Git 客户端：按 hunk 暂存、提交/Amend、分支管理、fetch/pull/push、stash、提交图、rebase、cherry-pick、revert、reset，以及三栏冲突编辑器；Git 与 SVN 工作区可以在同一个窗口里打开。
+
+**会把代码或数据上传到服务器吗？**
+不会。所有版本控制操作都通过本机已安装的 `svn` 与 `git` 命令行工具在本地完成。可选的 AI 助手只连接你自己配置的 OpenAI 兼容端点，API Key 保存在系统凭据存储中。
+
+**支持哪些平台？**
+macOS（Apple 芯片与 Intel）、Windows x64、Linux x64（`.deb`、`.rpm`、AppImage）。
 
 ## 开发
 

@@ -4,15 +4,23 @@
 </h1>
 
 <p align="center">
-  <strong>An open-source desktop client for Git and Subversion (SVN)</strong><br>
+  <strong>An open-source SVN client (Subversion GUI) and Git desktop client</strong><br>
+  Free alternative to TortoiseSVN, Cornerstone, Versions, SmartSVN, and Sourcetree<br>
   macOS · Windows · Linux
 </p>
 
 <p align="center">
-  <a href="#quick-start"><strong>Quick start</strong></a> ·
+  <a href="#download"><strong>Download</strong></a> ·
+  <a href="#quick-start">Run from source</a> ·
   <a href="https://github.com/cshunke/kestrel/releases">Releases</a> ·
   <a href="https://github.com/cshunke/kestrel/issues">Issues</a> ·
   <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/cshunke/kestrel/releases/latest"><img src="https://img.shields.io/github/v/release/cshunke/kestrel?style=flat-square" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/cshunke/kestrel?style=flat-square" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat-square" alt="Platforms: macOS, Windows, Linux">
 </p>
 
 <p align="center">
@@ -21,6 +29,8 @@
     <img src=".github/ui-preview/working-copy-light.png" alt="Kestrel showing an SVN working copy with changed files and a side-by-side diff" width="900">
   </picture>
 </p>
+
+Kestrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux — a graphical Subversion client for teams that still rely on SVN, and a lightweight Git client for everything else. It is an open-source alternative to TortoiseSVN, Cornerstone, Versions, SmartSVN, and Sourcetree: open an SVN working copy or Git repository, review changes side by side, commit, inspect the log and blame, manage branches and merges, and resolve conflicts without a terminal or a subscription.
 
 Switch between Git repositories and SVN working copies in one window. Select a file to compare changes side by side. Save in your editor and Kestrel refreshes the active workspace automatically.
 
@@ -39,6 +49,19 @@ Switch between Git repositories and SVN working copies in one window. Select a f
 - **AI Merge for SVN conflicts.** For a text conflict, AI merges your side, the base, the repository side, and the marked-up working file, previews the result, then writes it back and marks the conflict resolved in one confirmation.
 - **In-app Guide.** Click the Guide button, then click any view, control, dialog, error, empty state, or transcript command to have AI explain it in place. Answers come from Kestrel's curated feature index, and a suggested action button (labelled with the Operation, e.g. **Update working copy**) runs the matching Operation or tool under the usual confirmation rules.
 - **Optional AI assistant.** Connect your own OpenAI-compatible endpoint for streaming answers with workspace tools, review selected changes, draft commit messages, summarize revisions, split a Git commit, or suggest a conflict merge. Your OS credential store holds the API key.
+
+## Download
+
+Grab the latest installer from [GitHub Releases](https://github.com/cshunke/kestrel/releases/latest):
+
+| Platform | Installer |
+| --- | --- |
+| macOS (Apple Silicon) | `Kestrel-<version>_aarch64.dmg` |
+| macOS (Intel) | `Kestrel-<version>_x64.dmg` |
+| Windows x64 | `Kestrel-<version>_x64-setup.exe` or `.msi` |
+| Linux x64 | `.deb`, `.rpm`, or `.AppImage` |
+
+Kestrel is free and open source under the MIT License. Installers are not yet code-signed or notarized, so macOS Gatekeeper or Windows SmartScreen may warn on first launch. Linux in-app updates require the AppImage build.
 
 ## Quick start
 
@@ -106,6 +129,23 @@ Git uses your system Git credential helper or SSH agent. Kestrel manages SVN boo
 - **Native Integration**: Credentials stored in the OS credential store, Show in File Manager, Open in Terminal, and a live **SVN Transcript** console.
 
 </details>
+
+## FAQ
+
+**Is Kestrel a free SVN client?**
+Yes. Kestrel is free and open source under the MIT License, with no account, license key, or subscription. Everything runs locally on your machine, and there is no telemetry.
+
+**Can I use Kestrel as a TortoiseSVN alternative on macOS, Windows, or Linux?**
+Yes. Kestrel covers the daily SVN workflow — working copy status, update, commit, log, blame, text and image diffs, branch/tag/merge with dry-run preview, switch, cleanup, lock/unlock, shelves, and conflict resolution — with the same interface on all three platforms. Unlike TortoiseSVN it is a standalone app and does not add Windows Explorer icon overlays.
+
+**Does Kestrel work with Git too?**
+Yes. Kestrel is both an SVN client and a Git client: stage by hunk, commit or amend, manage branches, fetch/pull/push, stash, inspect the commit graph, rebase, cherry-pick, revert, reset, and resolve conflicts in a three-pane editor. Git and SVN workspaces can stay open in the same window.
+
+**Does Kestrel upload my code or data anywhere?**
+No. All version-control operations run locally through your installed `svn` and `git` binaries. The optional AI assistant only talks to the OpenAI-compatible endpoint you configure, and your API key is stored in the OS credential store.
+
+**Which platforms are supported?**
+macOS (Apple Silicon and Intel), Windows x64, and Linux x64 (`.deb`, `.rpm`, AppImage).
 
 ## Development
 
