@@ -422,11 +422,20 @@ impl UnauthorizedServer {
                         );
                         let _ = stream.flush();
                         let _ = stream.shutdown(std::net::Shutdown::Write);
-                        let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(200)));
+                        let _ = stream.set_nonblocking(true);
+                        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(200);
                         let mut drain = [0u8; 256];
-                        while let Ok(n) = stream.read(&mut drain) {
-                            if n == 0 {
-                                break;
+                        loop {
+                            match stream.read(&mut drain) {
+                                Ok(0) => break,
+                                Ok(_) => {}
+                                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                    if std::time::Instant::now() >= deadline {
+                                        break;
+                                    }
+                                    std::thread::sleep(std::time::Duration::from_millis(5));
+                                }
+                                Err(_) => break,
                             }
                         }
                     }
