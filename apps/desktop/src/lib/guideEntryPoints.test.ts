@@ -51,6 +51,12 @@ describe("Guide entry point wiring", () => {
     expect(source("components/GitRefsPanel.vue")).toContain(
       'data-guide-control="control-git-refs-panel"'
     );
+    expect(source("components/GitHistoryView.vue")).toContain(
+      'data-guide-control="op-git-interactive-rebase"'
+    );
+    const gitRebase = source("components/GitRebaseModal.vue");
+    expect(gitRebase).toContain('data-guide-dialog="git-rebase"');
+    expect(gitRebase).toContain('data-guide-control="view-git-rebase-modal"');
     expect(source("components/GitConflictEditor.vue")).toContain(
       'data-guide-control="control-git-conflict"'
     );
@@ -140,6 +146,7 @@ describe("Guide index coverage for wired entry points", () => {
       "settings",
       "conflict-row",
       "resolve-conflicts",
+      "git-rebase",
     ]) {
       expect(contexts.has(context), context).toBe(true);
     }
@@ -212,6 +219,10 @@ describe("Guide index coverage for wired entry points", () => {
         "control-git-discard",
         "control-git-commit",
       ])
+    );
+    expect(byContext("git-history")).toContain("op-git-interactive-rebase");
+    expect(byContext("git-rebase")).toEqual(
+      expect.arrayContaining(["op-git-interactive-rebase", "view-git-rebase-modal"])
     );
     const concepts = GUIDE_INDEX.filter((entry) => entry.kind === "concept").map((e) => e.id);
     expect(concepts).toEqual(

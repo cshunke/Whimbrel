@@ -387,7 +387,7 @@ async fn rebase_plan_unlocked(
     )
     .await?;
     let fields: Vec<&str> = utf8(&out.stdout)?.split_terminator('\0').collect();
-    if fields.len() % 3 != 0 {
+    if !fields.len().is_multiple_of(3) {
         return Err(malformed());
     }
     let mut commits = Vec::new();

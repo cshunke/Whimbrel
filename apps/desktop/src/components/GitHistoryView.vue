@@ -11,13 +11,21 @@ import {
   DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger,
   SplitterGroup, SplitterPanel, SplitterResizeHandle,
 } from "reka-ui";
-import { git, type GitCommit, type GitManageRequest, type GitRefs, type GitStatus } from "@/lib/git";
+import {
+  git,
+  type GitCommit,
+  type GitManageRequest,
+  type GitRebaseCommit,
+  type GitRefs,
+  type GitStatus,
+} from "@/lib/git";
 import { layoutHistory } from "@/lib/gitGraph";
 import { computeVirtualWindow } from "@/lib/virtualWindow";
 import { useI18n } from "@/lib/i18n";
 import { useWorkspaceStore } from "@/stores/workspace";
 import DiffViewer from "./DiffViewer.vue";
 import FileTypeIcon from "./FileTypeIcon.vue";
+import GitRebaseModal from "./GitRebaseModal.vue";
 
 const props = defineProps<{
   path: string;
@@ -74,6 +82,7 @@ onBeforeUnmount(() => {
   if (histScrollRaf) cancelAnimationFrame(histScrollRaf);
   histResizeObs?.disconnect();
   store.setLocalModal("git-tag", false);
+  store.setLocalModal("git-rebase", false);
 });
 
 const allBranches = ref(false);
@@ -145,6 +154,45 @@ watch(
   },
   { immediate: true }
 );
+
+const rebaseTarget = ref<{
+  base: string;
+  expectedHead: string;
+  commits: GitRebaseCommit[];
+} | null>(null);
+let rebaseSeq = 0;
+watch(rebaseTarget, (target) => {
+  store.setLocalModal("git-rebase", Boolean(target), () => {
+    rebaseTarget.value = null;
+  });
+});
+function canInteractiveRebase(commit: GitCommit): boolean {
+  if (props.disabled) return false;
+  if (allBranches.value || props.refFilter) return false;
+  const head = props.status.head;
+  if (!head || !props.status.branch) return false;
+  if (commit.parents.length > 1) return false;
+  if (commit.id === head) return false;
+  if (props.status.files.some((file) => file.index !== "?")) return false;
+  return true;
+}
+async function openInteractiveRebase(commit: GitCommit) {
+  if (!canInteractiveRebase(commit) || !props.status.head) return;
+  const head = props.status.head;
+  const path = props.path;
+  const seq = ++rebaseSeq;
+  try {
+    const commits = await git.rebasePlan(path, commit.id, head);
+    if (disposed || seq !== rebaseSeq || props.path !== path) return;
+    if (commits.length === 0) {
+      store.notify("error", t("gitRebaseIssueEmpty"));
+      return;
+    }
+    rebaseTarget.value = { base: commit.id, expectedHead: head, commits };
+  } catch (error) {
+    if (!disposed && seq === rebaseSeq) store.handleError(error);
+  }
+}
 
 const tagModal = ref<{ commit: string; name: string; message: string } | null>(null);
 const tagOverlayRef = ref<HTMLElement | null>(null);
@@ -463,6 +511,15 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
                       <Tag class="size-3.5 shrink-0 opacity-70" />
                       <span>{{ t("gitCreateTagEllipsis") }}</span>
                     </DropdownMenuItem>
+                    <DropdownMenuItem
+                      class="git-history-menu-item"
+                      data-guide-control="op-git-interactive-rebase"
+                      :disabled="!canInteractiveRebase(commit)"
+                      @select="openInteractiveRebase(commit)"
+                    >
+                      <History class="size-3.5 shrink-0 opacity-70" />
+                      <span>{{ t("gitInteractiveRebaseEllipsis") }}</span>
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator class="my-1 border-t" style="border-color: var(--border-subtle)" />
                     <template v-for="(item, idx) in actions" :key="item.action">
                       <DropdownMenuSeparator v-if="idx === 3" class="my-1 border-t" style="border-color: var(--border-subtle)" />
@@ -676,6 +733,16 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
         </div>
       </form>
     </div>
+
+    <GitRebaseModal
+      v-if="rebaseTarget"
+      :key="rebaseTarget.base + rebaseTarget.expectedHead"
+      :path="props.path"
+      :base="rebaseTarget.base"
+      :expected-head="rebaseTarget.expectedHead"
+      :commits="rebaseTarget.commits"
+      @close="rebaseTarget = null"
+    />
   </div>
 </template>
 

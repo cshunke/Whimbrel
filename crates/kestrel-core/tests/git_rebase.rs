@@ -48,8 +48,8 @@ fn linear_fixture(n: usize) -> Option<(TempDir, PathBuf, String, Vec<String>, St
     let base = write_commit(&repo, "base.txt", "base\n", "base");
     let names = ["one", "two", "three", "four"];
     let mut commits = Vec::new();
-    for i in 0..n {
-        let id = write_commit(&repo, &format!("f{}.txt", i + 1), &format!("{i}\n"), names[i]);
+    for (i, name) in names.iter().take(n).enumerate() {
+        let id = write_commit(&repo, &format!("f{}.txt", i + 1), &format!("{i}\n"), name);
         commits.push(id);
     }
     let head = commits.last().cloned().unwrap_or_else(|| base.clone());
@@ -130,7 +130,7 @@ async fn interactive_rebase_rewords_and_drops_commits() {
         .await
         .unwrap();
     assert_eq!(subjects(&repo), vec!["two edited", "one", "base"]);
-    assert!(repo.join("f3.txt").exists() == false);
+    assert!(!repo.join("f3.txt").exists());
     assert!(repo.join("f1.txt").exists() && repo.join("f2.txt").exists());
     assert_eq!(git::refs(&repo).await.unwrap().operation, None);
 }

@@ -16,6 +16,7 @@ import WorkingCopyView from "@/components/WorkingCopyView.vue";
 import ResolveConflictsModal from "@/components/ResolveConflictsModal.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import CommitModal from "@/components/CommitModal.vue";
+import GitRebaseModal from "@/components/GitRebaseModal.vue";
 import { useGuideStore } from "@/stores/guide";
 import { getAppLocale, setAppLocale } from "@/lib/i18n";
 import { useAssistantStore } from "@/stores/assistant";
@@ -672,6 +673,57 @@ describe("core view SSR mount smoke tests", () => {
       expect(unavailableHtml).not.toContain("Manual Merge");
       expect(unavailableHtml).not.toContain("Merged draft");
       expect(unavailableHtml).toContain("Mine vs Theirs");
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
+  it("renders the interactive rebase modal with plan rows and validation", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const commits = [
+        { id: "1111111111111111111111111111111111111111", parents: ["0000000000000000000000000000000000000000"], subject: "one", originalMessage: "one\n" },
+        { id: "2222222222222222222222222222222222222222", parents: ["1111111111111111111111111111111111111111"], subject: "two", originalMessage: "two\n" },
+      ];
+      const app = createSSRApp(GitRebaseModal, {
+        path: "/tmp/repo",
+        base: "0000000000000000000000000000000000000000",
+        expectedHead: commits[1].id,
+        commits,
+      });
+      app.use(pinia);
+      const html = await renderToString(app);
+      expect(html).toContain('data-guide-dialog="git-rebase"');
+      expect(html).toContain('data-guide-control="view-git-rebase-modal"');
+      expect(html).toContain("Interactive Rebase");
+      expect(html).toContain("one");
+      expect(html).toContain("two");
+      expect(html).toContain("Pick");
+      expect(html).toContain("Reword");
+      expect(html).toContain("Squash");
+      expect(html).toContain("Fixup");
+      expect(html).toContain("Drop");
+      expect(html).toContain("Start Rebase");
+      expect(html).toContain('title="Move up"');
+
+      const invalidApp = createSSRApp(GitRebaseModal, {
+        path: "/tmp/repo",
+        base: "0000000000000000000000000000000000000000",
+        expectedHead: "3333333333333333333333333333333333333333",
+        commits: [
+          {
+            id: "3333333333333333333333333333333333333333",
+            parents: ["1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"],
+            subject: "merge",
+            originalMessage: "merge\n",
+          },
+        ],
+      });
+      invalidApp.use(pinia);
+      const invalidHtml = await renderToString(invalidApp);
+      expect(invalidHtml).toContain("Merge commits cannot be included in an interactive rebase.");
     } finally {
       setAppLocale(previousLocale);
     }
