@@ -572,6 +572,103 @@ describe("core view SSR mount smoke tests", () => {
     }
   });
 
+  it("renders the Manual Merge tab with blocks, editable draft, notices, and unavailable working side fallback", async () => {
+    const previousLocale = getAppLocale();
+    setAppLocale("en-US");
+    try {
+      const pinia = createPinia();
+      const ws = useWorkspaceStore(pinia);
+      ws.config.workingCopies = [
+        {
+          kind: "svn",
+          id: "wc-1",
+          name: "demo",
+          path: "/tmp/demo",
+          url: "file:///tmp/repo",
+          repoRoot: "file:///tmp/repo",
+          revision: 2,
+        },
+      ];
+      ws.activeWcId = "wc-1";
+      ws.showResolveConflictDialog = true;
+      const conflicting: StatusEntry = {
+        path: "src/a.txt",
+        itemStatus: "conflicted",
+        propsStatus: "none",
+        copied: false,
+        treeConflicted: false,
+        isDir: false,
+      };
+      ws.statusEntries = [conflicting];
+      ws.resolveConflictPath = "src/a.txt";
+      const available = (content: string): ConflictSide => ({
+        available: true,
+        content,
+        reason: null,
+        reasonCode: null,
+      });
+      const baseDetail: ConflictDetail = {
+        path: "src/a.txt",
+        isTextConflict: true,
+        isPropertyConflict: false,
+        isTreeConflict: false,
+        isBinaryConflict: false,
+        mine: available("MINE\n"),
+        base: available("BASE\n"),
+        theirs: available("THEIRS\n"),
+        working: available(
+          "before\n<<<<<<< .mine\nMINE\n=======\nTHEIRS\n>>>>>>> .r2\nafter\n"
+        ),
+        propertyDescription: null,
+        treeConflict: null,
+      };
+      ws.resolveConflictDetail = baseDetail;
+      ws.resolveConflictComparison = "manual";
+
+      const render = async () => {
+        const app = createSSRApp(ResolveConflictsModal);
+        app.use(pinia);
+        return renderToString(app);
+      };
+
+      const markersHtml = await render();
+      expect(markersHtml).toContain("Manual Merge");
+      expect(markersHtml).toContain('data-guide-control="control-svn-manual-merge"');
+      expect(markersHtml).toContain("Conflict block 1");
+      expect(markersHtml).toContain("Merged draft");
+      expect(markersHtml).toContain("Apply and Resolve");
+      expect(markersHtml).toContain(
+        "Conflict markers remain. Resolve each block or remove the markers before applying."
+      );
+
+      ws.resolveConflictDetail = {
+        ...baseDetail,
+        working: available("resolved content\n"),
+      };
+      const cleanHtml = await render();
+      expect(cleanHtml).not.toContain("Conflict block 1");
+      expect(cleanHtml).not.toContain("Conflict markers remain.");
+      expect(cleanHtml).toContain("Apply and Resolve");
+
+      ws.resolveConflictDetail = {
+        ...baseDetail,
+        working: {
+          available: false,
+          content: null,
+          reason: "missing",
+          reasonCode: "missing",
+        },
+      };
+      ws.resolveConflictComparison = "manual";
+      const unavailableHtml = await render();
+      expect(unavailableHtml).not.toContain("Manual Merge");
+      expect(unavailableHtml).not.toContain("Merged draft");
+      expect(unavailableHtml).toContain("Mine vs Theirs");
+    } finally {
+      setAppLocale(previousLocale);
+    }
+  });
+
   it("renders the commit conflict warning with conflicted paths and a Resolve Conflicts button", async () => {
     const previousLocale = getAppLocale();
     setAppLocale("en-US");

@@ -119,7 +119,11 @@ export function buildPreviewDiff(currentText: string, mergedText: string): strin
 }
 
 export type ConflictKind = "text" | "binary" | "property" | "tree";
-export type ConflictComparisonMode = "mine-vs-theirs" | "base-vs-mine" | "working";
+export type ConflictComparisonMode =
+  | "mine-vs-theirs"
+  | "base-vs-mine"
+  | "working"
+  | "manual";
 export type ResolutionMode =
   | "mine-full"
   | "theirs-full"
@@ -182,6 +186,7 @@ export function conflictComparisonSides(mode: ConflictComparisonMode): {
     case "base-vs-mine":
       return { left: "base", right: "mine" };
     case "working":
+    case "manual":
       return { left: "working", right: null };
   }
 }
@@ -194,6 +199,8 @@ export function conflictComparisonLabelKey(mode: ConflictComparisonMode): Messag
       return "conflictComparisonBaseMine";
     case "working":
       return "conflictComparisonWorking";
+    case "manual":
+      return "conflictComparisonManual";
   }
 }
 

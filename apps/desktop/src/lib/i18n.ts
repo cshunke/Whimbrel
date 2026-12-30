@@ -332,6 +332,12 @@ const messages = {
     confirmDescResolveManual:
       "Write your edited draft to {path} and mark the conflict resolved (svn resolve --accept working)? This also removes the conflict backup files.",
     conflictManualApply: "Apply and Resolve",
+    conflictComparisonManual: "Manual Merge",
+    conflictManualBlockLabel: "Conflict block {n}",
+    conflictManualDraftLabel: "Merged draft",
+    conflictManualEmptyNotice: "The draft is empty. Enter the resolved file content before applying.",
+    conflictManualMarkersNotice:
+      "Conflict markers remain. Resolve each block or remove the markers before applying.",
     commitConflictGuardTitle: "Conflicted paths still selected",
     commitConflictGuardDesc: "Resolve these conflicts before committing. Nothing was submitted.",
     commitResolveConflictsBtn: "Resolve Conflicts...",
@@ -1082,6 +1088,11 @@ const messages = {
     confirmDescResolveManual:
       "将编辑后的草稿写入 {path} 并标记冲突已解决（svn resolve --accept working）？同时会删除冲突备份文件。",
     conflictManualApply: "应用并标记已解决",
+    conflictComparisonManual: "手动合并",
+    conflictManualBlockLabel: "冲突块 {n}",
+    conflictManualDraftLabel: "合并草稿",
+    conflictManualEmptyNotice: "草稿为空，请先输入解决后的文件内容再应用。",
+    conflictManualMarkersNotice: "仍有冲突标记，请先解决每个冲突块或删除标记后再应用。",
     commitConflictGuardTitle: "所选路径仍存在冲突",
     commitConflictGuardDesc: "提交前请先解决这些冲突。未提交任何内容。",
     commitResolveConflictsBtn: "解决冲突…",

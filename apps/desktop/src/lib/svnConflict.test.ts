@@ -105,6 +105,7 @@ describe("conflict comparison helpers", () => {
     });
     expect(conflictComparisonSides("base-vs-mine")).toEqual({ left: "base", right: "mine" });
     expect(conflictComparisonSides("working")).toEqual({ left: "working", right: null });
+    expect(conflictComparisonSides("manual")).toEqual({ left: "working", right: null });
   });
 
   it("maps unavailable side reasons to localized message keys", () => {
@@ -215,6 +216,7 @@ describe("comparison labels, working lines, and next conflict selection", () => 
     expect(conflictComparisonLabelKey("mine-vs-theirs")).toBe("conflictComparisonMineTheirs");
     expect(conflictComparisonLabelKey("base-vs-mine")).toBe("conflictComparisonBaseMine");
     expect(conflictComparisonLabelKey("working")).toBe("conflictComparisonWorking");
+    expect(conflictComparisonLabelKey("manual")).toBe("conflictComparisonManual");
   });
 
   it("builds numbered working-file lines with marker flags", () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, X } from "lucide-vue-next";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useI18n, type MessageKey } from "@/lib/i18n";
@@ -14,7 +14,15 @@ import {
   conflictKindLabelKey,
   conflictSideMessageKey,
   hasExtraPropertyConflict,
+  normalizeConflictText,
+  type ConflictComparisonMode,
 } from "@/lib/svnConflict";
+import {
+  applyConflictBlockChoice,
+  manualDraftIssue,
+  parseConflictBlocks,
+  type ConflictBlockChoice,
+} from "@/lib/svnConflictBlocks";
 import type { ConflictSide } from "@/types/svn";
 
 const store = useWorkspaceStore();
@@ -39,21 +47,80 @@ const selectedKind = computed(() => {
 
 const isTextConflict = computed(() => selectedKind.value === "text");
 
+const manualAvailable = computed(
+  () => isTextConflict.value && Boolean(selectedDetail.value?.working.available)
+);
+
+const effectiveComparison = computed<ConflictComparisonMode>(() => {
+  if (store.resolveConflictComparison === "manual" && !manualAvailable.value) {
+    return "mine-vs-theirs";
+  }
+  return store.resolveConflictComparison;
+});
+
+const comparisonTabs = computed<ConflictComparisonMode[]>(() => {
+  const tabs: ConflictComparisonMode[] = [...CONFLICT_COMPARISON_MODES];
+  if (manualAvailable.value) tabs.push("manual");
+  return tabs;
+});
+
+const isManualMode = computed(() => effectiveComparison.value === "manual");
+
+const manualDraft = ref("");
+const manualBlocks = computed(() => parseConflictBlocks(manualDraft.value));
+const manualIssue = computed(() => manualDraftIssue(manualDraft.value));
+
+function manualSeed(): string {
+  const working = selectedDetail.value?.working;
+  if (!working?.available) return "";
+  return normalizeConflictText(working.content ?? "");
+}
+
+watch(
+  [
+    () => store.showResolveConflictDialog,
+    () => effectiveComparison.value,
+    () => store.resolveConflictPath,
+    () => selectedDetail.value?.working.content,
+  ],
+  () => {
+    manualDraft.value =
+      store.showResolveConflictDialog && isManualMode.value ? manualSeed() : "";
+  },
+  { immediate: true }
+);
+
+function chooseManualBlock(index: number, choice: ConflictBlockChoice) {
+  if (store.resolveConflictResolving) return;
+  manualDraft.value = applyConflictBlockChoice(manualDraft.value, index, choice);
+}
+
+function applyManualDraft() {
+  if (!isManualMode.value || manualIssue.value || store.resolveConflictResolving) return;
+  void store.applyManualConflictMerge(manualDraft.value);
+}
+
 const comparedLeft = computed<ConflictSide | null>(() => {
   const detail = selectedDetail.value;
-  if (!detail) return null;
-  return detail[conflictComparisonSides(store.resolveConflictComparison).left];
+  if (!detail || isManualMode.value) return null;
+  return detail[conflictComparisonSides(effectiveComparison.value).left];
 });
 
 const comparedRight = computed<ConflictSide | null>(() => {
   const detail = selectedDetail.value;
-  if (!detail) return null;
-  const right = conflictComparisonSides(store.resolveConflictComparison).right;
+  if (!detail || isManualMode.value) return null;
+  const right = conflictComparisonSides(effectiveComparison.value).right;
   return right ? detail[right] : null;
 });
 
 const pairPreview = computed(() => {
-  if (!isTextConflict.value || store.resolveConflictComparison === "working") return null;
+  if (
+    !isTextConflict.value ||
+    isManualMode.value ||
+    effectiveComparison.value === "working"
+  ) {
+    return null;
+  }
   const left = comparedLeft.value;
   const right = comparedRight.value;
   if (!left?.available || !right?.available) return null;
@@ -61,7 +128,13 @@ const pairPreview = computed(() => {
 });
 
 const workingLines = computed(() => {
-  if (!isTextConflict.value || store.resolveConflictComparison !== "working") return [];
+  if (
+    !isTextConflict.value ||
+    isManualMode.value ||
+    effectiveComparison.value !== "working"
+  ) {
+    return [];
+  }
   const working = selectedDetail.value?.working;
   if (!working?.available) return [];
   return buildConflictWorkingLines(working.content ?? "");
@@ -267,11 +340,12 @@ function close() {
                 data-guide-control="control-svn-conflict-comparison"
               >
                 <button
-                  v-for="mode in CONFLICT_COMPARISON_MODES"
+                  v-for="mode in comparisonTabs"
                   :key="mode"
-                  class="px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors"
+                  class="px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors disabled:opacity-40 disabled:cursor-default"
+                  :disabled="store.resolveConflictResolving"
                   :style="
-                    store.resolveConflictComparison === mode
+                    effectiveComparison === mode
                       ? 'background: var(--bg-selected); color: var(--accent)'
                       : 'color: var(--text-muted)'
                   "
@@ -289,7 +363,118 @@ function close() {
               </div>
 
               <div class="flex-1 min-h-0 overflow-auto select-text">
-                <template v-if="store.resolveConflictComparison !== 'working'">
+                <div
+                  v-if="isManualMode"
+                  class="p-4 space-y-4"
+                  data-guide-control="control-svn-manual-merge"
+                >
+                  <div v-if="manualBlocks.length > 0" class="space-y-2">
+                    <div
+                      v-for="block in manualBlocks"
+                      :key="`${block.index}-${block.startLine}`"
+                      class="rounded-lg border p-2.5 space-y-2"
+                      style="border-color: var(--border-subtle); background: var(--bg-window)"
+                    >
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[11px] font-semibold">
+                          {{ t("conflictManualBlockLabel", { n: block.index + 1 }) }}
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                          <button
+                            class="px-2 py-1 rounded text-[11px] font-medium bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-40 disabled:cursor-default"
+                            :disabled="store.resolveConflictResolving"
+                            @click="chooseManualBlock(block.index, 'mine')"
+                          >
+                            {{ t("conflictActionUseMine") }}
+                          </button>
+                          <button
+                            class="px-2 py-1 rounded text-[11px] font-medium bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-40 disabled:cursor-default"
+                            :disabled="store.resolveConflictResolving"
+                            @click="chooseManualBlock(block.index, 'theirs')"
+                          >
+                            {{ t("conflictActionUseTheirs") }}
+                          </button>
+                          <button
+                            v-if="block.base !== null"
+                            class="px-2 py-1 rounded text-[11px] font-medium bg-warning/10 text-warning hover:bg-warning/20 disabled:opacity-40 disabled:cursor-default"
+                            :disabled="store.resolveConflictResolving"
+                            @click="chooseManualBlock(block.index, 'base')"
+                          >
+                            {{ t("conflictActionUseBase") }}
+                          </button>
+                        </div>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2">
+                        <div class="min-w-0">
+                          <div
+                            class="text-[10px] uppercase tracking-wider font-semibold mb-0.5"
+                            style="color: var(--text-muted)"
+                          >
+                            {{ t("conflictSideLabelMine") }}
+                          </div>
+                          <pre
+                            class="m-0 rounded border p-2 max-h-28 overflow-auto font-mono-code text-[11px] whitespace-pre-wrap"
+                            style="border-color: var(--border-subtle); background: var(--bg-surface)"
+                          >{{ block.mine }}</pre>
+                        </div>
+                        <div class="min-w-0">
+                          <div
+                            class="text-[10px] uppercase tracking-wider font-semibold mb-0.5"
+                            style="color: var(--text-muted)"
+                          >
+                            {{ t("conflictSideLabelTheirs") }}
+                          </div>
+                          <pre
+                            class="m-0 rounded border p-2 max-h-28 overflow-auto font-mono-code text-[11px] whitespace-pre-wrap"
+                            style="border-color: var(--border-subtle); background: var(--bg-surface)"
+                          >{{ block.theirs }}</pre>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="space-y-1">
+                    <label
+                      class="block text-[11px] font-semibold"
+                      style="color: var(--text-secondary)"
+                    >
+                      {{ t("conflictManualDraftLabel") }}
+                    </label>
+                    <textarea
+                      v-model="manualDraft"
+                      rows="12"
+                      spellcheck="false"
+                      :disabled="store.resolveConflictResolving"
+                      class="w-full rounded-lg border p-3 font-mono-code text-[11px] leading-[1.55] outline-none resize-y disabled:opacity-60"
+                      style="background: var(--bg-window); border-color: var(--border); color: var(--text-primary)"
+                    />
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-3">
+                    <span
+                      v-if="manualIssue === 'empty'"
+                      class="text-[11px] text-warning"
+                    >
+                      {{ t("conflictManualEmptyNotice") }}
+                    </span>
+                    <span
+                      v-else-if="manualIssue === 'markers'"
+                      class="text-[11px] text-warning"
+                    >
+                      {{ t("conflictManualMarkersNotice") }}
+                    </span>
+                    <button
+                      class="ml-auto px-3 py-1.5 rounded-md text-[11px] font-medium text-white disabled:opacity-40 disabled:cursor-default"
+                      style="background: var(--accent)"
+                      :disabled="Boolean(manualIssue) || store.resolveConflictResolving"
+                      @click="applyManualDraft"
+                    >
+                      {{ t("conflictManualApply") }}
+                    </button>
+                  </div>
+                </div>
+
+                <template v-else-if="effectiveComparison !== 'working'">
                   <div
                     v-if="comparedLeft && !comparedLeft.available"
                     class="p-4 text-xs"
