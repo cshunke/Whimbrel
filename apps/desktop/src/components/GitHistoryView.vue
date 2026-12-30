@@ -222,6 +222,7 @@ const { data: files, pending: filesLoading } = usePreview(() =>
   commitId.value ? git.commitFiles(props.path, commitId.value) : null
 );
 const file = computed(() => (files.value?.includes(selectedFile.value) ? selectedFile.value : files.value?.[0]));
+const showFileList = computed(() => (files.value?.length ?? 0) > 1);
 const { data: diff, pending: diffLoading } = usePreview(
   () =>
     commitId.value && file.value
@@ -497,8 +498,14 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
       <SplitterResizeHandle class="handle h-1" :aria-label="t('gitResizeHistoryHeight')" />
 
       <SplitterPanel :default-size="60" :min-size="25">
-        <SplitterGroup direction="horizontal">
-          <SplitterPanel :default-size="24" :min-size="15" class="flex flex-col min-w-0">
+        <SplitterGroup :key="showFileList ? 'with-files' : 'single-file'" direction="horizontal">
+          <SplitterPanel
+            v-if="showFileList"
+            :default-size="18"
+            :min-size="12"
+            :max-size="36"
+            class="flex flex-col min-w-0"
+          >
             <h2 class="toolbar flex items-center gap-2 px-3 h-8 shrink-0 border-b font-semibold text-[11.5px]">
               <span class="truncate">{{ filesLoading ? t("running") : t("filesCount", { n: files?.length ?? 0 }) }}</span>
               <span v-if="commitId" class="font-mono-code muted ml-auto" :title="commitId">{{ commitId.slice(0, 8) }}</span>
@@ -538,9 +545,17 @@ function confirmAction(item: CommitAction, commit: GitCommit) {
             </div>
           </SplitterPanel>
 
-          <SplitterResizeHandle class="handle w-1" :aria-label="t('gitResizeFileListWidth')" />
+          <SplitterResizeHandle
+            v-if="showFileList"
+            class="handle w-1"
+            :aria-label="t('gitResizeFileListWidth')"
+          />
 
-          <SplitterPanel :default-size="76" :min-size="40" class="flex flex-col min-w-0 min-h-0">
+          <SplitterPanel
+            :default-size="showFileList ? 82 : 100"
+            :min-size="showFileList ? 55 : 100"
+            class="flex flex-col min-w-0 min-h-0"
+          >
             <!-- Compact Commit Details Header -->
             <div v-if="activeCommit" class="commit-meta px-3 py-2 border-b shrink-0 select-text">
               <div class="flex items-start justify-between gap-2">
