@@ -44,6 +44,7 @@ it.each([
   "guideUnknown",
   "guideActionConfirmDesc",
   "guideQuestionView",
+  "guideQuestionClickedControl",
   "guideQuestionOperation",
   "guideQuestionError",
   "guideQuestionEmpty",

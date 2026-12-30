@@ -280,6 +280,29 @@ describe("Guide store contract", () => {
     await vi.waitFor(() => expect(assistant.busy).toBe(false));
   });
 
+  it("uses the clicked label in the Guide question and passes the target into AI chat", async () => {
+    vi.spyOn(api, "guideAsk").mockResolvedValue('{"answer":"这是状态筛选按钮。"}');
+    const stream = vi
+      .spyOn(api, "aiChatWithToolsStream")
+      .mockResolvedValue({ content: "好的。", toolCalls: [] });
+    const { guide } = setup();
+    const assistant = useAssistantStore();
+
+    await guide.askPicked({ view: "svn-changes", controlLabel: "全部" });
+    expect(guide.panel?.question).toContain("全部");
+
+    expect(guide.continueInAssistant("嗯？")).toBe(true);
+    await vi.waitFor(() => expect(stream).toHaveBeenCalled());
+    const messages = stream.mock.calls[0][1] as Array<{ role: string; content: string }>;
+    const system = messages.find((m) => m.role === "system")?.content ?? "";
+    expect(system).toContain("guideTarget");
+    expect(system).toContain("全部");
+    expect(system).toContain("svn-changes");
+    expect(system).toContain("short follow-up");
+    expect(assistant.messages[0]?.content).toContain("全部");
+    await vi.waitFor(() => expect(assistant.busy).toBe(false));
+  });
+
   it("keeps the Guide panel open when the AI assistant is not configured", async () => {
     vi.spyOn(api, "guideAsk").mockResolvedValue('{"answer":"answer"}');
     const { ws, guide } = setup();

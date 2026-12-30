@@ -35,12 +35,14 @@ export const useGuideStore = defineStore("guide", () => {
   const panel = ref<GuidePanelState | null>(null);
   const picking = ref(false);
   let requestSeq = 0;
+  let lastTargetDescription = "";
 
   const isOpen = computed(() => panel.value !== null);
 
   function close() {
     requestSeq += 1;
     panel.value = null;
+    lastTargetDescription = "";
   }
 
   function togglePicking() {
@@ -59,7 +61,24 @@ export const useGuideStore = defineStore("guide", () => {
   /** Explain the clicked UI target from Guide inspect mode. */
   async function askPicked(context: Partial<GuidePromptContext>): Promise<void> {
     picking.value = false;
-    await askGuide(t(guidePickQuestionKey(context)), context);
+    const question = context.controlLabel
+      ? t("guideQuestionClickedControl", { label: context.controlLabel })
+      : t(guidePickQuestionKey(context));
+    await askGuide(question, context);
+  }
+
+  function describeGuideTarget(context: GuidePromptContext): string {
+    const parts: string[] = [];
+    if (context.controlLabel) parts.push(`clicked control "${context.controlLabel}"`);
+    const controlEntry = context.control ? findGuideEntry(context.control) : undefined;
+    if (controlEntry) parts.push(`feature "${controlEntry.name}" (${controlEntry.kind})`);
+    else if (context.control) parts.push(`feature ${context.control}`);
+    if (context.command) parts.push(`transcript command "${context.command}"`);
+    if (context.dialog) parts.push(`dialog ${context.dialog}`);
+    if (context.surface) parts.push(`surface ${context.surface}`);
+    if (context.view) parts.push(`view ${context.view}`);
+    if (context.errorMessage) parts.push(`error "${context.errorMessage}"`);
+    return parts.join(", ");
   }
 
   async function askGuide(
@@ -78,6 +97,7 @@ export const useGuideStore = defineStore("guide", () => {
         : activeGuideView(ws.isGit, ws.isGit ? ws.gitTab : ws.activeTab));
     const vcs = ws.isGit ? "git" : "svn";
     const fullContext: GuidePromptContext = { ...context, view, vcs };
+    lastTargetDescription = describeGuideTarget(fullContext);
     const commandEntry = fullContext.command
       ? findGuideCommandEntry(fullContext.command)
       : undefined;
@@ -163,7 +183,11 @@ export const useGuideStore = defineStore("guide", () => {
     const history = current.answer.trim()
       ? [{ question: current.question, answer: current.answer }]
       : [];
-    const started = useAssistantStore().startFromGuide(history, trimmed);
+    const started = useAssistantStore().startFromGuide(
+      history,
+      trimmed,
+      lastTargetDescription
+    );
     if (started) close();
     return started;
   }
