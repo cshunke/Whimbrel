@@ -107,7 +107,29 @@ describe("guideContextFromElement", () => {
 
   it("matches a control label by feature-index keywords", () => {
     const view = el({ "data-guide-view": "git-changes" });
-    const blame = el({ title: "Blame" }, view, { interactive: true });
+    const push = el({ title: "Push" }, view, { interactive: true });
+    expect(guideContextFromElement(push)).toEqual({
+      view: "git-changes",
+      control: "op-git-push",
+    });
+  });
+
+  it("matches localized control labels by keyword", () => {
+    const view = el({ "data-guide-view": "git-changes" });
+    const unstage = el({ title: "取消暂存" }, view, { interactive: true });
+    expect(guideContextFromElement(unstage)).toEqual({
+      view: "git-changes",
+      control: "control-git-stage",
+    });
+  });
+
+  it("lets explicit row annotations win over ambiguous shared labels like 逐行追溯", () => {
+    const view = el({ "data-guide-view": "git-changes" });
+    const blame = el(
+      { title: "逐行追溯", "data-guide-control": "view-git-blame" },
+      view,
+      { interactive: true }
+    );
     expect(guideContextFromElement(blame)).toEqual({
       view: "git-changes",
       control: "view-git-blame",
@@ -171,8 +193,9 @@ describe("findGuideEntryByLabel", () => {
     expect(findGuideEntryByLabel("Discard…", { view: "git-changes" })?.id).toBe(
       "control-git-discard"
     );
-    expect(findGuideEntryByLabel("Blame", { view: "git-changes" })?.id).toBe(
-      "view-git-blame"
+    expect(findGuideEntryByLabel("Push", { view: "git-changes" })?.id).toBe("op-git-push");
+    expect(findGuideEntryByLabel("取消暂存", { view: "git-changes" })?.id).toBe(
+      "control-git-stage"
     );
     expect(findGuideEntryByLabel("", { view: "git-changes" })).toBeUndefined();
     expect(findGuideEntryByLabel("nonexistent control")).toBeUndefined();

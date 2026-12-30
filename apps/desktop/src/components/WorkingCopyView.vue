@@ -609,6 +609,7 @@ onUnmounted(() => {
                 <button
                   v-if="!row.isDir && row.entry.itemStatus !== 'unversioned'"
                   class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+                  data-guide-control="view-svn-blame"
                   :title="t('tabBlame')"
                   @click="store.openBlame(row.path)"
                 >
@@ -773,6 +774,7 @@ onUnmounted(() => {
                 <button
                   v-if="!entry.isDir && entry.itemStatus !== 'unversioned'"
                   class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10"
+                  data-guide-control="view-svn-blame"
                   :title="t('tabBlame')"
                   @click="store.openBlame(entry.path)"
                 >

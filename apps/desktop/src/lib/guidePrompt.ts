@@ -56,7 +56,7 @@ export function buildGuideSystemPrompt(
     "Answer ONLY from the curated Kestrel feature index entries provided below.",
     'If those entries do not cover the question, reply with an explicit "I don\'t know." and nothing invented.',
     "Never invent features, menus, controls, Operations, or behavior that are not in the provided entries.",
-    "A clicked label names the control the user picked; explain that control from the matching provided entry, or say you do not know if no entry matches.",
+    "A clicked label names the control the user picked; explain that control from the matching provided entry. If no provided entry clearly matches the clicked label, say you do not know instead of falling back to the surrounding view.",
     "Sound like a helpful teammate chatting, not a manual: plain everyday words, direct and practical.",
     "Explain what the thing is for and what the user can do with it, ideally with one concrete example using visible UI labels; skip spec-style details like exact placement or internal mechanics unless needed to avoid a mistake.",
     "Rewrite the entry facts in your own natural words. Never copy the entry wording or field labels, and never mention internal ids (such as control-svn-filters, op-update, or view-svn-changes), brackets, the feature index, or implementation details.",

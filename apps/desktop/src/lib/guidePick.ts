@@ -42,6 +42,24 @@ function normalizeLabel(label: string | null | undefined): string {
     .trim();
 }
 
+function labelScore(entry: GuideEntry, wanted: string): number {
+  const name = normalizeLabel(entry.name);
+  if (name === wanted) return 100;
+  let score = 0;
+  for (const keyword of entry.keywords ?? []) {
+    const key = normalizeLabel(keyword);
+    if (!key || key.length < 2) continue;
+    if (key === wanted) {
+      score = Math.max(score, 90);
+    } else if (wanted.includes(key) && key.length / wanted.length >= 0.5) {
+      score = Math.max(score, 60 + Math.round((key.length / wanted.length) * 30));
+    } else if (key.includes(wanted) && wanted.length / key.length >= 0.5) {
+      score = Math.max(score, 55 + Math.round((wanted.length / key.length) * 25));
+    }
+  }
+  return score;
+}
+
 /** Match a clicked control's accessible label against curated feature-index entries. */
 export function findGuideEntryByLabel(
   label: string | null | undefined,
@@ -59,13 +77,22 @@ export function findGuideEntryByLabel(
       (entry.kind === "control" || entry.kind === "operation" || entry.kind === "view") &&
       (!vcs || !entry.vcs || entry.vcs === vcs)
   );
-  const matches = (entry: GuideEntry) =>
-    normalizeLabel(entry.name) === wanted ||
-    entry.keywords?.some((keyword) => normalizeLabel(keyword) === wanted);
   const relevant = context.view
     ? candidates.filter((entry) => entry.contexts.includes(context.view!))
     : [];
-  return relevant.find(matches) ?? candidates.find(matches);
+  const pickBest = (pool: GuideEntry[]): GuideEntry | undefined => {
+    let best: GuideEntry | undefined;
+    let bestScore = 0;
+    for (const entry of pool) {
+      const score = labelScore(entry, wanted);
+      if (score > bestScore) {
+        best = entry;
+        bestScore = score;
+      }
+    }
+    return best;
+  };
+  return pickBest(relevant) ?? pickBest(candidates);
 }
 
 function accessibleLabel(el: GuidePickElement): string | null {

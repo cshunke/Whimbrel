@@ -852,6 +852,7 @@ async function revealGitFile(relPath: string) {
                         <button
                           v-if="!untracked(file) && file.worktree !== 'D' && file.index !== 'D'"
                           class="icon hidden group-hover/row:inline-flex group-focus-within/row:inline-flex"
+                          data-guide-control="view-git-blame"
                           :aria-label="`${t('tabBlame')} ${file.path}`"
                           :title="t('tabBlame')"
                           @click="showBlame(file.path)"
