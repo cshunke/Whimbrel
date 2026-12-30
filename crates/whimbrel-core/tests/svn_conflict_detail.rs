@@ -1,4 +1,4 @@
-use kestrel_core::{ConflictDetail, ConflictSideReason, SvnOps, SvnRunner};
+use whimbrel_core::{ConflictDetail, ConflictSideReason, SvnOps, SvnRunner};
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
 use tempfile::TempDir;
@@ -107,7 +107,7 @@ fn dual_conflict_fixture() -> Option<(TempDir, PathBuf)> {
     Some((tmp, wc1))
 }
 
-fn assert_side(side: &kestrel_core::ConflictSide, expected: &str) {
+fn assert_side(side: &whimbrel_core::ConflictSide, expected: &str) {
     assert!(side.available, "side unavailable: {:?}", side.reason);
     assert_eq!(side.content.as_deref(), Some(expected));
 }

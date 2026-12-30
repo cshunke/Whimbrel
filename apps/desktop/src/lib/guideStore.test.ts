@@ -70,7 +70,7 @@ describe("Guide store contract", () => {
       "no greetings",
       "no filler",
       "I don't know",
-      "Answer ONLY from the curated Kestrel feature index",
+      "Answer ONLY from the curated Whimbrel feature index",
     ]) {
       expect(systemPrompt.toLowerCase()).toContain(required.toLowerCase());
     }

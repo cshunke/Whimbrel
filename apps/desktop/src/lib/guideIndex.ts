@@ -2,7 +2,7 @@ import type { GuideEntry } from "./guideTypes";
 import { GUIDE_COMMAND_ENTRIES } from "./guideCommands";
 
 /**
- * Curated Kestrel feature index (single source of truth for Guide).
+ * Curated Whimbrel feature index (single source of truth for Guide).
  * Update this file alongside user-facing views, controls, Operations, and errors.
  */
 const BASE_GUIDE_INDEX: GuideEntry[] = [
@@ -13,7 +13,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     id: "concept-workspace",
     kind: "concept",
     name: "Workspace",
-    what: "A local Git working tree or Subversion working copy opened in Kestrel.",
+    what: "A local Git working tree or Subversion working copy opened in Whimbrel.",
     where: "Sidebar under Workspaces; drag Workspaces to reorder them or move them between groups, and drag group headers to reorder groups.",
     effect: "Selecting a Workspace switches the views and the set of available Operations.",
     contexts: ["all"],
@@ -23,7 +23,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     id: "concept-operation",
     kind: "concept",
     name: "Operation",
-    what: "A task Kestrel performs on a Workspace, such as Update, Commit, Switch, Merge, or Shelve.",
+    what: "A task Whimbrel performs on a Workspace, such as Update, Commit, Switch, Merge, or Shelve.",
     where: "Toolbar, command palette, context menus, dialogs, and the command transcript.",
     effect: "Runs the corresponding SVN or Git action against the active Workspace, usually after confirmation.",
     contexts: ["all"],
@@ -43,7 +43,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     id: "concept-guide",
     kind: "concept",
     name: "Guide",
-    what: "An in-place AI explanation of a Kestrel view, control, Operation, error, or transcript command.",
+    what: "An in-place AI explanation of a Whimbrel view, control, Operation, error, or transcript command.",
     where: "Look for the 'What is this? / How to…' help button on views, Operations, errors, empty states, and transcript commands.",
     effect: "Answers only from this curated feature index and says it does not know when no entry covers the question.",
     contexts: ["all"],
@@ -55,7 +55,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     name: "Commit Draft",
     what: "A Workspace's unsent commit message and, for SVN, its selected unversioned files.",
     where: "Commit dialog.",
-    effect: "Persists across closing the dialog, switching Workspaces, and restarting Kestrel; clears after a successful commit.",
+    effect: "Persists across closing the dialog, switching Workspaces, and restarting Whimbrel; clears after a successful commit.",
     contexts: ["all", "svn-commit", "git-commit"],
     keywords: ["draft", "commit draft", "草稿", "提交草稿"],
   },
@@ -151,9 +151,9 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     id: "view-transcript",
     kind: "view",
     name: "Command Transcript",
-    what: "A drawer recording every svn/git CLI command Kestrel ran, with exit status, output, and duration.",
+    what: "A drawer recording every svn/git CLI command Whimbrel ran, with exit status, output, and duration.",
     where: "Terminal icon in the titlebar; opens automatically on error if that setting is enabled.",
-    effect: "Helps inspect what Kestrel executed; each command can be explained by Guide.",
+    effect: "Helps inspect what Whimbrel executed; each command can be explained by Guide.",
     contexts: ["transcript", "transcript-command"],
     keywords: ["transcript", "command", "terminal", "命令日志", "命令"],
   },
@@ -903,7 +903,7 @@ const BASE_GUIDE_INDEX: GuideEntry[] = [
     name: "Authentication required",
     what: "The SVN repository rejected the request and needs credentials.",
     where: "Error message or auth dialog when running an SVN Operation.",
-    effect: "Kestrel opens the Account dialog to enter or update the repository credentials, then retries.",
+    effect: "Whimbrel opens the Account dialog to enter or update the repository credentials, then retries.",
     cli: ["svn --username <user>"],
     contexts: ["error", "svn-changes", "svn-log", "svn-repo"],
     keywords: ["auth", "credentials", "login", "密码", "认证"],

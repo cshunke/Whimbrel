@@ -1,5 +1,5 @@
-use kestrel_core::models::AiSettings;
-use kestrel_core::{ai, SvnOps, SvnRunner};
+use whimbrel_core::models::AiSettings;
+use whimbrel_core::{ai, SvnOps, SvnRunner};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::path::Path;

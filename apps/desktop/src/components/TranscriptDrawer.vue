@@ -9,7 +9,7 @@ const store = useWorkspaceStore();
 const { t } = useI18n();
 
 const DEFAULT_HEIGHT = 260;
-const savedHeight = Number(localStorage.getItem("kestrel.transcriptHeight"));
+const savedHeight = Number(localStorage.getItem("whimbrel.transcriptHeight"));
 const height = ref<number>(savedHeight > 0 ? savedHeight : DEFAULT_HEIGHT);
 const drag = ref(false);
 
@@ -39,7 +39,7 @@ function startResize(e: PointerEvent) {
     stopResize = null;
   };
   const onUp = () => {
-    localStorage.setItem("kestrel.transcriptHeight", String(height.value));
+    localStorage.setItem("whimbrel.transcriptHeight", String(height.value));
     cleanup();
   };
   stopResize = cleanup;
@@ -53,7 +53,7 @@ onUnmounted(() => stopResize?.());
 function toggleTall() {
   const tall = Math.floor(window.innerHeight * 0.55);
   height.value = height.value > tall * 0.9 ? DEFAULT_HEIGHT : clampHeight(tall);
-  localStorage.setItem("kestrel.transcriptHeight", String(height.value));
+  localStorage.setItem("whimbrel.transcriptHeight", String(height.value));
 }
 
 async function clear() {

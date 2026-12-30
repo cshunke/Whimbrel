@@ -169,7 +169,7 @@ async fn replace(root: &Path, file: &str, bytes: &[u8], mode: &str) -> Result<()
     let target = root.join(file);
     let parent = target.parent().ok_or_else(malformed)?;
     fs::create_dir_all(parent).await?;
-    let temp = parent.join(format!(".kestrel-{}", Uuid::new_v4()));
+    let temp = parent.join(format!(".whimbrel-{}", Uuid::new_v4()));
     let mut output = fs::File::create_new(&temp).await?;
     let result = async {
         output.write_all(bytes).await?;

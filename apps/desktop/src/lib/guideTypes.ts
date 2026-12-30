@@ -8,7 +8,7 @@ export type GuideEntryKind =
   | "command";
 
 /**
- * One typed entry in Kestrel's curated feature index — the single source of truth for Guide.
+ * One typed entry in Whimbrel's curated feature index — the single source of truth for Guide.
  * Keep names, labels, and behavior in sync with the actual UI.
  */
 export interface GuideEntry {
@@ -18,7 +18,7 @@ export interface GuideEntry {
   name: string;
   /** What it is. */
   what: string;
-  /** Where to find it in Kestrel. */
+  /** Where to find it in Whimbrel. */
   where: string;
   /** What happens when it is used. */
   effect: string;

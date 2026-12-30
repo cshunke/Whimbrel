@@ -290,7 +290,7 @@ fn askpass_helper() -> &'static RwLock<Option<PathBuf>> {
     HELPER.get_or_init(|| RwLock::new(None))
 }
 
-/// Configure Kestrel itself as the non-interactive askpass program for git.
+/// Configure Whimbrel itself as the non-interactive askpass program for git.
 /// Called once by the Tauri shell with the current executable; library tests and
 /// tools that do not call this keep `GIT_ASKPASS=false`.
 pub fn set_askpass_helper(path: Option<PathBuf>) {

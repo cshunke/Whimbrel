@@ -31,7 +31,7 @@ const emit = defineEmits<{
   "update:modelValue": [value: string];
 }>();
 
-const EMPTY_SENTINEL = "__kestrel_empty__";
+const EMPTY_SENTINEL = "__whimbrel_empty__";
 const encode = (v: string | number) => {
   const s = String(v ?? "");
   return s === "" ? EMPTY_SENTINEL : s;

@@ -127,7 +127,7 @@ describe("Guide prompt and response contract", () => {
       "file:line",
       "no greetings",
       "no filler",
-      "Answer ONLY from the curated Kestrel feature index",
+      "Answer ONLY from the curated Whimbrel feature index",
       "I don't know",
       "Never copy the entry wording",
       "never mention internal ids",

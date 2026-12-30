@@ -99,7 +99,7 @@ describe("assistant conversations", () => {
   });
 
   it("ignores malformed stored history without crashing", () => {
-    localStorage.setItem("kestrel.aiConversations", "{not json");
+    localStorage.setItem("whimbrel.aiConversations", "{not json");
     const pinia = createPinia();
     setActivePinia(pinia);
     const assistant = useAssistantStore(pinia);

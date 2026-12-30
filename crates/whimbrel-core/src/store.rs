@@ -12,7 +12,7 @@ pub struct ConfigStore {
 
 impl ConfigStore {
     pub fn new() -> Result<Self> {
-        if let Ok(override_path) = std::env::var("KESTREL_CONFIG_PATH") {
+        if let Ok(override_path) = std::env::var("WHIMBREL_CONFIG_PATH") {
             let trimmed = override_path.trim();
             if !trimmed.is_empty() {
                 let path = PathBuf::from(trimmed);
@@ -29,7 +29,7 @@ impl ConfigStore {
         }
         let base = dirs::data_dir()
             .ok_or_else(|| SvnError::Storage("Cannot resolve application data directory".into()))?;
-        let dir = base.join("com.kestrel.svn");
+        let dir = base.join("com.whimbrel.svn");
         fs::create_dir_all(&dir)?;
         Ok(Self {
             path: dir.join("workspace.json"),

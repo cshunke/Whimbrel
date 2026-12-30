@@ -1,4 +1,4 @@
-use kestrel_core::{git, SvnRunner, VcsKind, WorkingCopy};
+use whimbrel_core::{git, SvnRunner, VcsKind, WorkingCopy};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
 
@@ -183,7 +183,7 @@ async fn clone_repo_streaming_reports_cancel() {
     let url = reqwest::Url::from_file_path(source.path()).unwrap().to_string();
     let dest_root = TempDir::new().unwrap();
     let dest = dest_root.path().join("cancelled");
-    let cancel: kestrel_core::runner::CancelFlag =
+    let cancel: whimbrel_core::runner::CancelFlag =
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     let err = git::clone_repo_streaming(
         &url,
@@ -193,7 +193,7 @@ async fn clone_repo_streaming_reports_cancel() {
     )
     .await
     .unwrap_err();
-    assert!(matches!(err, kestrel_core::SvnError::Cancelled), "{err}");
+    assert!(matches!(err, whimbrel_core::SvnError::Cancelled), "{err}");
 }
 
 #[tokio::test]

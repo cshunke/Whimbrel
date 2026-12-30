@@ -319,7 +319,7 @@ async fn git_dir(path: &Path) -> Result<PathBuf> {
 
 async fn cleanup_rebase_plan(path: &Path) {
     if let Ok(dir) = git_dir(path).await {
-        let _ = fs::remove_dir_all(dir.join("kestrel-rebase-plan")).await;
+        let _ = fs::remove_dir_all(dir.join("whimbrel-rebase-plan")).await;
     }
 }
 
@@ -477,7 +477,7 @@ pub async fn interactive_rebase(
     let commits = rebase_plan_unlocked(path, base, expected_head).await?;
     validate_rebase_plan(&commits, plan)?;
 
-    let plan_dir = git_dir(path).await?.join("kestrel-rebase-plan");
+    let plan_dir = git_dir(path).await?.join("whimbrel-rebase-plan");
     if fs::try_exists(&plan_dir).await? {
         fs::remove_dir_all(&plan_dir).await?;
     }
@@ -487,12 +487,12 @@ pub async fn interactive_rebase(
     let msg_script = plan_dir.join("msg.sh");
     fs::write(
         &seq_script,
-        "#!/bin/sh\ncat \"$KESTREL_SEQUENCE_TODO\" > \"$1\"\n",
+        "#!/bin/sh\ncat \"$WHIMBREL_SEQUENCE_TODO\" > \"$1\"\n",
     )
     .await?;
     fs::write(
         &msg_script,
-        "#!/bin/sh\nn=$(cat \"$KESTREL_REBASE_STATE_DIR/msgnum\" 2>/dev/null)\nif [ -n \"$n\" ] && [ -f \"$KESTREL_MESSAGES_DIR/$n\" ]; then\n  cat \"$KESTREL_MESSAGES_DIR/$n\" > \"$1\"\nfi\n",
+        "#!/bin/sh\nn=$(cat \"$WHIMBREL_REBASE_STATE_DIR/msgnum\" 2>/dev/null)\nif [ -n \"$n\" ] && [ -f \"$WHIMBREL_MESSAGES_DIR/$n\" ]; then\n  cat \"$WHIMBREL_MESSAGES_DIR/$n\" > \"$1\"\nfi\n",
     )
     .await?;
     #[cfg(unix)]
@@ -574,9 +574,9 @@ pub async fn interactive_rebase(
     let envs = [
         ("GIT_SEQUENCE_EDITOR", seq_editor.as_str()),
         ("GIT_EDITOR", msg_editor.as_str()),
-        ("KESTREL_SEQUENCE_TODO", todo_env.as_str()),
-        ("KESTREL_MESSAGES_DIR", messages_env.as_str()),
-        ("KESTREL_REBASE_STATE_DIR", state_env.as_str()),
+        ("WHIMBREL_SEQUENCE_TODO", todo_env.as_str()),
+        ("WHIMBREL_MESSAGES_DIR", messages_env.as_str()),
+        ("WHIMBREL_REBASE_STATE_DIR", state_env.as_str()),
     ];
     let result = run_logged_env(
         path,
@@ -646,7 +646,7 @@ pub async fn manage(
             "--abort"
         };
         if target == "rebase" {
-            let plan_dir = git_dir(path).await?.join("kestrel-rebase-plan");
+            let plan_dir = git_dir(path).await?.join("whimbrel-rebase-plan");
             let msg_script = plan_dir.join("msg.sh");
             let messages_dir = plan_dir.join("messages");
             let has_editor = fs::try_exists(&messages_dir).await.unwrap_or(false)
@@ -657,8 +657,8 @@ pub async fn manage(
                 let state_dir = portability_path(&git_dir(path).await?.join("rebase-merge"));
                 let envs = [
                     ("GIT_EDITOR", editor.as_str()),
-                    ("KESTREL_MESSAGES_DIR", messages.as_str()),
-                    ("KESTREL_REBASE_STATE_DIR", state_dir.as_str()),
+                    ("WHIMBREL_MESSAGES_DIR", messages.as_str()),
+                    ("WHIMBREL_REBASE_STATE_DIR", state_dir.as_str()),
                 ];
                 let result = run_logged_env(path, &[target, flag], &envs).await;
                 return match result {

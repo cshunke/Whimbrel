@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for Kestrel desktop window",
+  "description": "Default capability for Whimbrel desktop window",
   "windows": [
     "main"
   ],

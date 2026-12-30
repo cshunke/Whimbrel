@@ -1,4 +1,4 @@
-use kestrel_core::git::{self, hunk::apply, DiffSource};
+use whimbrel_core::git::{self, hunk::apply, DiffSource};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
 

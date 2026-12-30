@@ -1,4 +1,4 @@
-use kestrel_core::git::conflict::{read, resolve};
+use whimbrel_core::git::conflict::{read, resolve};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
 

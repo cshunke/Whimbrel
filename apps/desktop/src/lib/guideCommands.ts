@@ -19,7 +19,7 @@ function commandEntry(input: CommandEntryInput): GuideEntry {
     where: "Command Transcript drawer (top terminal icon in the titlebar).",
     effect:
       input.effect ??
-      `Kestrel runs this internally and maps it to the ${input.operationName} Operation.`,
+      `Whimbrel runs this internally and maps it to the ${input.operationName} Operation.`,
     cli: input.commands,
     operation: input.operation,
     contexts: ["transcript-command"],
@@ -28,7 +28,7 @@ function commandEntry(input: CommandEntryInput): GuideEntry {
 }
 
 /**
- * CLI command → Kestrel Operation mappings. Commands are recorded by Kestrel in the
+ * CLI command → Whimbrel Operation mappings. Commands are recorded by Whimbrel in the
  * transcript; they are explanations/mappings only, never instructions to run in a terminal.
  */
 export const GUIDE_COMMAND_ENTRIES: GuideEntry[] = [
@@ -38,7 +38,7 @@ export const GUIDE_COMMAND_ENTRIES: GuideEntry[] = [
     commands: ["svn --version"],
     what: "Reports the installed Subversion version.",
     operationName: "Diagnostics / Refresh",
-    effect: "Kestrel checks the installed Subversion version at startup; no working copy is changed.",
+    effect: "Whimbrel checks the installed Subversion version at startup; no working copy is changed.",
   }),
   commandEntry({
     id: "svnversion",
@@ -81,7 +81,7 @@ export const GUIDE_COMMAND_ENTRIES: GuideEntry[] = [
     what: "Updates the working copy to the specified revision instead of HEAD and may create conflicts.",
     operationName: "Update to Revision",
     operation: "op-update-to-revision",
-    effect: "Kestrel runs this internally for Update to Revision and maps it to the Update to Revision Operation.",
+    effect: "Whimbrel runs this internally for Update to Revision and maps it to the Update to Revision Operation.",
   }),
   commandEntry({
     id: "svn-commit",
@@ -396,9 +396,9 @@ export const GUIDE_COMMAND_ENTRIES: GuideEntry[] = [
   commandEntry({
     id: "git-config",
     commands: ["git config"],
-    what: "Reads or writes Git configuration settings used by Kestrel.",
+    what: "Reads or writes Git configuration settings used by Whimbrel.",
     operationName: "Git Settings",
-    effect: "Kestrel runs this internally to read or update Git configuration; nothing is committed or pushed.",
+    effect: "Whimbrel runs this internally to read or update Git configuration; nothing is committed or pushed.",
   }),
   commandEntry({
     id: "git-ls-files",

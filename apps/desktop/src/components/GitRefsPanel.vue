@@ -1197,7 +1197,7 @@ function integrateBranch(action: "merge" | "rebase", refFull: string, displayNam
             @click="emit('openWorktree', ctxMenu.worktree.path)"
           >
             <FolderGit2 class="size-3.5 shrink-0 muted" />
-            <span>{{ t("gitOpenInKestrel") }}</span>
+            <span>{{ t("gitOpenInWhimbrel") }}</span>
           </ContextMenuItem>
           <ContextMenuItem @click="api.revealInFinder(ctxMenu.worktree.path).catch(store.handleError)">
             <FolderOpen class="size-3.5 shrink-0 muted" />

@@ -35,7 +35,7 @@ import { api } from "@/lib/tauri";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
 import ContextMenu from "./ContextMenu.vue";
 import ContextMenuItem from "./ContextMenuItem.vue";
-import kestrelLogo from "@/assets/kestrel-logo.svg";
+import whimbrelLogo from "@/assets/whimbrel-logo.svg";
 
 defineProps<{ width: number }>();
 
@@ -57,7 +57,7 @@ watch(relocateModal, (modal) => {
   if (modal) nextTick(() => relocateFromRef.value?.focus());
 });
 const showBatchMenu = ref(false);
-const wcPaneHeight = ref<number>(Number(localStorage.getItem("kestrel.sidebarWcHeight")) || 250);
+const wcPaneHeight = ref<number>(Number(localStorage.getItem("whimbrel.sidebarWcHeight")) || 250);
 let stopWcPaneResize: (() => void) | null = null;
 function startResizeWcPane(e: PointerEvent) {
   e.preventDefault();
@@ -75,7 +75,7 @@ function startResizeWcPane(e: PointerEvent) {
     stopWcPaneResize = null;
   };
   const onUp = () => {
-    localStorage.setItem("kestrel.sidebarWcHeight", String(wcPaneHeight.value));
+    localStorage.setItem("whimbrel.sidebarWcHeight", String(wcPaneHeight.value));
     cleanup();
   };
   stopWcPaneResize = cleanup;
@@ -1173,8 +1173,8 @@ onUnmounted(() => store.setLocalModal("relocate", false));
       style="border-color: var(--border); color: var(--text-muted)"
     >
       <span class="font-medium flex items-center gap-1.5">
-        <img :src="store.activeLogo" alt="Kestrel" class="w-4 h-4 rounded" />
-        <span>Kestrel</span>
+        <img :src="store.activeLogo" alt="Whimbrel" class="w-4 h-4 rounded" />
+        <span>Whimbrel</span>
       </span>
       <span v-if="store.isGit" class="tabular-nums">Git {{ store.gitVersion || "" }}</span>
       <span v-else-if="store.svnVersion" class="tabular-nums">SVN {{ store.svnVersion }}</span>

@@ -308,7 +308,7 @@ fn has_unignored_git_change(root: &Path, paths: &[PathBuf]) -> bool {
     if rels.is_empty() {
         return true;
     }
-    match kestrel_core::git::check_ignored_blocking(root, &rels) {
+    match whimbrel_core::git::check_ignored_blocking(root, &rels) {
         Ok(ignored) => ignored.len() < rels.len(),
         Err(_) => true,
     }
@@ -332,7 +332,7 @@ mod tests {
     }
 
     fn temp_root(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("kestrel-watcher-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("whimbrel-watcher-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root

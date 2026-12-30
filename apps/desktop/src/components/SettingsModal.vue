@@ -27,8 +27,8 @@ import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import { git } from "@/lib/git";
 import AppSelect from "./AppSelect.vue";
-import kestrelLightIcon from "@/assets/kestrel-light.png";
-import kestrelDarkIcon from "@/assets/kestrel-dark.png";
+import whimbrelLightIcon from "@/assets/whimbrel-light.png";
+import whimbrelDarkIcon from "@/assets/whimbrel-dark.png";
 import type { AccentColor, AppSettings, IconStyle, SettingsTab } from "@/types/svn";
 
 const accentSwatches: { id: AccentColor; color: string }[] = [
@@ -322,7 +322,7 @@ async function exportCfg() {
   try {
     const dest = await save({
       title: t("exportConfig"),
-      defaultPath: "kestrel-config.json",
+      defaultPath: "whimbrel-config.json",
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (typeof dest === "string" && dest) {
@@ -525,13 +525,13 @@ function editAccount(params: {
                 >
                   <img
                     v-if="opt === 'light'"
-                    :src="kestrelLightIcon"
+                    :src="whimbrelLightIcon"
                     alt="Light"
                     class="w-5 h-5"
                   />
                   <img
                     v-else-if="opt === 'dark'"
-                    :src="kestrelDarkIcon"
+                    :src="whimbrelDarkIcon"
                     alt="Dark"
                     class="w-5 h-5"
                   />

@@ -7,15 +7,15 @@ mod watcher;
 use commands::AppState;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use kestrel_core::{git, ConfigStore, SvnRunner};
+use whimbrel_core::{git, ConfigStore, SvnRunner};
 use watcher::WcWatcher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Some(code) = kestrel_core::git::run_askpass_if_requested() {
+    if let Some(code) = whimbrel_core::git::run_askpass_if_requested() {
         std::process::exit(code);
     }
-    let store = ConfigStore::new().expect("failed to initialize Kestrel config store");
+    let store = ConfigStore::new().expect("failed to initialize Whimbrel config store");
     let loaded_settings = store.load().map(|cfg| cfg.settings).unwrap_or_default();
     let runner = SvnRunner::new(loaded_settings.svn_binary.clone());
     runner.configure(
@@ -182,5 +182,5 @@ pub fn run() {
             commands::set_app_icon,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Kestrel");
+        .expect("error while running Whimbrel");
 }

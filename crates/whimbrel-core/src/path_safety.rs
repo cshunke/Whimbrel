@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn rejects_traversal_and_absolute_paths() {
-        let root = std::env::temp_dir().join(format!("kestrel-safe-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("whimbrel-safe-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         assert!(safe_wc_join(&root, "../secret").is_err());
         assert!(safe_wc_join(&root, "/etc/passwd").is_err());
@@ -198,8 +198,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn allows_leaf_but_rejects_traversed_dangling_symlinks() {
-        let root = std::env::temp_dir().join(format!("kestrel-safe-{}", uuid::Uuid::new_v4()));
-        let outside = std::env::temp_dir().join(format!("kestrel-out-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("whimbrel-safe-{}", uuid::Uuid::new_v4()));
+        let outside = std::env::temp_dir().join(format!("whimbrel-out-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::create_dir_all(&outside).unwrap();
         let link = root.join("escape");

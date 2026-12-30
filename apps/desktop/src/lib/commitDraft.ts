@@ -11,7 +11,7 @@ export interface CommitDraftInput {
   unversioned?: string[];
 }
 
-const STORAGE_PREFIX = "kestrel.commitDraft.";
+const STORAGE_PREFIX = "whimbrel.commitDraft.";
 
 function draftKey(workspaceId: string): string {
   return `${STORAGE_PREFIX}${workspaceId}`;

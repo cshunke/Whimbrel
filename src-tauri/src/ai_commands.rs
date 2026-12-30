@@ -1,5 +1,5 @@
 use crate::commands::{register_task, resolve_creds, AppState, CmdResult};
-use kestrel_core::{ai, git, keychain, SerializableError, SvnError, SvnOps, VcsKind};
+use whimbrel_core::{ai, git, keychain, SerializableError, SvnError, SvnOps, VcsKind};
 use std::path::Path;
 use tauri::{AppHandle, Emitter, State};
 
@@ -335,7 +335,7 @@ pub async fn suggest_ai_conflict(
 ) -> CmdResult<String> {
     let cfg = state.store.load()?;
     let api_key = load_ai_key().await?;
-    let full = kestrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
+    let full = whimbrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
         .map_err(|e| SerializableError {
             code: "INVALID_PATH".into(),
             message: e.to_string(),

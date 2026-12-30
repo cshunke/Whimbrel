@@ -17,7 +17,7 @@
       <stop offset="100%" stop-color="#090D16"/>
     </linearGradient>
 
-    <!-- Warm ambient glow behind the kestrel -->
+    <!-- Warm ambient glow behind the whimbrel -->
     <radialGradient id="amberGlow" cx="56%" cy="42%" r="52%">
       <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.22"/>
       <stop offset="55%" stop-color="#EA580C" stop-opacity="0.06"/>
@@ -86,7 +86,7 @@
   <!-- Glass Rim Highlight -->
   <rect x="102" y="102" width="820" height="820" rx="184" ry="184" fill="none" stroke="url(#rimStroke)" stroke-width="4"/>
 
-  <!-- Geometric Origami Kestrel in Flight (sharp swept wings + clean tail) -->
+  <!-- Geometric Origami Whimbrel in Flight (sharp swept wings + clean tail) -->
   <g filter="url(#wingShadow)">
     <!-- Lower tail feather (sweeping down-left) -->
     <path

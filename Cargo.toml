@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/kestrel-core", "src-tauri"]
+members = ["crates/whimbrel-core", "src-tauri"]
 resolver = "2"
 
 [workspace.package]

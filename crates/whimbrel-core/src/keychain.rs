@@ -2,8 +2,8 @@ use crate::error::{Result, SvnError};
 use crate::models::Credentials;
 use keyring::Entry;
 
-const SERVICE_NAME: &str = "com.kestrel.svn";
-const GIT_SERVICE_NAME: &str = "com.kestrel.git";
+const SERVICE_NAME: &str = "com.whimbrel.svn";
+const GIT_SERVICE_NAME: &str = "com.whimbrel.git";
 
 fn account_key(repo_key: &str, username: &str) -> String {
     format!("{}::{}", repo_key.trim_end_matches('/'), username)

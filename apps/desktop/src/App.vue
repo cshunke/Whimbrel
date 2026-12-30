@@ -61,7 +61,7 @@ let unlistenWc: UnlistenFn | null = null;
 let unlistenTask: UnlistenFn | null = null;
 let unlistenClone: UnlistenFn | null = null;
 
-const sidebarWidth = ref<number>(Number(localStorage.getItem("kestrel.sidebarWidth")) || 244);
+const sidebarWidth = ref<number>(Number(localStorage.getItem("whimbrel.sidebarWidth")) || 244);
 const isResizingSidebar = ref(false);
 let stopSidebarResize: (() => void) | null = null;
 function startResizeSidebar(e: PointerEvent) {
@@ -80,7 +80,7 @@ function startResizeSidebar(e: PointerEvent) {
   };
   const onUp = () => {
     isResizingSidebar.value = false;
-    localStorage.setItem("kestrel.sidebarWidth", String(sidebarWidth.value));
+    localStorage.setItem("whimbrel.sidebarWidth", String(sidebarWidth.value));
     cleanup();
   };
   stopSidebarResize = cleanup;
@@ -322,7 +322,7 @@ onUnmounted(() => {
             style="background: var(--bg-surface)"
           >
             <div class="relative flex items-center justify-center mb-1">
-              <img :src="store.activeLogo" alt="Kestrel" class="w-[82px] h-[82px] drop-shadow-md relative z-10" />
+              <img :src="store.activeLogo" alt="Whimbrel" class="w-[82px] h-[82px] drop-shadow-md relative z-10" />
             </div>
             <div class="text-[22px] font-semibold tracking-[-0.02em]">{{ t("welcomeTitle") }}</div>
             <p class="text-[13.5px] leading-relaxed max-w-md" style="color: var(--text-secondary)">

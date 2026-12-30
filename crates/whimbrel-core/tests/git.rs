@@ -1,5 +1,5 @@
-use kestrel_core::git::{self, Action, DiffSource};
-use kestrel_core::{SvnError, VcsKind, WorkingCopy};
+use whimbrel_core::git::{self, Action, DiffSource};
+use whimbrel_core::{SvnError, VcsKind, WorkingCopy};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
 

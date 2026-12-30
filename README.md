@@ -1,6 +1,6 @@
 <h1 align="center">
   <img src="src-tauri/icons/128x128.png" alt="" width="80"><br>
-  Kestrel
+  Whimbrel
 </h1>
 
 <p align="center">
@@ -26,13 +26,13 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/ui-preview/working-copy-dark.png">
-    <img src=".github/ui-preview/working-copy-light.png" alt="Kestrel showing an SVN working copy with changed files and a side-by-side diff" width="900">
+    <img src=".github/ui-preview/working-copy-light.png" alt="Whimbrel showing an SVN working copy with changed files and a side-by-side diff" width="900">
   </picture>
 </p>
 
-Kestrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux — a graphical Subversion client (SVN GUI) for teams that still rely on SVN, and a lightweight Git client for everything else. It is an open-source alternative to TortoiseSVN, Cornerstone, Versions, SmartSVN, and Sourcetree, including a TortoiseSVN alternative for Mac and Linux: open an SVN working copy or Git repository, review changes side by side, commit, inspect the log and blame, manage branches and merges, and resolve conflicts without a terminal or a subscription.
+Whimbrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux — a graphical Subversion client (SVN GUI) for teams that still rely on SVN, and a lightweight Git client for everything else. It is an open-source alternative to TortoiseSVN, Cornerstone, Versions, SmartSVN, and Sourcetree, including a TortoiseSVN alternative for Mac and Linux: open an SVN working copy or Git repository, review changes side by side, commit, inspect the log and blame, manage branches and merges, and resolve conflicts without a terminal or a subscription.
 
-Switch between Git repositories and SVN working copies in one window. Select a file to compare changes side by side. Save in your editor and Kestrel refreshes the active workspace automatically.
+Switch between Git repositories and SVN working copies in one window. Select a file to compare changes side by side. Save in your editor and Whimbrel refreshes the active workspace automatically.
 
 ## Review changes and history
 
@@ -47,7 +47,7 @@ Switch between Git repositories and SVN working copies in one window. Select a f
 - **Image comparison.** Review SVN image changes side by side or drag a slider across the two versions.
 - **Diff navigation.** Toggle word wrap, jump between changes, and copy the relative path from the diff toolbar.
 - **AI Merge for SVN conflicts.** For a text conflict, AI merges your side, the base, the repository side, and the marked-up working file, previews the result, then writes it back and marks the conflict resolved in one confirmation.
-- **In-app Guide.** Click the Guide button, then click any view, control, dialog, error, empty state, or transcript command to have AI explain it in place. Answers come from Kestrel's curated feature index, and a suggested action button (labelled with the Operation, e.g. **Update working copy**) runs the matching Operation or tool under the usual confirmation rules.
+- **In-app Guide.** Click the Guide button, then click any view, control, dialog, error, empty state, or transcript command to have AI explain it in place. Answers come from Whimbrel's curated feature index, and a suggested action button (labelled with the Operation, e.g. **Update working copy**) runs the matching Operation or tool under the usual confirmation rules.
 - **Optional AI assistant.** Connect your own OpenAI-compatible endpoint for streaming answers with workspace tools, review selected changes, draft commit messages, summarize revisions, split a Git commit, or suggest a conflict merge. Your OS credential store holds the API key.
 
 ## Download
@@ -56,12 +56,12 @@ Grab the latest installer from [GitHub Releases](https://github.com/cshunke/kest
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `Kestrel-<version>_aarch64.dmg` |
-| macOS (Intel) | `Kestrel-<version>_x64.dmg` |
-| Windows x64 | `Kestrel-<version>_x64-setup.exe` or `.msi` |
+| macOS (Apple Silicon) | `Whimbrel-<version>_aarch64.dmg` |
+| macOS (Intel) | `Whimbrel-<version>_x64.dmg` |
+| Windows x64 | `Whimbrel-<version>_x64-setup.exe` or `.msi` |
 | Linux x64 | `.deb`, `.rpm`, or `.AppImage` |
 
-Kestrel is free and open source under the MIT License. Installers are not yet code-signed or notarized, so macOS Gatekeeper or Windows SmartScreen may warn on first launch. Linux in-app updates require the AppImage build.
+Whimbrel is free and open source under the MIT License. Installers are not yet code-signed or notarized, so macOS Gatekeeper or Windows SmartScreen may warn on first launch. Linux in-app updates require the AppImage build.
 
 ## Quick start
 
@@ -69,7 +69,7 @@ To run from source, install [Rust](https://rustup.rs/) 1.85 or later, [Bun](http
 
 ```bash
 git clone https://github.com/cshunke/kestrel.git
-cd kestrel
+cd whimbrel
 bun install
 bun run dev:tauri
 ```
@@ -82,7 +82,7 @@ bun run dev:tauri
 | Git repository | Choose **Git Clone**, enter a URL or local path, and select a new or empty destination. |
 | SVN repository | Select a directory in the remote repository browser and choose **Checkout**. |
 
-Git uses your system Git credential helper or SSH agent. Kestrel manages SVN bookmarks and credentials separately.
+Git uses your system Git credential helper or SSH agent. Whimbrel manages SVN bookmarks and credentials separately.
 
 ## Feature reference
 
@@ -92,11 +92,11 @@ Git uses your system Git credential helper or SSH agent. Kestrel manages SVN boo
 - **Command Palette** (⌘K): switch workspace, repository, or tab, and run common actions such as update, commit, branch/merge, shelves, health check, Show in File Manager, Open in Terminal, or the working-copy graph.
 - **Settings** (⌘,): Light / Dark / System theme, accent color, app icon, language (English, 简体中文, System), font sizes, default view and diff modes, global ignore patterns, external diff / merge / editor / terminal tools, SVN binary path, HTTP proxy, and the AI endpoint, model, and prompt templates.
 - **Application Updates**: **Settings → About** shows the current version and checks GitHub Releases for a newer one. A found update downloads and installs in-app, then asks to restart. Linux in-app updates require the AppImage build.
-- **Live file watching** refreshes the active workspace when files change outside Kestrel.
-- **Commit Drafts**: each workspace keeps its unsent commit message (plus the selected unversioned files for SVN) when you close the dialog, switch workspaces, or restart Kestrel. A successful commit clears the draft.
+- **Live file watching** refreshes the active workspace when files change outside Whimbrel.
+- **Commit Drafts**: each workspace keeps its unsent commit message (plus the selected unversioned files for SVN) when you close the dialog, switch workspaces, or restart Whimbrel. A successful commit clears the draft.
 - **Keyboard navigation**: changed-file lists move with ↑/↓ (Space toggles the SVN checkbox), and context menus open from the keyboard with the Menu key or Shift+F10.
 - **AI assistant** (optional): talks to an OpenAI-compatible endpoint with the API key held in the OS credential store (macOS Keychain, Windows Credential Manager, Secret Service on Linux). Responses stream as they arrive with a **Stop** button and **Jump to latest**; it generates commit messages (and can split Git changes into atomic groups), reviews selected changes with clickable file paths that jump to the file, summarizes revisions, suggests conflict merges, and answers questions with tool access to the workspace (status, diffs, repository file reads and search, branches and tags, log, blame, properties, health, shelves, remote listing). Answers are conclusion-first and concise; long detail folds behind an expandable section. Write actions run only after you confirm them.
-- **Guide**: one **Guide** button activates inspect mode: click any annotated view, control, dialog, error, empty state, or transcript command to get an in-place explanation from Kestrel's curated feature index, saying so explicitly when an answer is not in the index. Press Esc or toggle the button again to leave inspect mode. A suggested action button, labelled with the Operation name (for example **Update working copy**), runs a whitelisted Operation or Assistant Tool through the existing confirmation rules (destructive actions keep the danger confirmation). Covers Git and SVN views, and explains recorded commands by mapping them to their Operation.
+- **Guide**: one **Guide** button activates inspect mode: click any annotated view, control, dialog, error, empty state, or transcript command to get an in-place explanation from Whimbrel's curated feature index, saying so explicitly when an answer is not in the index. Press Esc or toggle the button again to leave inspect mode. A suggested action button, labelled with the Operation name (for example **Update working copy**), runs a whitelisted Operation or Assistant Tool through the existing confirmation rules (destructive actions keep the danger confirmation). Covers Git and SVN views, and explains recorded commands by mapping them to their Operation.
 
 </details>
 
@@ -106,7 +106,7 @@ Git uses your system Git credential helper or SSH agent. Kestrel manages SVN boo
 - Review staged and unstaged text and image changes separately. Stage and unstage files or individual hunks without touching the working tree. Discard restores a tracked file from the index and preserves staged edits. Use ↑/↓ to move through changed files, and the diff toolbar to jump between changes, toggle word wrap, and copy the relative path.
 - Commit the index with **⌘ Enter** in the message field. Amend replaces the last commit and keeps its message if the field is empty. With AI configured, **AI Split** groups changed files into atomic commits; choose a group to stage it with its message.
 - Create and switch local branches, merge (fast-forward or `--no-ff`), rebase onto local or remote branches, fetch, pull with fast-forward only, and push. The first push of a branch without an upstream sets one on `origin`.
-- **HTTPS authentication**: when a fetch, pull, push, or clone needs credentials, Kestrel prompts in-app and saves them in the OS credential store for that host; existing Git credential helpers and SSH agents still take priority. GitHub and GitLab offer browser sign-in when OAuth client ids are configured, and Gitee, GitHub, and GitLab include personal-access-token links.
+- **HTTPS authentication**: when a fetch, pull, push, or clone needs credentials, Whimbrel prompts in-app and saves them in the OS credential store for that host; existing Git credential helpers and SSH agents still take priority. GitHub and GitLab offer browser sign-in when OAuth client ids are configured, and Gitee, GitHub, and GitLab include personal-access-token links.
 - Open **Branches & Stash** to search branches and tags, rename local branches, safely delete merged branches, or create a local branch tracking a remote branch. Selecting a name opens its history without switching branches.
 - Stash tracked edits and optionally include untracked files. Select a stash to review changes by file. Apply keeps the stash, Pop removes it after a successful apply, and Drop removes it without applying.
 - **History** pages through commits for the current branch, all branches and tags, or a selected reference. Search the loaded commits by subject, author or hash. Drag the separators to resize the graph, changed files and diff.
@@ -132,29 +132,29 @@ Git uses your system Git credential helper or SSH agent. Kestrel manages SVN boo
 
 ## FAQ
 
-**Is Kestrel a free SVN client?**
-Yes. Kestrel is free and open source under the MIT License, with no account, license key, or subscription. Everything runs locally on your machine, and there is no telemetry.
+**Is Whimbrel a free SVN client?**
+Yes. Whimbrel is free and open source under the MIT License, with no account, license key, or subscription. Everything runs locally on your machine, and there is no telemetry.
 
-**Can I use Kestrel as a TortoiseSVN alternative on macOS, Windows, or Linux?**
-Yes. Kestrel covers the daily SVN workflow — working copy status, update, commit, log, blame, text and image diffs, branch/tag/merge with dry-run preview, switch, cleanup, lock/unlock, shelves, and conflict resolution — with the same interface on all three platforms. Unlike TortoiseSVN it is a standalone app and does not add Windows Explorer icon overlays.
+**Can I use Whimbrel as a TortoiseSVN alternative on macOS, Windows, or Linux?**
+Yes. Whimbrel covers the daily SVN workflow — working copy status, update, commit, log, blame, text and image diffs, branch/tag/merge with dry-run preview, switch, cleanup, lock/unlock, shelves, and conflict resolution — with the same interface on all three platforms. Unlike TortoiseSVN it is a standalone app and does not add Windows Explorer icon overlays.
 
-**Does Kestrel work with Git too?**
-Yes. Kestrel is both an SVN client and a Git client: stage by hunk, commit or amend, manage branches, fetch/pull/push, stash, inspect the commit graph, rebase, cherry-pick, revert, reset, and resolve conflicts in a three-pane editor. Git and SVN workspaces can stay open in the same window.
+**Does Whimbrel work with Git too?**
+Yes. Whimbrel is both an SVN client and a Git client: stage by hunk, commit or amend, manage branches, fetch/pull/push, stash, inspect the commit graph, rebase, cherry-pick, revert, reset, and resolve conflicts in a three-pane editor. Git and SVN workspaces can stay open in the same window.
 
-**Does Kestrel upload my code or data anywhere?**
+**Does Whimbrel upload my code or data anywhere?**
 No. All version-control operations run locally through your installed `svn` and `git` binaries. The optional AI assistant only talks to the OpenAI-compatible endpoint you configure, and your API key is stored in the OS credential store.
 
 **What is a good free SVN client for macOS?**
-Kestrel is a free, open-source SVN client for macOS (Apple Silicon and Intel), Windows, and Linux. It covers the everyday Subversion GUI workflow: working-copy status, update, commit, log, blame, text and image diffs, branch/tag/merge with dry-run preview, switch, cleanup, lock/unlock, shelves, and conflict resolution.
+Whimbrel is a free, open-source SVN client for macOS (Apple Silicon and Intel), Windows, and Linux. It covers the everyday Subversion GUI workflow: working-copy status, update, commit, log, blame, text and image diffs, branch/tag/merge with dry-run preview, switch, cleanup, lock/unlock, shelves, and conflict resolution.
 
 **Is there a TortoiseSVN alternative for Mac or Linux?**
-Yes. TortoiseSVN is Windows-only and integrates with Explorer; Kestrel is a standalone cross-platform SVN client with the same interface on macOS, Windows, and Linux.
+Yes. TortoiseSVN is Windows-only and integrates with Explorer; Whimbrel is a standalone cross-platform SVN client with the same interface on macOS, Windows, and Linux.
 
 **Can I use SVN without the command line?**
-Yes. Kestrel wraps your installed `svn` binary in a graphical SVN client — browse working-copy changes, review diffs and image changes, commit, update, branch, merge, switch, resolve conflicts, and browse remote repositories from one window.
+Yes. Whimbrel wraps your installed `svn` binary in a graphical SVN client — browse working-copy changes, review diffs and image changes, commit, update, branch, merge, switch, resolve conflicts, and browse remote repositories from one window.
 
-**Is Kestrel an open-source alternative to Cornerstone, Versions, or SmartSVN?**
-Yes. Kestrel is free and open source under the MIT License, and it also includes a Git client in the same window.
+**Is Whimbrel an open-source alternative to Cornerstone, Versions, or SmartSVN?**
+Yes. Whimbrel is free and open source under the MIT License, and it also includes a Git client in the same window.
 
 **Which platforms are supported?**
 macOS (Apple Silicon and Intel), Windows x64, and Linux x64 (`.deb`, `.rpm`, AppImage).
@@ -165,7 +165,7 @@ Follow the [quick start](#quick-start) to set up your environment. The full test
 
 ```bash
 bun install
-make dev        # Launch Kestrel desktop app (Tauri 2 + Vite)
+make dev        # Launch Whimbrel desktop app (Tauri 2 + Vite)
 make check      # Run TypeScript typecheck + Rust workspace check
 make test       # Run Vitest + Rust Git and SVN integration tests
 make build      # Build the native bundle for the host OS
@@ -173,7 +173,7 @@ make build      # Build the native bundle for the host OS
 
 `make build` (or `bun run tauri build`) bundles for the host platform: `.app` / `.dmg` on macOS, MSI / NSIS on Windows, `.deb` / `.rpm` / AppImage on Linux. On Windows use the `bun run` scripts directly, or `make` from Git Bash / WSL.
 
-If port 1420 is already in use (for example another Tauri app is running), start the dev server on another port with `KESTREL_DEV_PORT=1421 make dev`. The Vite server, Tauri `devUrl`, and dev CSP all follow `KESTREL_DEV_PORT`.
+If port 1420 is already in use (for example another Tauri app is running), start the dev server on another port with `WHIMBREL_DEV_PORT=1421 make dev`. The Vite server, Tauri `devUrl`, and dev CSP all follow `WHIMBREL_DEV_PORT`.
 
 Guide answers are grounded in the curated feature index in `apps/desktop/src/lib/guideIndex.ts` (CLI command mappings live in `apps/desktop/src/lib/guideCommands.ts`). Update the index alongside any user-facing view, control, Operation, error, empty state, or recorded command so Guide answers stay accurate, and annotate the element with `data-guide-view`, `data-guide-control`, `data-guide-dialog`, `data-guide-surface`, `data-guide-command`, or `data-guide-error` so Guide inspect mode can pick it.
 
@@ -183,8 +183,8 @@ Guide answers are grounded in the curated feature index in `apps/desktop/src/lib
 ### Architecture
 
 ```text
-kestrel/
-├── crates/kestrel-core/   # Rust Git and SVN CLI engines, workspace detection, credential store, config
+whimbrel/
+├── crates/whimbrel-core/   # Rust Git and SVN CLI engines, workspace detection, credential store, config
 ├── src-tauri/             # Tauri 2 shell (Overlay titlebar on macOS, file watcher, OS integration)
 └── apps/desktop/          # Vue 3 + TypeScript + Pinia + Tailwind v4 UI
 ```

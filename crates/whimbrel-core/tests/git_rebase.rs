@@ -1,4 +1,4 @@
-use kestrel_core::git::{self, ManageAction, RebaseTodoItem};
+use whimbrel_core::git::{self, ManageAction, RebaseTodoItem};
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
 use tempfile::TempDir;

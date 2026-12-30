@@ -1,8 +1,8 @@
 use crate::platform;
 use crate::watcher::WcWatcher;
-use kestrel_core::runner::{CancelFlag, OutputCallback};
-use kestrel_core::workspace_fs::{cleanup_old_diff_dirs, split_command_line};
-use kestrel_core::{
+use whimbrel_core::runner::{CancelFlag, OutputCallback};
+use whimbrel_core::workspace_fs::{cleanup_old_diff_dirs, split_command_line};
+use whimbrel_core::{
     checks, git, keychain, models::merge_imported_settings, AppSettings, BlameLine,
     ConfigStore, ConflictDetail, Credentials, DiffResult, HygieneIssue, LogEntry, RepoBookmark,
     RepoListEntry,
@@ -560,7 +560,7 @@ pub async fn open_external_diff(
         Err(err) => return Err(err.into()),
     };
 
-    let working_full = kestrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
+    let working_full = whimbrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
         .map_err(|e| SerializableError {
             code: "INVALID_PATH".into(),
             message: e.to_string(),
@@ -570,7 +570,7 @@ pub async fn open_external_diff(
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "file".into());
-    let diff_root = std::env::temp_dir().join("kestrel-diff");
+    let diff_root = std::env::temp_dir().join("whimbrel-diff");
     let cleanup_root = diff_root.clone();
     let _ = tokio::task::spawn_blocking(move || cleanup_old_diff_dirs(&cleanup_root)).await;
     let tmp_dir = diff_root.join(Uuid::new_v4().to_string());
@@ -967,7 +967,7 @@ pub fn import_workspace_config(
     })?;
     let mut imported: WorkspaceConfig = serde_json::from_str(&raw).map_err(|e| SerializableError {
         code: "STORAGE".into(),
-        message: format!("Invalid Kestrel config JSON: {e}"),
+        message: format!("Invalid Whimbrel config JSON: {e}"),
         url: None,
     })?;
     let cfg = state.store.mutate(|current| {
@@ -1774,7 +1774,7 @@ pub fn open_external_merge(
             url: None,
         })?;
 
-    let merged = kestrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
+    let merged = whimbrel_core::path_safety::safe_wc_join(Path::new(&wc_path), &rel_path)
         .map_err(|e| SerializableError {
             code: "INVALID_PATH".into(),
             message: e.to_string(),

@@ -3,8 +3,8 @@
 //! links for Gitee and manual setups.
 //!
 //! OAuth client ids are public identifiers baked in at build time:
-//! `KESTREL_GITHUB_CLIENT_ID` (GitHub OAuth App with Device Flow enabled) and
-//! `KESTREL_GITLAB_CLIENT_ID` (GitLab.com non-confidential OAuth application
+//! `WHIMBREL_GITHUB_CLIENT_ID` (GitHub OAuth App with Device Flow enabled) and
+//! `WHIMBREL_GITLAB_CLIENT_ID` (GitLab.com non-confidential OAuth application
 //! with redirect URI `http://127.0.0.1:45871/callback`). No client secret is
 //! used or shipped. When a client id is absent, the provider reports
 //! `oauthAvailable = false` and the UI falls back to personal access tokens.
@@ -34,11 +34,11 @@ const GITLAB_FLOW_TTL_SECONDS: u64 = 300;
 const GITLAB_SCOPE: &str = "read_repository write_repository";
 
 fn github_client_id() -> &'static str {
-    option_env!("KESTREL_GITHUB_CLIENT_ID").unwrap_or("").trim()
+    option_env!("WHIMBREL_GITHUB_CLIENT_ID").unwrap_or("").trim()
 }
 
 fn gitlab_client_id() -> &'static str {
-    option_env!("KESTREL_GITLAB_CLIENT_ID").unwrap_or("").trim()
+    option_env!("WHIMBREL_GITLAB_CLIENT_ID").unwrap_or("").trim()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -254,7 +254,7 @@ pub async fn poll(host_key: &str) -> Result<OAuthPollOutcome> {
 fn http_client() -> Result<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
-        .user_agent("Kestrel")
+        .user_agent("Whimbrel")
         .build()
         .map_err(|e| SvnError::Git(format!("Sign-in HTTP client error: {e}")))
 }
@@ -501,7 +501,7 @@ async fn poll_gitlab(host_key: &str, flow: GitLabFlow) -> Result<OAuthPollOutcom
                     write_http_response(
                         &mut stream,
                         "200 OK",
-                        "<!doctype html><meta charset=\"utf-8\"><title>Kestrel</title><p>Sign-in complete. You can close this tab and return to Kestrel.</p>",
+                        "<!doctype html><meta charset=\"utf-8\"><title>Whimbrel</title><p>Sign-in complete. You can close this tab and return to Whimbrel.</p>",
                     );
                     let token = exchange_gitlab_code(
                         &flow.client_id,
@@ -517,7 +517,7 @@ async fn poll_gitlab(host_key: &str, flow: GitLabFlow) -> Result<OAuthPollOutcom
                     write_http_response(
                         &mut stream,
                         "200 OK",
-                        "<!doctype html><meta charset=\"utf-8\"><title>Kestrel</title><p>Sign-in was cancelled. You can close this tab.</p>",
+                        "<!doctype html><meta charset=\"utf-8\"><title>Whimbrel</title><p>Sign-in was cancelled. You can close this tab.</p>",
                     );
                     Ok(OAuthPollOutcome::Denied)
                 }

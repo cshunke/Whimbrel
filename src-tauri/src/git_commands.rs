@@ -1,5 +1,5 @@
 use crate::commands::{AppState, CmdResult};
-use kestrel_core::{git, keychain, Credentials, DiffResult, SerializableError, SvnError};
+use whimbrel_core::{git, keychain, Credentials, DiffResult, SerializableError, SvnError};
 use std::path::Path;
 use tauri::State;
 

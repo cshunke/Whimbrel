@@ -86,10 +86,10 @@ jobs:
           else
             RANGE="$GITHUB_REF_NAME"
           fi
-          DELIMITER="KESTREL_NOTES_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          DELIMITER="WHIMBREL_NOTES_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
           {
             echo "body<<${DELIMITER}"
-            echo "Kestrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux."
+            echo "Whimbrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux."
             echo
             git log --pretty=format:'- %s' "$RANGE"
             echo
@@ -119,12 +119,12 @@ jobs:
           fi
           if [ -n "$EXISTING" ]; then
             gh release edit "$GITHUB_REF_NAME" \
-              --title "Kestrel $GITHUB_REF_NAME — SVN client & Git GUI" \
+              --title "Whimbrel $GITHUB_REF_NAME — SVN client & Git GUI" \
               --notes-file release-notes.md \
               $PRERELEASE_FLAG
             echo "draft=$EXISTING" >> "$GITHUB_OUTPUT"
           else
-            gh release create "$GITHUB_REF_NAME" --draft --title "Kestrel $GITHUB_REF_NAME — SVN client & Git GUI" \
+            gh release create "$GITHUB_REF_NAME" --draft --title "Whimbrel $GITHUB_REF_NAME — SVN client & Git GUI" \
               --notes-file release-notes.md \
               $PRERELEASE_FLAG
             echo "draft=true" >> "$GITHUB_OUTPUT"
@@ -175,7 +175,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "Kestrel ${{ github.ref_name }}"
+          releaseName: "Whimbrel ${{ github.ref_name }}"
           releaseBody: ${{ needs.create-release.outputs.notes }}
           releaseDraft: ${{ needs.create-release.outputs.draft }}
           prerelease: ${{ contains(github.ref_name, '-') }}

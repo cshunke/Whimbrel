@@ -39,7 +39,7 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
     expect(parseGuideCommandLine("")).toBeNull();
   });
 
-  it("maps commands Kestrel records to their Operation entries", () => {
+  it("maps commands Whimbrel records to their Operation entries", () => {
     const expectations: Array<[string, string, string?]> = [
       ["svn update", "command-svn-update", "op-update"],
       ["svn update -r 12", "command-svn-update-revision", "op-update-to-revision"],
@@ -78,7 +78,7 @@ describe("transcript command lookup and CLI-to-Operation mapping", () => {
     expect(findGuideCommandEntry("rm -rf /")).toBeUndefined();
   });
 
-  it("covers the commands Kestrel records across SVN and Git", () => {
+  it("covers the commands Whimbrel records across SVN and Git", () => {
     const keys = new Set(GUIDE_COMMAND_ENTRIES.flatMap((entry) => entry.cli ?? []));
     for (const command of [
       "svn --version",

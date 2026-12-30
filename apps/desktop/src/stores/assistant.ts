@@ -50,7 +50,7 @@ interface AssistantConversation {
   updatedAt: number;
 }
 
-const CONVERSATIONS_STORAGE_KEY = "kestrel.aiConversations";
+const CONVERSATIONS_STORAGE_KEY = "whimbrel.aiConversations";
 const MAX_CONVERSATIONS = 30;
 
 function uid(): string {
@@ -276,7 +276,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     const ws = useWorkspaceStore();
     const wc = ws.activeWc;
     const lines: string[] = [];
-    lines.push("You are the built-in AI assistant of Kestrel, a native macOS Git and SVN client.");
+    lines.push("You are the built-in AI assistant of Whimbrel, a native macOS Git and SVN client.");
     lines.push(
       `Reply in ${effectiveLocale.value === "zh-CN" ? "concise Simplified Chinese" : "concise English"}.`
     );

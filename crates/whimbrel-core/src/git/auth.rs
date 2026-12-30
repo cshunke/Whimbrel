@@ -1,13 +1,13 @@
 //! Git HTTPS authentication helpers: host-key extraction, error classification,
-//! and the askpass helper mode used when git invokes Kestrel for credentials.
+//! and the askpass helper mode used when git invokes Whimbrel for credentials.
 
 use crate::keychain;
 use crate::models::Credentials;
 use crate::{Result, SvnError};
 
-/// Environment marker set on every git child process that may use Kestrel as its
+/// Environment marker set on every git child process that may use Whimbrel as its
 /// askpass program. The helper mode exits before any Tauri or config initialization.
-pub const ASKPASS_ENV: &str = "KESTREL_GIT_ASKPASS";
+pub const ASKPASS_ENV: &str = "WHIMBREL_GIT_ASKPASS";
 
 /// Normalize a remote URL to the `scheme://host[:port]` key used for keychain
 /// entries and credential matching. Returns `None` for non-HTTP(S) URLs.
@@ -123,8 +123,8 @@ pub fn answer_askpass(
     }))
 }
 
-/// Entry point for the hidden helper mode: when git invokes Kestrel with
-/// `KESTREL_GIT_ASKPASS` set and the prompt as argv[1], print the stored value
+/// Entry point for the hidden helper mode: when git invokes Whimbrel with
+/// `WHIMBREL_GIT_ASKPASS` set and the prompt as argv[1], print the stored value
 /// and exit. Returns `None` during normal application startup.
 pub fn run_askpass_if_requested() -> Option<i32> {
     std::env::var_os(ASKPASS_ENV)?;

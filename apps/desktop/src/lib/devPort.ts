@@ -1,6 +1,6 @@
 export const DEFAULT_DEV_PORT = 1420;
 
-/** Parse KESTREL_DEV_PORT; blank/unset means the default Tauri/Vite port. */
+/** Parse WHIMBREL_DEV_PORT; blank/unset means the default Tauri/Vite port. */
 export function parseDevPort(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === "") return DEFAULT_DEV_PORT;
   const trimmed = raw.trim();

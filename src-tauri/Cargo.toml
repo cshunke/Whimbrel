@@ -1,19 +1,19 @@
 [package]
-name = "kestrel"
+name = "whimbrel"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Modern native Git and SVN client"
 
 [lib]
-name = "kestrel_lib"
+name = "whimbrel_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-kestrel-core = { path = "../crates/kestrel-core" }
+whimbrel-core = { path = "../crates/whimbrel-core" }
 log.workspace = true
 notify.workspace = true
 serde.workspace = true

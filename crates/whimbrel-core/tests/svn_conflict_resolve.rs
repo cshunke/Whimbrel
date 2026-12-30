@@ -1,4 +1,4 @@
-use kestrel_core::{SvnOps, SvnRunner};
+use whimbrel_core::{SvnOps, SvnRunner};
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
 use tempfile::TempDir;
@@ -176,7 +176,7 @@ async fn resolve_targets_only_the_selected_path() {
 
 #[tokio::test]
 async fn resolve_rejects_unsupported_accept_mode_before_spawning_svn() {
-    let runner = SvnRunner::new(Some("/nonexistent/kestrel-svn-binary".into()));
+    let runner = SvnRunner::new(Some("/nonexistent/whimbrel-svn-binary".into()));
     let ops = SvnOps::new(&runner);
 
     let err = ops

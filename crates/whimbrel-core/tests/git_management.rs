@@ -1,4 +1,4 @@
-use kestrel_core::git::{self, ManageAction, ManageAction::*};
+use whimbrel_core::git::{self, ManageAction, ManageAction::*};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
 
@@ -47,7 +47,7 @@ async fn manage(
     action: ManageAction,
     target: &str,
     value: Option<&str>,
-) -> kestrel_core::Result<String> {
+) -> whimbrel_core::Result<String> {
     git::manage(path, action, Some(target), value, Some(&head(path))).await
 }
 

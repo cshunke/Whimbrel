@@ -1,4 +1,4 @@
-use kestrel_core::git::{self, Action};
+use whimbrel_core::git::{self, Action};
 use std::path::Path;
 use std::process::Command as StdCommand;
 use tempfile::TempDir;

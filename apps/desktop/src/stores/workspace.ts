@@ -23,8 +23,8 @@ import {
 } from "@/lib/commitDraft";
 import { useAppUpdateStore } from "@/stores/appUpdate";
 import { appendCloneProgress } from "@/lib/gitCloneProgress";
-import kestrelLightIcon from "@/assets/kestrel-light.png";
-import kestrelDarkIcon from "@/assets/kestrel-dark.png";
+import whimbrelLightIcon from "@/assets/whimbrel-light.png";
+import whimbrelDarkIcon from "@/assets/whimbrel-dark.png";
 import type {
   AppSettings,
   BlameLine,
@@ -141,7 +141,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const statusEntries = shallowRef<StatusEntry[]>([]);
   const statusFilter = ref<StatusFilter>("changed");
   const statusViewMode = ref<"flat" | "tree">(
-    typeof localStorage !== "undefined" && localStorage.getItem("kestrel.statusViewMode") === "tree"
+    typeof localStorage !== "undefined" && localStorage.getItem("whimbrel.statusViewMode") === "tree"
       ? "tree"
       : "flat"
   );
@@ -199,10 +199,10 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const svnCommitInProgress = ref(false);
   const gitCommitSucceededSeq = ref(0);
   const gitIntegrateMode = ref<"merge" | "rebase" | null>(null);
-  const sidebarCollapsed = ref(localStorage.getItem("kestrel.sidebarCollapsed") === "1");
+  const sidebarCollapsed = ref(localStorage.getItem("whimbrel.sidebarCollapsed") === "1");
   function toggleSidebar() {
     sidebarCollapsed.value = !sidebarCollapsed.value;
-    localStorage.setItem("kestrel.sidebarCollapsed", sidebarCollapsed.value ? "1" : "0");
+    localStorage.setItem("whimbrel.sidebarCollapsed", sidebarCollapsed.value ? "1" : "0");
   }
   const showCommitModal = ref(false);
   const showAddModal = ref(false);
@@ -730,8 +730,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   const activeLogo = computed(() =>
     resolveAppIcon(config.value.settings, isDarkTheme.value) === "dark"
-      ? kestrelDarkIcon
-      : kestrelLightIcon
+      ? whimbrelDarkIcon
+      : whimbrelLightIcon
   );
 
   function applySettingsSideEffects(settings: AppSettings) {
@@ -777,7 +777,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (next.defaultViewMode && next.defaultViewMode !== prevViewMode) {
       statusViewMode.value = next.defaultViewMode;
       try {
-        localStorage.setItem("kestrel.statusViewMode", next.defaultViewMode);
+        localStorage.setItem("whimbrel.statusViewMode", next.defaultViewMode);
       } catch {
         // ignore storage errors
       }
@@ -814,7 +814,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   async function setStatusViewMode(mode: "flat" | "tree") {
     statusViewMode.value = mode;
     try {
-      localStorage.setItem("kestrel.statusViewMode", mode);
+      localStorage.setItem("whimbrel.statusViewMode", mode);
     } catch {
       // ignore storage errors
     }

@@ -5,11 +5,11 @@ import { fileURLToPath } from "node:url";
 import { parseDevPort, tauriDevOverrides } from "../apps/desktop/src/lib/devPort";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const rawPort = process.env.KESTREL_DEV_PORT;
+const rawPort = process.env.WHIMBREL_DEV_PORT;
 const port = parseDevPort(rawPort);
 if (port === null) {
   console.error(
-    `Invalid KESTREL_DEV_PORT=${rawPort ?? ""}: expected an integer between 1 and 65535`
+    `Invalid WHIMBREL_DEV_PORT=${rawPort ?? ""}: expected an integer between 1 and 65535`
   );
   process.exit(1);
 }
@@ -25,7 +25,7 @@ if (port !== 1420) {
 const child = spawn(process.execPath, args, {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, KESTREL_DEV_PORT: String(port) },
+  env: { ...process.env, WHIMBREL_DEV_PORT: String(port) },
 });
 child.on("error", (err) => {
   console.error(err.message);

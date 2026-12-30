@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { parseDevPort } from "./src/lib/devPort";
 
-const devPort = parseDevPort(process.env.KESTREL_DEV_PORT) ?? 1420;
+const devPort = parseDevPort(process.env.WHIMBREL_DEV_PORT) ?? 1420;
 
 export default defineConfig({
   root: __dirname,
