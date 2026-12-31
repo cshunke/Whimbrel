@@ -9,7 +9,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Extracted working-copy selection, status refresh, diff loading, and working-copy action helpers from the workspace store into `workingCopyActions.ts`; `workspace.ts` is now ~1400 lines with 12 focused store modules.
 - Split the curated Guide index into per-area data modules (`guideIndexCore`, `guideIndexSvn`, `guideIndexGit`, `guideIndexShared`) behind the unchanged `guideIndex.ts` exports.
 - Extracted Sidebar working-copy and repository row components plus the cursor drag/drop composable (`useSidebarDrag.ts`), and moved path/branch short-display helpers to tested `sidebarDisplay.ts`.
-- Expanded Playwright E2E coverage to 7 scenarios, adding Git history/commit preview and SVN log/revision diff flows.
+- Expanded Playwright E2E coverage to 8 scenarios, adding Git history/commit preview, SVN log/revision diff, and SVN commit-draft persistence flows.
 - Extracted commit-draft and lifecycle actions (`init`, appearance, notifications/error handling) from the workspace store, and moved `GitRefsPanel`, `GitWorkspaceView`, `GitHistoryView`, `WorkingCopyView`, and `DiffViewer` state/handlers into dedicated `use*` composables.
 - Split Git-only i18n catalogs into `i18n-git-en.ts` and `i18n-git-zh.ts` behind the unchanged `gitMessages` export.
 

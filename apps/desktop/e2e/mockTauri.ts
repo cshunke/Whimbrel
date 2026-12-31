@@ -182,6 +182,8 @@ export async function installTauriMock(page: Page, fixture: TauriMockFixture): P
             return data.entries ?? [];
           case "svn_diff_file":
             return data.diff;
+          case "check_commit_hygiene":
+            return [];
           case "svn_conflict_detail":
             return data.conflictDetail;
           case "svn_read_working_file":

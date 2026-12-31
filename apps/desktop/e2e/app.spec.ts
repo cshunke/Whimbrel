@@ -362,3 +362,42 @@ test("loads SVN log history and revision diff", async ({ page }) => {
   );
   expect(unhandled).toEqual([]);
 });
+
+test("opens the SVN commit modal and restores its draft", async ({ page }) => {
+  await installTauriMock(page, {
+    config: {
+      workingCopies: [svnWorkingCopy],
+      repositories: [],
+      wcGroups: [],
+      repoGroups: [],
+      recentCommitMessages: [],
+      settings: baseSettings,
+    },
+    entries: svnEntries,
+    info: svnInfo,
+    diff: svnDiff,
+    platform: "Linux x86_64",
+  });
+
+  await page.goto("/");
+  await page.locator('[data-guide-control="op-commit"]').click();
+  const dialog = page.locator('[data-guide-dialog="svn-commit"]');
+  await expect(dialog).toBeVisible();
+  const textarea = dialog.locator('textarea[placeholder="Describe your changes… (Ctrl+Enter to commit)"]');
+  await expect(textarea).toBeVisible();
+  await textarea.fill("feat: remember this draft");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await page.locator('[data-guide-control="op-commit"]').click();
+  await expect(dialog).toBeVisible();
+  await expect(textarea).toHaveValue("feat: remember this draft");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  const unhandled = await page.evaluate(
+    () => (window as unknown as { __tauriUnhandled?: string[] }).__tauriUnhandled ?? []
+  );
+  expect(unhandled).toEqual([]);
+});
