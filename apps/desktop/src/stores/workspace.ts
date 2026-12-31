@@ -33,6 +33,8 @@ import { createFileActions } from "./workspace/fileActions";
 import { createUpdateActions } from "./workspace/updateActions";
 import { createWorkspaceActions } from "./workspace/workspaceActions";
 import { createWorkingCopyActions } from "./workspace/workingCopyActions";
+import { createCommitDraftActions } from "./workspace/commitDraftActions";
+import { createLifecycleActions } from "./workspace/lifecycleActions";
 import { appendCloneProgress } from "@/lib/gitCloneProgress";
 import whimbrelLightIcon from "@/assets/whimbrel-light.png";
 import whimbrelDarkIcon from "@/assets/whimbrel-dark.png";
@@ -318,7 +320,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   );
 
   const toasts = ref<ToastNotice[]>([]);
-  let toastSeq = 0;
 
   const activeWc = computed<WorkingCopy | null>(
     () => config.value.workingCopies.find((w) => w.id === activeWcId.value) ?? null
@@ -360,6 +361,59 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const gitCommitDraftMessage = ref<string | null>(null);
   const gitCloning = ref(false);
 
+  const {
+    flushCommitDraftSave,
+    loadCommitDraft,
+    consumeCommitDraft,
+    saveCommitDraft,
+    clearCommitDraft,
+    markGitCommitSucceeded,
+  } = createCommitDraftActions({
+    activeWcId,
+    isGit,
+    gitCommitDraftMessage,
+    commitDraftMessage,
+    commitDraftUnversioned,
+    gitCommitSucceededSeq,
+    showGitCommitModal,
+  });
+
+
+  const activeRepo = computed<RepoBookmark | null>(
+    () => config.value.repositories.find((r) => r.id === activeRepoId.value) ?? null
+  );
+
+  const lifecycleActions = createLifecycleActions({
+    config,
+    svnVersion,
+    svnBinaryPath,
+    gitVersion,
+    gitBinaryPath,
+    configPath,
+    statusViewMode,
+    activeWc,
+    activeRepo,
+    authPrompt,
+    toasts,
+    transcript,
+    showTranscript,
+    gitCloning,
+    selectWorkingCopy: (id: string) => selectWorkingCopy(id),
+    selectRepository: (id: string) => selectRepository(id),
+    refreshAllSummaries: () => refreshAllSummaries(),
+  });
+  const {
+    notify,
+    handleError,
+    refreshTranscript,
+    refreshRecentMessages,
+    init,
+    isDarkTheme,
+    activeLogo,
+    applySettingsSideEffects,
+    startWatching,
+  } = lifecycleActions;
+
   const workspaceActions = createWorkspaceActions({
     activeWcId,
     activeRepoId,
@@ -396,102 +450,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     invalidateRepoRequest,
   } = workspaceActions;
 
-  const COMMIT_DRAFT_SAVE_DELAY_MS = 300;
-  let commitDraftSaveTimer: ReturnType<typeof setTimeout> | null = null;
-  let pendingCommitDraftSave: { workspaceId: string; draft: CommitDraftInput } | null = null;
-
-  function flushCommitDraftSave(): void {
-    if (commitDraftSaveTimer !== null) {
-      clearTimeout(commitDraftSaveTimer);
-      commitDraftSaveTimer = null;
-    }
-    if (!pendingCommitDraftSave) return;
-    const { workspaceId, draft } = pendingCommitDraftSave;
-    pendingCommitDraftSave = null;
-    writeCommitDraft(workspaceId, draft);
-  }
-
-  function loadCommitDraft(): CommitDraft {
-    const workspaceId = activeWcId.value;
-    return workspaceId ? readCommitDraft(workspaceId) : { message: "", unversioned: [] };
-  }
-
-  function consumeCommitDraft(): CommitDraft {
-    flushCommitDraftSave();
-    const stored = loadCommitDraft();
-    if (isGit.value) {
-      const oneShot = gitCommitDraftMessage.value;
-      if (oneShot === null) return stored;
-      gitCommitDraftMessage.value = null;
-      return { message: oneShot, unversioned: [] };
-    }
-    let message = stored.message;
-    let unversioned = stored.unversioned;
-    if (commitDraftMessage.value !== null) {
-      message = commitDraftMessage.value;
-      commitDraftMessage.value = null;
-    }
-    if (commitDraftUnversioned.value !== null) {
-      unversioned = [...commitDraftUnversioned.value];
-      commitDraftUnversioned.value = null;
-    }
-    return { message, unversioned };
-  }
-
-  function draftInputMatches(a: CommitDraftInput, b: CommitDraftInput): boolean {
-    if (a.message !== b.message) return false;
-    const left = a.unversioned ?? [];
-    const right = b.unversioned ?? [];
-    return left.length === right.length && left.every((item, index) => item === right[index]);
-  }
-
-  function saveCommitDraft(draft: CommitDraftInput): void {
-    const workspaceId = activeWcId.value;
-    if (!workspaceId) return;
-    if (pendingCommitDraftSave && pendingCommitDraftSave.workspaceId !== workspaceId) {
-      flushCommitDraftSave();
-    }
-    const current: CommitDraftInput =
-      pendingCommitDraftSave?.workspaceId === workspaceId
-        ? pendingCommitDraftSave.draft
-        : readCommitDraft(workspaceId);
-    if (draftInputMatches(draft, current)) return;
-    pendingCommitDraftSave = {
-      workspaceId,
-      draft: {
-        message: draft.message,
-        ...(draft.unversioned !== undefined ? { unversioned: [...draft.unversioned] } : {}),
-      },
-    };
-    if (commitDraftSaveTimer !== null) clearTimeout(commitDraftSaveTimer);
-    commitDraftSaveTimer = setTimeout(() => {
-      commitDraftSaveTimer = null;
-      flushCommitDraftSave();
-    }, COMMIT_DRAFT_SAVE_DELAY_MS);
-  }
-
-  function clearCommitDraft(workspaceId?: string): void {
-    const id = workspaceId ?? activeWcId.value;
-    if (!id) return;
-    if (pendingCommitDraftSave?.workspaceId === id) {
-      if (commitDraftSaveTimer !== null) {
-        clearTimeout(commitDraftSaveTimer);
-        commitDraftSaveTimer = null;
-      }
-      pendingCommitDraftSave = null;
-    }
-    clearStoredCommitDraft(id);
-  }
-
-  function markGitCommitSucceeded(): void {
-    gitCommitSucceededSeq.value++;
-    showGitCommitModal.value = false;
-    clearCommitDraft();
-  }
-
-  const activeRepo = computed<RepoBookmark | null>(
-    () => config.value.repositories.find((r) => r.id === activeRepoId.value) ?? null
-  );
 
   function scopedRepoAuth(target: string): { repoKey?: string; username?: string } {
     const candidates = [];
@@ -660,156 +618,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       .catch((e) => handleError(e, wc?.repoRoot));
   }
 
-  function notify(kind: ToastNotice["kind"], message: string) {
-    const id = ++toastSeq;
-    toasts.value.push({ id, kind, message });
-    setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id);
-    }, 4500);
-  }
-
-  function handleError(
-    err: unknown,
-    contextRepoKey?: string,
-    retry?: (username?: string) => Promise<unknown> | unknown
-  ) {
-    const routed = routeAppError(err);
-    if (routed.kind === "auth") {
-      if (routed.vcs === "git") {
-        if (!routed.url) {
-          notify("error", routed.message || t("opFailed"));
-          return;
-        }
-        const detail = routed.message ?? "";
-        const failed = /authentication failed|returned error: 40[13]|access denied|invalid username or password/i.test(
-          detail
-        );
-        authPrompt.value = {
-          vcs: "git",
-          repoKey: routed.url,
-          workingCopyId: null,
-          repoId: null,
-          message: failed ? t("gitAuthFailedHint") : t("gitAuthRequiredHint"),
-          retry,
-        };
-        return;
-      }
-      const repoKey = contextRepoKey || routed.url || activeWc.value?.repoRoot || activeRepo.value?.url || "";
-      const wc = activeWc.value;
-      const repo = activeRepo.value;
-      const wcMatches = Boolean(
-        wc &&
-          repoKey &&
-          ((wc.repoRoot && urlWithinScope(repoKey, wc.repoRoot)) ||
-            (wc.url && urlWithinScope(repoKey, wc.url)))
-      );
-      const repoMatches = Boolean(repo && repoKey && urlWithinScope(repoKey, repo.url));
-      authPrompt.value = {
-        vcs: "svn",
-        repoKey,
-        workingCopyId: wcMatches ? wc!.id : null,
-        repoId: repoMatches ? repo!.id : null,
-        message: routed.message,
-        retry,
-      };
-      return;
-    }
-    if (routed.kind === "cancelled") {
-      notify("info", t("operationCancelled"));
-      return;
-    }
-    if (!gitCloning.value && config.value.settings.autoOpenTranscriptOnError) {
-      showTranscript.value = true;
-    }
-    notify("error", routed.message);
-  }
-
-  async function refreshTranscript() {
-    try {
-      transcript.value = await api.getTranscript();
-    } catch {
-      // ignore
-    }
-  }
-
-  async function refreshRecentMessages() {
-    try {
-      const latest = await api.loadWorkspace();
-      config.value = {
-        ...config.value,
-        recentCommitMessages: latest.recentCommitMessages,
-      };
-    } catch {
-      // ignore
-    }
-  }
-
-  async function init() {
-    try {
-      // Do not read the credential store at startup: unsigned macOS builds prompt
-      // for the keychain password on every read. SettingsModal asks on demand.
-      const [ver, bin, gVer, gBin, cfgPath] = await Promise.all([
-        api.svnVersion().catch(() => ""),
-        api.getSvnBinaryPath().catch(() => ""),
-        git.version().catch(() => ""),
-        git.binaryPath().catch(() => ""),
-        api.getConfigPath().catch(() => ""),
-      ]);
-      svnVersion.value = ver;
-      svnBinaryPath.value = bin;
-      gitVersion.value = gVer;
-      gitBinaryPath.value = gBin;
-      configPath.value = cfgPath;
-    } catch (e) {
-      handleError(e);
-    }
-    try {
-      config.value = await api.loadWorkspace();
-      applySettingsSideEffects(config.value.settings);
-      statusViewMode.value = config.value.settings.defaultViewMode || "flat";
-      if (config.value.workingCopies.length > 0) {
-        await selectWorkingCopy(config.value.workingCopies[0].id);
-      } else if (config.value.repositories.length > 0) {
-        await selectRepository(config.value.repositories[0].id);
-      }
-      void refreshAllSummaries();
-    } catch (e) {
-      handleError(e);
-    }
-    await refreshTranscript();
-  }
-
-  const isDarkTheme = ref(false);
-  let appliedAppIcon: "light" | "dark" | null = null;
-
-  function resolveAppIcon(settings: AppSettings, dark: boolean): "light" | "dark" {
-    return resolveAppIconVariant(settings, dark);
-  }
-
-  function syncAppIcon(settings: AppSettings, dark: boolean) {
-    const variant = resolveAppIcon(settings, dark);
-    if (appliedAppIcon === variant) return;
-    appliedAppIcon = variant;
-    api.setAppIcon(variant).catch(() => {
-      appliedAppIcon = null;
-    });
-  }
-
-  const activeLogo = computed(() =>
-    resolveAppIcon(config.value.settings, isDarkTheme.value) === "dark"
-      ? whimbrelDarkIcon
-      : whimbrelLightIcon
-  );
-
-  function applySettingsSideEffects(settings: AppSettings) {
-    applyTheme(settings.theme);
-    const dark = document.documentElement.classList.contains("dark");
-    isDarkTheme.value = dark;
-    syncAppIcon(settings, dark);
-    setAppLocale(settings.locale || "system");
-    applyAppearanceCssVars(settings, dark);
-  }
-
   const {
     reapplyImportedConfig,
     saveSettings,
@@ -838,23 +646,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     loadDiff,
     handleError,
   });
-
-  function applyTheme(theme: "system" | "light" | "dark") {
-    const root = document.documentElement;
-    if (theme === "dark") {
-      root.classList.add("dark");
-    } else if (theme === "light") {
-      root.classList.remove("dark");
-    } else {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      root.classList.toggle("dark", prefersDark);
-    }
-  }
-
-  // Registration touches the filesystem; never let it delay showing the workspace.
-  function startWatching(path: string): void {
-    void api.watchWorkingCopy(path).catch(() => {});
-  }
 
   function newTaskId(): string {
     return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
