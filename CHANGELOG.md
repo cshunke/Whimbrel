@@ -10,7 +10,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Split the curated Guide index into per-area data modules (`guideIndexCore`, `guideIndexSvn`, `guideIndexGit`, `guideIndexShared`) behind the unchanged `guideIndex.ts` exports.
 - Extracted Sidebar working-copy and repository row components plus the cursor drag/drop composable (`useSidebarDrag.ts`), and moved path/branch short-display helpers to tested `sidebarDisplay.ts`.
 - Expanded Playwright E2E coverage to 7 scenarios, adding Git history/commit preview and SVN log/revision diff flows.
-- Extracted commit-draft and lifecycle actions (`init`, appearance, notifications/error handling) from the workspace store, and moved `GitRefsPanel` state/handlers into `useGitRefsPanel.ts`.
+- Extracted commit-draft and lifecycle actions (`init`, appearance, notifications/error handling) from the workspace store, and moved `GitRefsPanel`, `WorkingCopyView`, and `DiffViewer` state/handlers into `useGitRefsPanel.ts`, `useWorkingCopyView.ts`, and `useDiffViewer.ts`.
 
 ### Documentation
 
