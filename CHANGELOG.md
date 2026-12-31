@@ -2,6 +2,17 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to semantic versioning within `0.2.x` until a planned minor/major release.
 
+## [Unreleased]
+
+### Changed
+
+- Extracted working-copy selection, status refresh, diff loading, and working-copy action helpers from the workspace store into `workingCopyActions.ts`; `workspace.ts` is now ~1400 lines with 12 focused store modules.
+- Split the curated Guide index into per-area data modules (`guideIndexCore`, `guideIndexSvn`, `guideIndexGit`, `guideIndexShared`) behind the unchanged `guideIndex.ts` exports.
+
+### Documentation
+
+- Added bug report / feature request issue templates, a pull request checklist, `SUPPORT.md`, and the Contributor Covenant `CODE_OF_CONDUCT.md`.
+
 ## [0.2.5] - 2026-12-31
 
 ### Changed

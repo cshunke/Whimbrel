@@ -1,0 +1,78 @@
+name: Bug report
+description: Report a reproducible problem with Whimbrel
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please do not include credentials, API keys, or private repository URLs in the report. Security issues should go through the private advisory link instead.
+  - type: input
+    id: version
+    attributes:
+      label: Whimbrel version
+      description: Found in Settings → About or the release tag (for example v0.2.5).
+      placeholder: v0.2.5
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows
+        - Linux (AppImage)
+        - Linux (deb)
+        - Linux (rpm)
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: vcs
+    attributes:
+      label: Version control system
+      options:
+        - Subversion (SVN)
+        - Git
+        - Both / Workspace not opened yet
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include exact clicks, keyboard shortcuts, or commands. A minimal Git/SVN repository fixture helps a lot.
+      placeholder: |
+        1. Open a workspace...
+        2. Click...
+        3. See...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include error text, toast messages, or relevant Command Transcript output (redact credentials and URLs).
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Additional environment details
+      description: Output of `svn --version --quiet` / `git --version`, OS version, display scaling, and the configured AI endpoint if relevant (never an API key).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed credentials, API keys, and private data from this report.
+          required: true

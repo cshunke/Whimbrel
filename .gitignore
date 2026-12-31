@@ -101,6 +101,7 @@ review_classified.json
 !.github/CODEOWNERS
 !.github/FUNDING.yml
 !.github/dependabot.yml
+!.github/pull_request_template.md
 !.github/workflows/
 !.github/scripts/
 !.github/ui-preview/

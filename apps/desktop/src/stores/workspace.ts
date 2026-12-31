@@ -32,6 +32,7 @@ import { createQueryActions } from "./workspace/queryActions";
 import { createFileActions } from "./workspace/fileActions";
 import { createUpdateActions } from "./workspace/updateActions";
 import { createWorkspaceActions } from "./workspace/workspaceActions";
+import { createWorkingCopyActions } from "./workspace/workingCopyActions";
 import { appendCloneProgress } from "@/lib/gitCloneProgress";
 import whimbrelLightIcon from "@/assets/whimbrel-light.png";
 import whimbrelDarkIcon from "@/assets/whimbrel-dark.png";
@@ -144,8 +145,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const diffLoading = ref(false);
   const statusLoading = ref(false);
   const busyAction = ref<string | null>(null);
-  let diffRequestSeq = 0;
-  let statusRequestSeq = 0;
   let aiResultSeq = 0;
   let aiMergeSeq = 0;
   let healthRequestSeq = 0;
@@ -376,8 +375,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     gitCloneCancelling,
     busyAction,
     scopedRepoAuth,
-    selectWorkingCopy,
-    selectRepository,
+    selectWorkingCopy: (id: string) => selectWorkingCopy(id),
+    selectRepository: (id: string) => selectRepository(id),
     clearCommitDraft,
     newTaskId,
     notify,
@@ -580,6 +579,73 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     statusFilter.value = "changed";
     statusChangelistFilter.value = null;
   }
+
+  const workingCopyActions = createWorkingCopyActions({
+    activeWcId,
+    activeRepoId,
+    activeTab,
+    activeWc,
+    isGit,
+    config,
+    statusEntries,
+    statusFilter,
+    statusViewMode,
+    filteredStatus,
+    selectedFilePath,
+    checkedPaths,
+    currentDiff,
+    diffLoading,
+    statusLoading,
+    busyAction,
+    repoLoading,
+    healthLoading,
+    showResolveConflictDialog,
+    logSearch,
+    logEntries,
+    logLoading,
+    logFilePath,
+    logRemoteUrl,
+    logHasMore,
+    selectedLogRev,
+    logDiff,
+    logRangeDiff,
+    logCompareLabel,
+    blamePath,
+    blameLines,
+    blameLoading,
+    blameRevision,
+    blameIgnoreWhitespace,
+    blameInfo,
+    gitRefreshKey,
+    repoBrowseUrl,
+    clearStatusFilters,
+    startWatching,
+    updateWorkspaceSummary,
+    notify,
+    handleError,
+    refreshTranscript,
+    closeResolveConflicts: () => closeResolveConflicts(),
+    loadLog: (limit?: number, append?: boolean) => loadLog(limit, append),
+    invalidateQueryRequests: () => invalidateQueryRequests(),
+    invalidateAiResult: () => invalidateAiResult(),
+    browseRepo: (url: string) => browseRepo(url),
+    invalidateRepoRequest: () => invalidateRepoRequest(),
+    invalidateHealth: () => {
+      healthRequestSeq += 1;
+    },
+  });
+  const {
+    selectWorkingCopy,
+    selectRepository,
+    refreshActiveView,
+    refreshStatus,
+    selectFile,
+    loadDiff,
+    toggleChecked,
+    checkAllVisible,
+    clearChecked,
+    runWcAction,
+  } = workingCopyActions;
 
   function openInEditor(relOrAbsPath: string, line?: number | null) {
     const wc = activeWc.value;
@@ -788,240 +854,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   // Registration touches the filesystem; never let it delay showing the workspace.
   function startWatching(path: string): void {
     void api.watchWorkingCopy(path).catch(() => {});
-  }
-
-  function resetTransientFilters() {
-    clearStatusFilters();
-    logSearch.value = "";
-  }
-
-  async function selectWorkingCopy(id: string) {
-    if (showResolveConflictDialog.value) closeResolveConflicts();
-    activeWcId.value = id;
-    activeRepoId.value = null;
-    if (isGit.value || activeTab.value === "repo") {
-      activeTab.value = "changes";
-    }
-    resetTransientFilters();
-    selectedFilePath.value = null;
-    currentDiff.value = null;
-    checkedPaths.value = new Set();
-    statusEntries.value = [];
-    statusRequestSeq++;
-    invalidateQueryRequests();
-    invalidateRepoRequest();
-    diffRequestSeq++;
-    invalidateAiResult();
-    healthRequestSeq++;
-    statusLoading.value = false;
-    repoLoading.value = false;
-    diffLoading.value = false;
-    healthLoading.value = false;
-    logLoading.value = false;
-    blamePath.value = null;
-    blameLines.value = [];
-    blameRevision.value = null;
-    blameLoading.value = false;
-    logRemoteUrl.value = null;
-    logFilePath.value = null;
-    selectedLogRev.value = null;
-    logDiff.value = null;
-    logEntries.value = [];
-    logRangeDiff.value = null;
-    logCompareLabel.value = null;
-    blameInfo.value = null;
-    const wc = config.value.workingCopies.find((w) => w.id === id);
-    if (!wc) return;
-    if (config.value.settings.autoWatch) {
-      startWatching(wc.path);
-    }
-    if (activeWcId.value !== id || isGit.value) return;
-    await refreshStatus();
-    if (activeWcId.value === id && activeTab.value === "log") {
-      await loadLog();
-    }
-  }
-
-  async function selectRepository(id: string) {
-    if (showResolveConflictDialog.value) closeResolveConflicts();
-    if (isGit.value) activeWcId.value = null;
-    activeRepoId.value = id;
-    activeTab.value = "repo";
-    resetTransientFilters();
-    statusRequestSeq++;
-    invalidateQueryRequests();
-    diffRequestSeq++;
-    invalidateAiResult();
-    healthRequestSeq++;
-    diffLoading.value = false;
-    statusLoading.value = false;
-    repoLoading.value = false;
-    logLoading.value = false;
-    healthLoading.value = false;
-    blamePath.value = null;
-    blameLines.value = [];
-    blameRevision.value = null;
-    blameLoading.value = false;
-    logRemoteUrl.value = null;
-    logFilePath.value = null;
-    selectedLogRev.value = null;
-    logDiff.value = null;
-    logEntries.value = [];
-    logRangeDiff.value = null;
-    logCompareLabel.value = null;
-    blameInfo.value = null;
-    const repo = config.value.repositories.find((r) => r.id === id);
-    if (!repo) return;
-    await browseRepo(repo.url);
-  }
-
-  async function refreshActiveView() {
-    if (isGit.value) {
-      await refreshStatus();
-      return;
-    }
-    if (activeTab.value === "log") await loadLog();
-    else if (activeTab.value === "repo" && repoBrowseUrl.value) await browseRepo(repoBrowseUrl.value);
-    else await refreshStatus();
-  }
-
-  async function refreshStatus() {
-    if (isGit.value) {
-      gitRefreshKey.value++;
-      return;
-    }
-    const wc = activeWc.value;
-    if (!wc) return;
-    const seq = ++statusRequestSeq;
-    statusLoading.value = true;
-    try {
-      const showAll = statusFilter.value === "all" || statusViewMode.value === "tree";
-      const [entries, info] = await Promise.all([
-        api.svnStatus(wc.path, showAll, wc.repoRoot, wc.username),
-        api.svnInfo(wc.path, wc.repoRoot, wc.username).catch(() => null),
-      ]);
-      if (seq !== statusRequestSeq || wc.id !== activeWcId.value) return;
-      statusEntries.value = entries;
-      updateWorkspaceSummary(wc.id, {
-        changed: entries.filter((e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored").length,
-        conflicted: entries.filter((e) => isSvnConflicted(e)).length,
-        ahead: 0,
-        behind: 0,
-      });
-      if (info) {
-        wc.revision = info.revision;
-        wc.url = info.url;
-      }
-      // Drop checked paths that disappeared or are no longer committable
-      const byPath = new Map(entries.map((e) => [e.path, e]));
-      const nextChecked = new Set<string>();
-      for (const p of checkedPaths.value) {
-        const e = byPath.get(p);
-        if (e && e.itemStatus !== "normal" && e.itemStatus !== "ignored" && e.itemStatus !== "unversioned") {
-          nextChecked.add(p);
-        }
-      }
-      if (nextChecked.size !== checkedPaths.value.size) {
-        checkedPaths.value = nextChecked;
-      }
-      // Clear selection & right-side preview when the selected file is no longer visible
-      const visiblePaths = new Set(filteredStatus.value.map((e) => e.path));
-      if (selectedFilePath.value && !visiblePaths.has(selectedFilePath.value)) {
-        selectedFilePath.value = null;
-        currentDiff.value = null;
-      }
-      if (!selectedFilePath.value) {
-        const first = filteredStatus.value.find(
-          (e) => e.itemStatus !== "normal" && !e.isDir
-        );
-        if (first) {
-          await selectFile(first.path);
-        }
-      } else {
-        await loadDiff(selectedFilePath.value);
-      }
-    } catch (e) {
-      if (seq === statusRequestSeq) {
-        handleError(e, wc.repoRoot, () => refreshStatus());
-      }
-    } finally {
-      if (seq === statusRequestSeq) statusLoading.value = false;
-      await refreshTranscript();
-    }
-  }
-
-  async function selectFile(relPath: string) {
-    selectedFilePath.value = relPath;
-    await loadDiff(relPath);
-  }
-
-  async function loadDiff(relPath: string) {
-    const wc = activeWc.value;
-    if (!wc) return;
-    const seq = ++diffRequestSeq;
-    diffLoading.value = true;
-    const entry = statusEntries.value.find((e) => e.path === relPath);
-    try {
-      const result = await api.svnDiffFile(
-        wc.path,
-        relPath,
-        entry?.itemStatus ?? null,
-        config.value.settings.diffIgnoreWhitespace,
-        wc.repoRoot,
-        wc.username
-      );
-      if (seq !== diffRequestSeq) return;
-      currentDiff.value = result;
-    } catch (e) {
-      if (seq !== diffRequestSeq) return;
-      handleError(e, wc.repoRoot, () => loadDiff(relPath));
-    } finally {
-      if (seq === diffRequestSeq) diffLoading.value = false;
-      await refreshTranscript();
-    }
-  }
-
-  function toggleChecked(relPath: string) {
-    const next = new Set(checkedPaths.value);
-    if (next.has(relPath)) next.delete(relPath);
-    else next.add(relPath);
-    checkedPaths.value = next;
-  }
-
-  function checkAllVisible() {
-    const next = new Set<string>();
-    for (const e of filteredStatus.value) {
-      if (e.itemStatus !== "normal" && e.itemStatus !== "unversioned") {
-        next.add(e.path);
-      }
-    }
-    checkedPaths.value = next;
-  }
-
-  function clearChecked() {
-    checkedPaths.value = new Set();
-  }
-
-  async function runWcAction(
-    label: string,
-    fn: (usernameOverride?: string) => Promise<string | void>,
-    successMessage?: string
-  ): Promise<boolean> {
-    busyAction.value = label;
-    try {
-      await fn();
-      notify("success", successMessage ?? t("completed", { action: label }));
-      await refreshStatus();
-      return true;
-    } catch (e) {
-      handleError(e, activeWc.value?.repoRoot, (username) =>
-        runWcAction(label, () => fn(username), successMessage)
-      );
-      return false;
-    } finally {
-      busyAction.value = null;
-      await refreshTranscript();
-    }
   }
 
   function newTaskId(): string {
