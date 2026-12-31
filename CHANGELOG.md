@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to semantic versioning within `0.2.x` until a planned minor/major release.
 
-## [Unreleased]
+## [0.2.5] - 2026-12-31
 
 ### Changed
 
