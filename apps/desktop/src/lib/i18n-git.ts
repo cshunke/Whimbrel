@@ -1,9 +1,9 @@
 export const gitMessages = {
   "en-US": {
     // Shared UI
-    toggleSidebarTip: "Toggle Sidebar (⌘\\)",
-    showSidebarCmd: "Show Sidebar (⌘\\)",
-    hideSidebarCmd: "Hide Sidebar (⌘\\)",
+    toggleSidebarTip: "Toggle Sidebar ({mod}\\)",
+    showSidebarCmd: "Show Sidebar ({mod}\\)",
+    hideSidebarCmd: "Hide Sidebar ({mod}\\)",
     wrapLinesOn: "Word wrap: On",
     wrapLinesOff: "Word wrap: Off",
     copiedToClipboard: "Copied to clipboard",
@@ -17,7 +17,7 @@ export const gitMessages = {
     gitPullTip: "Pull with fast-forward only",
     gitPush: "Push",
     gitPushSetUpstreamTip: "Push and set the upstream on origin",
-    gitCommitTip: "Open commit dialog (⌘⇧K)",
+    gitCommitTip: "Open commit dialog ({modShift}K)",
     gitDetachedHead: "Detached HEAD",
     gitNoCommitsYet: "No commits yet",
     gitSwitchLocalBranch: "Switch local branch",
@@ -55,7 +55,7 @@ export const gitMessages = {
 
     // Git commit modal & amend
     gitCommitModalTitle: "Commit Staged Changes",
-    gitCommitPlaceholder: "Describe the staged changes… (⌘↵ to commit)",
+    gitCommitPlaceholder: "Describe the staged changes… ({mod}+Enter to commit)",
     gitResolveBeforeCommit: "Resolve conflicts and stage the files before committing.",
     gitStagedFilesLabel: "Staged files",
     gitStageAllUnstaged: "Stage all unstaged ({n})",
@@ -336,9 +336,9 @@ export const gitMessages = {
   },
   "zh-CN": {
     // Shared UI
-    toggleSidebarTip: "展开/收起侧栏 (⌘\\)",
-    showSidebarCmd: "显示侧栏 (⌘\\)",
-    hideSidebarCmd: "隐藏侧栏 (⌘\\)",
+    toggleSidebarTip: "展开/收起侧栏 ({mod}\\)",
+    showSidebarCmd: "显示侧栏 ({mod}\\)",
+    hideSidebarCmd: "隐藏侧栏 ({mod}\\)",
     wrapLinesOn: "自动换行：开",
     wrapLinesOff: "自动换行：关",
     copiedToClipboard: "已复制到剪贴板",
@@ -352,7 +352,7 @@ export const gitMessages = {
     gitPullTip: "仅允许快进拉取",
     gitPush: "推送",
     gitPushSetUpstreamTip: "推送并在 origin 上设置上游分支",
-    gitCommitTip: "打开提交弹窗 (⌘⇧K)",
+    gitCommitTip: "打开提交弹窗 ({modShift}K)",
     gitDetachedHead: "分离的 HEAD",
     gitNoCommitsYet: "尚无提交",
     gitSwitchLocalBranch: "切换本地分支",
@@ -390,7 +390,7 @@ export const gitMessages = {
 
     // Git commit modal & amend
     gitCommitModalTitle: "提交已暂存更改",
-    gitCommitPlaceholder: "描述已暂存的更改…（⌘↵ 提交）",
+    gitCommitPlaceholder: "描述已暂存的更改…（{mod}+Enter 提交）",
     gitResolveBeforeCommit: "请先解决冲突并暂存文件后再提交。",
     gitStagedFilesLabel: "已暂存文件",
     gitStageAllUnstaged: "暂存全部未暂存文件 ({n})",

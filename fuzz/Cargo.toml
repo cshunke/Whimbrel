@@ -1,0 +1,38 @@
+[workspace]
+
+[package]
+name = "whimbrel-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+whimbrel-core = { path = "../crates/whimbrel-core" }
+
+[[bin]]
+name = "parse_svn_xml"
+path = "fuzz_targets/parse_svn_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "path_safety"
+path = "fuzz_targets/path_safety.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "command_line"
+path = "fuzz_targets/command_line.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = 1

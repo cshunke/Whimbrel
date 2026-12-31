@@ -91,12 +91,24 @@ jobs:
           else
             RANGE="$GITHUB_REF_NAME"
           fi
+          CHANGELOG_SECTION=""
+          if [ -f CHANGELOG.md ]; then
+            CHANGELOG_SECTION="$(awk -v heading="## [${GITHUB_REF_NAME#v}]" '
+              index($0, heading) == 1 { capture = 1; next }
+              capture && index($0, "## [") == 1 { exit }
+              capture { print }
+            ' CHANGELOG.md)"
+          fi
           DELIMITER="WHIMBREL_NOTES_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
           {
             echo "body<<${DELIMITER}"
             echo "Whimbrel is a free, open-source SVN client and Git desktop client for macOS, Windows, and Linux."
             echo
-            git log --pretty=format:'- %s' "$RANGE"
+            if [ -n "$CHANGELOG_SECTION" ]; then
+              printf '%s\n' "$CHANGELOG_SECTION"
+            else
+              git log --pretty=format:'- %s' "$RANGE"
+            fi
             echo
             echo "${DELIMITER}"
           } >> "$GITHUB_OUTPUT"

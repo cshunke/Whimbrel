@@ -21,4 +21,9 @@ tokio.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+criterion.workspace = true
 tempfile = "3"
+
+[[bench]]
+name = "parsing"
+harness = false

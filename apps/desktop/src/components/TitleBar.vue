@@ -34,6 +34,7 @@ import {
 import { useWorkspaceStore, type MainTab } from "@/stores/workspace";
 import { useAssistantStore } from "@/stores/assistant";
 import { useI18n } from "@/lib/i18n";
+import { isMacPlatform } from "@/lib/platform";
 const store = useWorkspaceStore();
 const assistant = useAssistantStore();
 const { t } = useI18n();
@@ -54,7 +55,8 @@ const svnTabs = computed<{ id: MainTab; control: string; label: string }[]>(() =
 const canOperateWc = computed(() => Boolean(store.activeWc) && !store.busyAction);
 
 // Traffic-light inset only applies to the macOS overlay titlebar.
-const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
+
+const isMac = isMacPlatform();
 
 const svnShortBranch = computed(() => {
   const url = store.activeWc?.url || "";

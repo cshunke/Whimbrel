@@ -22,6 +22,7 @@ import {
 } from "lucide-vue-next";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { modifierSymbols } from "@/lib/platform";
 import { useAppUpdateStore } from "@/stores/appUpdate";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/tauri";
@@ -233,12 +234,9 @@ const aiPresets = [
   { label: "Ollama", endpoint: "http://localhost:11434/v1", model: "" },
 ];
 
+
 const shortcuts = computed(() => {
-  const isMac =
-    typeof navigator !== "undefined" &&
-    /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-  const mod = isMac ? "⌘" : "Ctrl";
-  const shift = isMac ? "⇧" : "Shift";
+  const { mod, shift } = modifierSymbols();
   return [
     { keys: `${mod} ,`, desc: t("shortcutSettings") },
     { keys: `${mod} ${shift} A`, desc: t("shortcutAssistant") },

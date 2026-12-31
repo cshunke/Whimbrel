@@ -34,6 +34,12 @@ Thumbs.db
 # Logs
 *.log
 
+# Fuzzing
+fuzz/target/
+fuzz/artifacts/
+fuzz/corpus/
+fuzz/Cargo.lock
+
 # Temporary files
 tmp/
 

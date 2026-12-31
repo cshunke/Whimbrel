@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { modifierSymbols } from "./platform";
 import type { LocaleSetting } from "@/types/svn";
 import { gitMessages } from "./i18n-git";
 
@@ -125,7 +126,7 @@ const messages = {
     commitTitle: "Commit Changes ({n} files)",
     commitMessage: "Commit Message",
     recentMessages: "Recent Messages",
-    commitPlaceholder: "Describe your changes… (⌘+Enter to commit)",
+    commitPlaceholder: "Describe your changes… ({mod}+Enter to commit)",
     filesToCommit: "Files to Commit",
     noFilesChecked: "No files checked. Check files in the Working Copy list first.",
     unversionedInCommit: "Unversioned Files (check to add & commit, or ignore)",
@@ -232,7 +233,7 @@ const messages = {
     errIcon: "Failed to update the application icon.",
     // Settings Modal
     settingsTitle: "Settings",
-    settingsTip: "Settings (⌘,)",
+    settingsTip: "Settings ({mod},)",
     settingsTabGeneral: "General",
     settingsTabDiff: "Diff & Tools",
     settingsTabSvn: "Subversion",
@@ -897,7 +898,7 @@ const messages = {
     commitTitle: "提交改动（{n} 个文件）",
     commitMessage: "提交说明",
     recentMessages: "历史记录",
-    commitPlaceholder: "输入提交说明…（⌘+Enter 提交）",
+    commitPlaceholder: "输入提交说明…（{mod}+Enter 提交）",
     filesToCommit: "待提交文件",
     noFilesChecked: "请先在工作副本中勾选要提交的文件。",
     unversionedInCommit: "未跟踪的新文件（勾选则自动 Add 并提交，或直接忽略）",
@@ -1002,7 +1003,7 @@ const messages = {
     errIcon: "更新应用图标失败。",
     // Settings Modal
     settingsTitle: "偏好设置",
-    settingsTip: "偏好设置 (⌘,)",
+    settingsTip: "偏好设置 ({mod},)",
     settingsTabGeneral: "通用",
     settingsTabDiff: "差异与工具",
     settingsTabSvn: "Subversion",
@@ -1574,11 +1575,17 @@ export function getMessageCatalog(locale: "en-US" | "zh-CN"): Record<string, str
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
   const dict = messages[effectiveLocale.value] ?? messages["en-US"];
   const text: string = dict[key] ?? messages["en-US"][key] ?? key;
-  if (!params) return text;
+  const symbols = modifierSymbols();
+  const merged: Record<string, string | number> = {
+    mod: symbols.mod,
+    shift: symbols.shift,
+    modShift: symbols.modShift,
+    ...params,
+  };
   // Replace in one pass with a callback so values containing `$&`, `$'` or `{other}`
   // are kept literal and never re-expanded by later parameters.
   return text.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name: string) =>
-    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
+    Object.prototype.hasOwnProperty.call(merged, name) ? String(merged[name]) : match
   );
 }
 
