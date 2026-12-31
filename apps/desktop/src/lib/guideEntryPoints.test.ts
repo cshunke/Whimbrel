@@ -84,8 +84,12 @@ describe("Guide entry point wiring", () => {
     expect(gitCommit).toContain('data-guide-control="control-git-commit"');
     const settings = source("components/SettingsModal.vue");
     expect(settings).toContain('data-guide-dialog="settings"');
-    expect(settings).toContain('data-guide-control="view-settings-ai"');
-    expect(settings).toContain('data-guide-control="control-git-signing-settings"');
+    expect(source("components/settings/AiTab.vue")).toContain(
+      'data-guide-control="view-settings-ai"'
+    );
+    expect(source("components/settings/GitTab.vue")).toContain(
+      'data-guide-control="control-git-signing-settings"'
+    );
     expect(source("components/DiffViewer.vue")).toContain('data-guide-control="control-diff-find"');
     expect(source("components/AddWorkspaceModal.vue")).toContain(
       'data-guide-control="control-git-clone-progress"'

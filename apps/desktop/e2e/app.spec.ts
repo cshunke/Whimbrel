@@ -90,3 +90,45 @@ test("shows the welcome state and opens the Add Workspace dialog", async ({ page
   await page.keyboard.press("Escape");
   await expect(page.getByText("Add Workspace or Repository")).toBeHidden();
 });
+
+test("renders every settings tab without IPC errors", async ({ page }) => {
+  await installTauriMock(page, {
+    config: {
+      workingCopies: [svnWorkingCopy],
+      repositories: [],
+      wcGroups: [],
+      repoGroups: [],
+      recentCommitMessages: [],
+      settings: baseSettings,
+    },
+    entries: svnEntries,
+    info: svnInfo,
+    diff: svnDiff,
+    platform: "Linux x86_64",
+  });
+
+  await page.goto("/");
+  await page.getByTitle("Settings (Ctrl,)").click();
+  const dialog = page.locator('[data-guide-dialog="settings"]');
+  await expect(dialog).toBeVisible();
+
+  for (const label of [
+    "Diff & Tools",
+    "Git",
+    "Subversion",
+    "AI Assistant",
+    "Accounts",
+    "Shortcuts",
+    "Backup",
+    "About",
+    "General",
+  ]) {
+    await dialog.locator("nav").getByRole("button", { name: label, exact: true }).click();
+    await expect(dialog).toBeVisible();
+  }
+
+  const unhandled = await page.evaluate(
+    () => (window as unknown as { __tauriUnhandled?: string[] }).__tauriUnhandled ?? []
+  );
+  expect(unhandled).toEqual([]);
+});

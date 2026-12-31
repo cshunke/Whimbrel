@@ -2,6 +2,12 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to semantic versioning within `0.2.x` until a planned minor/major release.
 
+## [Unreleased]
+
+### Changed
+
+- Split the Tauri command handlers, `SvnOps` methods, i18n catalogs, workspace store actions, and `SettingsModal` tabs into focused modules while keeping public interfaces unchanged.
+
 ## [0.2.4] - 2026-12-31
 
 ### Added

@@ -191,6 +191,12 @@ export async function installTauriMock(page: Page, fixture: TauriMockFixture): P
             );
           case "git_refs":
             return { local: [], remote: [], tags: [], stashes: [], operation: null };
+          case "git_global_config":
+            return { userName: "", userEmail: "" };
+          case "set_git_global_config":
+            return { userName: "", userEmail: "" };
+          case "has_ai_api_key":
+            return false;
           case "plugin:app|version":
             return "0.2.3";
           case "plugin:event|listen": {
