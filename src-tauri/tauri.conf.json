@@ -49,7 +49,7 @@
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU4MEY1NTZCOUY4MDE2ODkKUldTSkZvQ2ZhMVVQV0xJTE80dE1JNkRCRUpTamNOUUNVQkxuY1paNUxxZi9OZFZDa29tNVppWW4K",
       "requireSignedVersion": true,
       "endpoints": [
-        "https://github.com/cshunke/kestrel/releases/latest/download/latest.json"
+        "https://github.com/cshunke/Whimbrel/releases/latest/download/latest.json"
       ]
     }
   }

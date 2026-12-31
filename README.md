@@ -12,14 +12,14 @@
 <p align="center">
   <a href="#download"><strong>Download</strong></a> ·
   <a href="#quick-start">Run from source</a> ·
-  <a href="https://github.com/cshunke/kestrel/releases">Releases</a> ·
-  <a href="https://github.com/cshunke/kestrel/issues">Issues</a> ·
+  <a href="https://github.com/cshunke/Whimbrel/releases">Releases</a> ·
+  <a href="https://github.com/cshunke/Whimbrel/issues">Issues</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cshunke/kestrel/releases/latest"><img src="https://img.shields.io/github/v/release/cshunke/kestrel?style=flat-square" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/cshunke/kestrel?style=flat-square" alt="MIT License"></a>
+  <a href="https://github.com/cshunke/Whimbrel/releases/latest"><img src="https://img.shields.io/github/v/release/cshunke/Whimbrel?style=flat-square" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/cshunke/Whimbrel?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat-square" alt="Platforms: macOS, Windows, Linux">
 </p>
 
@@ -52,7 +52,7 @@ Switch between Git repositories and SVN working copies in one window. Select a f
 
 ## Download
 
-Grab the latest installer from [GitHub Releases](https://github.com/cshunke/kestrel/releases/latest):
+Grab the latest installer from [GitHub Releases](https://github.com/cshunke/Whimbrel/releases/latest):
 
 | Platform | Installer |
 | --- | --- |
@@ -68,7 +68,7 @@ Whimbrel is free and open source under the MIT License. Installers are not yet c
 To run from source, install [Rust](https://rustup.rs/) 1.85 or later, [Bun](https://bun.sh/), the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), and the CLI for your project (`git` or `svn`). Linux also needs `libdbus-1-dev`.
 
 ```bash
-git clone https://github.com/cshunke/kestrel.git
+git clone https://github.com/cshunke/Whimbrel.git
 cd whimbrel
 bun install
 bun run dev:tauri

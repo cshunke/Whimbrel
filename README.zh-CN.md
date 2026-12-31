@@ -12,14 +12,14 @@
 <p align="center">
   <a href="#下载安装"><strong>下载安装</strong></a> ·
   <a href="#快速开始">从源码运行</a> ·
-  <a href="https://github.com/cshunke/kestrel/releases">版本发布</a> ·
-  <a href="https://github.com/cshunke/kestrel/issues">反馈问题</a> ·
+  <a href="https://github.com/cshunke/Whimbrel/releases">版本发布</a> ·
+  <a href="https://github.com/cshunke/Whimbrel/issues">反馈问题</a> ·
   <a href="README.md">English</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cshunke/kestrel/releases/latest"><img src="https://img.shields.io/github/v/release/cshunke/kestrel?style=flat-square" alt="最新版本"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/cshunke/kestrel?style=flat-square" alt="MIT 许可证"></a>
+  <a href="https://github.com/cshunke/Whimbrel/releases/latest"><img src="https://img.shields.io/github/v/release/cshunke/Whimbrel?style=flat-square" alt="最新版本"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/cshunke/Whimbrel?style=flat-square" alt="MIT 许可证"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat-square" alt="支持平台：macOS、Windows、Linux">
 </p>
 
@@ -52,7 +52,7 @@ Whimbrel 是一款免费开源的 SVN 客户端（SVN 管理工具 / SVN 图形�
 
 ## 下载安装
 
-从 [GitHub Releases](https://github.com/cshunke/kestrel/releases/latest) 下载最新安装包：
+从 [GitHub Releases](https://github.com/cshunke/Whimbrel/releases/latest) 下载最新安装包：
 
 | 平台 | 安装包 |
 | --- | --- |
@@ -68,7 +68,7 @@ Whimbrel 基于 MIT 许可证免费开源。安装包目前未做代码签名或
 从源码运行需要 [Rust](https://rustup.rs/) 1.85 或更高版本、[Bun](https://bun.sh/)、[Tauri 系统依赖](https://v2.tauri.app/zh-cn/start/prerequisites/)，以及项目所需的命令行工具（`git` 或 `svn`）。Linux 还需要安装 `libdbus-1-dev`。
 
 ```bash
-git clone https://github.com/cshunke/kestrel.git
+git clone https://github.com/cshunke/Whimbrel.git
 cd whimbrel
 bun install
 bun run dev:tauri
