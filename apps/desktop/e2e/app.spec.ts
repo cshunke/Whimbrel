@@ -249,3 +249,116 @@ test("opens the SVN Resolve Conflicts dialog for a conflicted file", async ({ pa
   );
   expect(unhandled).toEqual([]);
 });
+
+test("loads Git history with commit graph and file preview", async ({ page }) => {
+  await installTauriMock(page, {
+    config: {
+      workingCopies: [
+        {
+          kind: "git",
+          id: "wc-git-demo",
+          name: "git-demo",
+          path: "/tmp/git-demo",
+          url: "git@github.com:example/demo.git",
+          repoRoot: "/tmp/git-demo",
+          revision: 0,
+          username: null,
+          group: null,
+        },
+      ],
+      repositories: [],
+      wcGroups: [],
+      repoGroups: [],
+      recentCommitMessages: [],
+      settings: baseSettings,
+    },
+    gitStatus: {
+      branch: "main",
+      head: "abc1234",
+      ahead: 0,
+      behind: 0,
+      upstream: "origin/main",
+      files: [],
+    },
+    gitRefs: { local: ["main"], remote: ["origin/main"], tags: [], stashes: [], operation: null },
+    gitHistory: [
+      {
+        id: "abc1234",
+        parents: [],
+        refs: "HEAD -> main",
+        subject: "Add history renderer",
+        body: "Adds the Git history view test fixture.",
+        author: "Ada",
+        date: "2026-12-31T10:00:00Z",
+      },
+    ],
+    gitCommitFiles: ["src/main.ts"],
+    diff: {
+      path: "src/main.ts",
+      isBinary: false,
+      isImage: false,
+      isUnchanged: false,
+      plainContent: null,
+      unifiedDiff:
+        "diff --git a/src/main.ts b/src/main.ts\n--- a/src/main.ts\n+++ b/src/main.ts\n@@ -1 +1 @@\n-old value\n+new value\n",
+    },
+    platform: "Linux x86_64",
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await expect(page.locator('[data-guide-view="git-history"]')).toBeVisible();
+  await expect(page.getByText("Add history renderer").first()).toBeVisible();
+  await expect(page.getByText("new value").first()).toBeVisible();
+
+  const unhandled = await page.evaluate(
+    () => (window as unknown as { __tauriUnhandled?: string[] }).__tauriUnhandled ?? []
+  );
+  expect(unhandled).toEqual([]);
+});
+
+test("loads SVN log history and revision diff", async ({ page }) => {
+  await installTauriMock(page, {
+    config: {
+      workingCopies: [svnWorkingCopy],
+      repositories: [],
+      wcGroups: [],
+      repoGroups: [],
+      recentCommitMessages: [],
+      settings: baseSettings,
+    },
+    entries: svnEntries,
+    info: svnInfo,
+    diff: svnDiff,
+    svnLog: [
+      {
+        revision: 12,
+        author: "alice",
+        date: "2026-12-31T09:00:00.000000Z",
+        message: "Update app answer",
+        paths: [{ action: "M", kind: "file", path: "/trunk/src/app.ts" }],
+      },
+    ],
+    logDiff: {
+      path: "src/app.ts",
+      isBinary: false,
+      isImage: false,
+      isUnchanged: false,
+      plainContent: null,
+      unifiedDiff:
+        "Index: src/app.ts\n===================================================================\n--- src/app.ts\t(revision 11)\n+++ src/app.ts\t(revision 12)\n@@ -1 +1 @@\n-old\n+new\n",
+    },
+    platform: "Linux x86_64",
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await expect(page.locator('[data-guide-view="svn-log"]')).toBeVisible();
+  await expect(page.getByText("Update app answer").first()).toBeVisible();
+  await expect(page.getByText("new").first()).toBeVisible();
+
+  const unhandled = await page.evaluate(
+    () => (window as unknown as { __tauriUnhandled?: string[] }).__tauriUnhandled ?? []
+  );
+  expect(unhandled).toEqual([]);
+});
