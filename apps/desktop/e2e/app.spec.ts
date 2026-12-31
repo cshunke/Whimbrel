@@ -194,3 +194,58 @@ test("loads a Git workspace in the Changes view", async ({ page }) => {
   );
   expect(unhandled).toEqual([]);
 });
+
+test("opens the SVN Resolve Conflicts dialog for a conflicted file", async ({ page }) => {
+  const conflictedEntry = {
+    ...svnEntries[0],
+    itemStatus: "conflicted",
+  };
+  await installTauriMock(page, {
+    config: {
+      workingCopies: [svnWorkingCopy],
+      repositories: [],
+      wcGroups: [],
+      repoGroups: [],
+      recentCommitMessages: [],
+      settings: baseSettings,
+    },
+    entries: [conflictedEntry],
+    info: svnInfo,
+    diff: svnDiff,
+    conflictDetail: {
+      path: "src/app.ts",
+      isTextConflict: true,
+      isPropertyConflict: false,
+      isTreeConflict: false,
+      isBinaryConflict: false,
+      mine: { available: true, content: "export const answer = 1;\n", reason: null, reasonCode: null },
+      base: { available: true, content: "export const answer = 0;\n", reason: null, reasonCode: null },
+      theirs: { available: true, content: "export const answer = 2;\n", reason: null, reasonCode: null },
+      working: {
+        available: true,
+        content: "<<<<<<< .mine\nexport const answer = 1;\n=======\nexport const answer = 2;\n>>>>>>> .r2\n",
+        reason: null,
+        reasonCode: null,
+      },
+      propertyDescription: null,
+      treeConflict: null,
+    },
+    platform: "Linux x86_64",
+  });
+
+  await page.goto("/");
+  const resolveButton = page.locator('[data-guide-control="op-resolve-conflicts"]');
+  await expect(resolveButton).toBeVisible();
+  await resolveButton.click();
+  const dialog = page.locator('[data-guide-dialog="resolve-conflicts"]');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("src/app.ts");
+  await expect(dialog).toContainText("export const answer = 1;");
+  await dialog.locator('[data-guide-control="control-resolve-conflicts-close"]').click();
+  await expect(dialog).toBeHidden();
+
+  const unhandled = await page.evaluate(
+    () => (window as unknown as { __tauriUnhandled?: string[] }).__tauriUnhandled ?? []
+  );
+  expect(unhandled).toEqual([]);
+});

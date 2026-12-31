@@ -16,6 +16,7 @@ export interface TauriMockFixture {
   diff?: unknown;
   gitStatus?: unknown;
   gitRefs?: unknown;
+  conflictDetail?: unknown;
   locale?: string;
   platform?: string;
 }
@@ -177,6 +178,10 @@ export async function installTauriMock(page: Page, fixture: TauriMockFixture): P
             return data.entries ?? [];
           case "svn_diff_file":
             return data.diff;
+          case "svn_conflict_detail":
+            return data.conflictDetail;
+          case "svn_read_working_file":
+            return data.conflictDetail ? String((data.conflictDetail as { working?: { content?: string } }).working?.content ?? "") : "";
           case "svn_log":
             return [];
           case "git_status":
