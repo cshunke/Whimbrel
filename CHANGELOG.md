@@ -12,6 +12,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Expanded Playwright E2E coverage to 8 scenarios, adding Git history/commit preview, SVN log/revision diff, and SVN commit-draft persistence flows.
 - Extracted commit-draft and lifecycle actions (`init`, appearance, notifications/error handling) from the workspace store, and moved `GitRefsPanel`, `GitWorkspaceView`, `GitHistoryView`, `WorkingCopyView`, and `DiffViewer` state/handlers into dedicated `use*` composables.
 - Split Git-only i18n catalogs into `i18n-git-en.ts` and `i18n-git-zh.ts` behind the unchanged `gitMessages` export.
+- Split the Rust Git engine `git.rs` into `git/{clone,query,action}.rs` submodules while preserving all public `git::*` paths and re-exports.
 
 ### Documentation
 
