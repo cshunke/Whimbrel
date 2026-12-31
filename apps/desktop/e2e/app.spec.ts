@@ -132,3 +132,65 @@ test("renders every settings tab without IPC errors", async ({ page }) => {
   );
   expect(unhandled).toEqual([]);
 });
+
+test("loads a Git workspace in the Changes view", async ({ page }) => {
+  await installTauriMock(page, {
+    config: {
+      workingCopies: [
+        {
+          kind: "git",
+          id: "wc-git-demo",
+          name: "git-demo",
+          path: "/tmp/git-demo",
+          url: "git@github.com:example/demo.git",
+          repoRoot: "/tmp/git-demo",
+          revision: 0,
+          username: null,
+          group: null,
+        },
+      ],
+      repositories: [],
+      wcGroups: [],
+      repoGroups: [],
+      recentCommitMessages: [],
+      settings: baseSettings,
+    },
+    gitStatus: {
+      branch: "main",
+      head: "abc1234",
+      ahead: 1,
+      behind: 0,
+      upstream: "origin/main",
+      files: [
+        {
+          path: "src/main.ts",
+          previousPath: null,
+          index: "M",
+          worktree: " ",
+          conflicted: false,
+        },
+      ],
+    },
+    gitRefs: { local: ["main"], remote: ["origin/main"], tags: [], stashes: [], operation: null },
+    diff: {
+      path: "src/main.ts",
+      isBinary: false,
+      isImage: false,
+      isUnchanged: false,
+      plainContent: null,
+      unifiedDiff:
+        "diff --git a/src/main.ts b/src/main.ts\n--- a/src/main.ts\n+++ b/src/main.ts\n@@ -1 +1 @@\n-old value\n+new value\n",
+    },
+    platform: "Linux x86_64",
+  });
+
+  await page.goto("/");
+  await expect(page.getByText("git-demo", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-guide-view="git-changes"]')).toBeVisible();
+  await expect(page.getByText("main.ts").first()).toBeVisible();
+
+  const unhandled = await page.evaluate(
+    () => (window as unknown as { __tauriUnhandled?: string[] }).__tauriUnhandled ?? []
+  );
+  expect(unhandled).toEqual([]);
+});

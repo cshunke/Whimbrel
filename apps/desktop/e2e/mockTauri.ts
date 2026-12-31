@@ -15,6 +15,7 @@ export interface TauriMockFixture {
   info?: unknown;
   diff?: unknown;
   gitStatus?: unknown;
+  gitRefs?: unknown;
   locale?: string;
   platform?: string;
 }
@@ -190,7 +191,15 @@ export async function installTauriMock(page: Page, fixture: TauriMockFixture): P
               }
             );
           case "git_refs":
-            return { local: [], remote: [], tags: [], stashes: [], operation: null };
+            return data.gitRefs ?? { local: ["main"], remote: [], tags: [], stashes: [], operation: null };
+          case "git_remotes":
+            return [];
+          case "git_worktrees":
+            return [];
+          case "git_history":
+            return [];
+          case "git_diff":
+            return data.diff;
           case "git_global_config":
             return { userName: "", userEmail: "" };
           case "set_git_global_config":
