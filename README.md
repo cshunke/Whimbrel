@@ -61,11 +61,11 @@ Grab the latest installer from [GitHub Releases](https://github.com/cshunke/Whim
 | Windows x64 | `Whimbrel-<version>_x64-setup.exe` or `.msi` |
 | Linux x64 | `.deb`, `.rpm`, or `.AppImage` |
 
-Whimbrel is free and open source under the MIT License. Installers are not yet code-signed or notarized, so macOS Gatekeeper or Windows SmartScreen may warn on first launch. Linux in-app updates require the AppImage build.
+Whimbrel is free and open source under the MIT License. Release installers are code-signed and notarized when the Apple and Windows signing secrets are configured in the repository; if those secrets are absent, Gatekeeper and SmartScreen may warn on first launch. Linux in-app updates require the AppImage build.
 
 ## Quick start
 
-To run from source, install [Rust](https://rustup.rs/) 1.85 or later, [Bun](https://bun.sh/), the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), and the CLI for your project (`git` or `svn`). Linux also needs `libdbus-1-dev`.
+To run from source, install [Rust](https://rustup.rs/) 1.88 or later, [Bun](https://bun.sh/), the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), and the CLI for your project (`git` or `svn`). Linux also needs `libdbus-1-dev`.
 
 ```bash
 git clone https://github.com/cshunke/Whimbrel.git
@@ -195,7 +195,14 @@ whimbrel/
 2. Commit, then push the matching tag: `git tag v0.2.0 && git push origin v0.2.0`.
 3. The `Release` workflow aborts if the tag does not match `Cargo.toml` or if the release gates fail. It then builds macOS (arm64 + x86_64), Windows x64, and Linux x64 AppImage bundles, publishes the GitHub Release, and uploads `latest.json` for the Application Update endpoint. Tags containing a hyphen (for example `v0.2.0-rc.1`) are published as prereleases.
 
-Update artifacts are signed with `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` Actions secrets so installed apps can verify in-app updates. Keep the private key and its password backed up: without them no further updates can be published to installed apps. The desktop installers themselves are not code-signed or notarized by Apple/Windows in this workflow unless platform signing secrets are added; macOS Gatekeeper and Windows SmartScreen may warn on first launch.
+Update artifacts are signed with `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` Actions secrets so installed apps can verify in-app updates. Keep the private key and its password backed up: without them no further updates can be published to installed apps. The publish step also verifies that `latest.json` covers all supported platforms and points only to uploaded assets of the current release.
+
+Desktop installer code signing is enabled by adding platform secrets:
+
+- **macOS signing + notarization:** `APPLE_CERTIFICATE` (base64 `.p12` Developer ID Application), `APPLE_CERTIFICATE_PASSWORD`, optional `APPLE_SIGNING_IDENTITY`, plus either `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` or App Store Connect API key credentials `APPLE_API_KEY` / `APPLE_API_ISSUER` / `APPLE_API_KEY_CONTENT`.
+- **Windows Authenticode signing:** `WINDOWS_CERTIFICATE` (base64 `.pfx`) and `WINDOWS_CERTIFICATE_PASSWORD`. The workflow imports the certificate and signs with SHA-256 plus a trusted timestamp.
+
+Partial signing configuration fails the release before building. When secrets are present, release verification checks the macOS code signature, notarization tickets, and Windows signatures on the built installers; otherwise bundles are built unsigned so forks and local runs still work.
 
 </details>
 

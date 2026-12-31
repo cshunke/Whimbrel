@@ -61,11 +61,11 @@ Whimbrel 是一款免费开源的 SVN 客户端（SVN 管理工具 / SVN 图形�
 | Windows x64 | `Whimbrel-<version>_x64-setup.exe` 或 `.msi` |
 | Linux x64 | `.deb`、`.rpm` 或 `.AppImage` |
 
-Whimbrel 基于 MIT 许可证免费开源。安装包目前未做代码签名或公证，首次打开时 macOS Gatekeeper 或 Windows SmartScreen 可能给出提示；Linux 上的应用内更新仅支持 AppImage。
+Whimbrel 基于 MIT 许可证免费开源。仓库配置 Apple 与 Windows 签名密钥后，发布安装包会进行代码签名与公证；未配置时首次打开可能触发 macOS Gatekeeper 或 Windows SmartScreen 提示。Linux 上的应用内更新仅支持 AppImage。
 
 ## 快速开始
 
-从源码运行需要 [Rust](https://rustup.rs/) 1.85 或更高版本、[Bun](https://bun.sh/)、[Tauri 系统依赖](https://v2.tauri.app/zh-cn/start/prerequisites/)，以及项目所需的命令行工具（`git` 或 `svn`）。Linux 还需要安装 `libdbus-1-dev`。
+从源码运行需要 [Rust](https://rustup.rs/) 1.88 或更高版本、[Bun](https://bun.sh/)、[Tauri 系统依赖](https://v2.tauri.app/zh-cn/start/prerequisites/)，以及项目所需的命令行工具（`git` 或 `svn`）。Linux 还需要安装 `libdbus-1-dev`。
 
 ```bash
 git clone https://github.com/cshunke/Whimbrel.git
@@ -195,7 +195,14 @@ whimbrel/
 2. 提交后推送对应的 tag：`git tag v0.2.0 && git push origin v0.2.0`。
 3. `Release` workflow 会校验 tag 与 `Cargo.toml` 一致并运行发布门禁，不通过则中止。通过后构建 macOS（arm64 + x86_64）、Windows x64、Linux x64 AppImage 安装包，发布 GitHub Release，并上传供应用更新使用的 `latest.json`。带连字符的 tag（例如 `v0.2.0-rc.1`）会作为预发布版本发布。
 
-更新包使用 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 两个 Actions secret 签名，供已安装应用校验自动更新。请备份私钥及其密码：丢失后无法再给已安装的用户发布更新。当前 workflow 未对桌面安装包本身做 Apple/Windows 代码签名或公证；除非补充平台签名密钥，否则首次打开时 macOS Gatekeeper 与 Windows SmartScreen 可能提示警告。
+更新包使用 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 两个 Actions secret 签名，供已安装应用校验自动更新。请备份私钥及其密码：丢失后无法再给已安装的用户发布更新。发布前还会校验 `latest.json` 覆盖所有支持平台，且所有下载地址都只指向本次 release 已上传的资产。
+
+桌面安装包代码签名通过添加平台 secrets 启用：
+
+- **macOS 签名 + 公证：** `APPLE_CERTIFICATE`（base64 `.p12` 格式 Developer ID Application 证书）、`APPLE_CERTIFICATE_PASSWORD`、可选 `APPLE_SIGNING_IDENTITY`，以及 `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` 或 App Store Connect API 密钥 `APPLE_API_KEY` / `APPLE_API_ISSUER` / `APPLE_API_KEY_CONTENT`。
+- **Windows Authenticode 签名：** `WINDOWS_CERTIFICATE`（base64 `.pfx`）与 `WINDOWS_CERTIFICATE_PASSWORD`。workflow 会导入证书，使用 SHA-256 和可信时间戳签名。
+
+签名配置不完整时发布会直接失败；配置完整时发布校验会检查 macOS 代码签名、公证票据和 Windows 安装包签名。未配置 secrets 时仍构建未签名包，方便 fork 和本地运行。
 
 </details>
 

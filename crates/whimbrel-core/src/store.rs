@@ -1,6 +1,6 @@
 use crate::error::{Result, SvnError};
 use crate::models::{AppSettings, RepoBookmark, Shelf, WorkingCopy, WorkspaceConfig};
-use chrono::Utc;
+use jiff::Timestamp;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -293,7 +293,7 @@ impl ConfigStore {
         let dir = self.shelves_dir();
         fs::create_dir_all(&dir)?;
         let display_name = if name.trim().is_empty() {
-            format!("Shelf {}", Utc::now().format("%Y-%m-%d %H:%M:%S"))
+            format!("Shelf {}", Timestamp::now().strftime("%Y-%m-%d %H:%M:%S"))
         } else {
             name.trim().to_string()
         };
@@ -301,7 +301,7 @@ impl ConfigStore {
             id: uuid::Uuid::new_v4().to_string(),
             name: display_name,
             wc_path: wc_path.to_string(),
-            created_at: Utc::now().to_rfc3339(),
+            created_at: Timestamp::now().to_string(),
             paths,
         };
         let mut shelves = self.read_shelves()?;

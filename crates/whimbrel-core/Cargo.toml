@@ -6,9 +6,9 @@ license.workspace = true
 
 [dependencies]
 base64.workspace = true
-chrono.workspace = true
 dirs.workspace = true
 dunce.workspace = true
+jiff.workspace = true
 keyring.workspace = true
 log.workspace = true
 quick-xml.workspace = true

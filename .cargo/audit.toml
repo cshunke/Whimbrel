@@ -1,0 +1,12 @@
+[advisories]
+# keyring 3.6 enables dbus-secret-service on Linux; its optional async-secret-service
+# dependency (secret-service -> zbus 4 / zvariant 4) stays in Cargo.lock even though no
+# workspace feature enables it. Verify with `cargo tree --target all -i zbus` (empty).
+ignore = [
+  "RUSTSEC-2026-0724",
+  "RUSTSEC-2026-0740",
+  "RUSTSEC-2026-0741",
+  "RUSTSEC-2026-0370",
+  "RUSTSEC-2026-0371",
+  "RUSTSEC-2026-0372",
+]

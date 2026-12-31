@@ -11,6 +11,7 @@ src-tauri/gen/schemas/
 *.profraw
 *.pdb
 src-tauri/*.dylib
+src-tauri/tauri.windows-signing.conf.json
 
 # OS
 .DS_Store
@@ -64,7 +65,9 @@ CLAUDE.md
 .cursorrules
 
 # Matt workflow generated docs & scratch files
-docs/
+docs/*
+!docs/adr/
+!docs/adr/**
 .scratch/
 .out-of-scope/
 GLOSSARY.md
@@ -86,6 +89,7 @@ review_classified.json
 .github/*
 !.github/CODEOWNERS
 !.github/FUNDING.yml
+!.github/dependabot.yml
 !.github/workflows/
 !.github/scripts/
 !.github/ui-preview/

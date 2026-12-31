@@ -58,6 +58,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
+      - name: Audit dependencies
+        run: |
+          bun audit
+          cargo install cargo-audit --locked
+          cargo audit
       - run: bun run typecheck
       - run: cargo check --workspace --locked
       - run: cargo test --workspace --locked
@@ -148,7 +153,7 @@ jobs:
           - platform: ubuntu-22.04
             args: ""
           - platform: windows-latest
-            args: ""
+            args: "--config src-tauri/tauri.windows-signing.conf.json"
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -168,6 +173,154 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
 
+      - name: Configure macOS code signing and notarization
+        if: runner.os == 'macOS'
+        id: macos_signing
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+
+          write_env() {
+            local name="$1"
+            local value="$2"
+            local delimiter="WHIMBREL_ENV_$(openssl rand -hex 8)"
+            {
+              echo "${name}<<${delimiter}"
+              printf '%s\n' "$value"
+              echo "${delimiter}"
+            } >> "$GITHUB_ENV"
+          }
+
+          cert="${APPLE_CERTIFICATE:-}"
+          cert_password="${APPLE_CERTIFICATE_PASSWORD:-}"
+          signing_identity="${APPLE_SIGNING_IDENTITY:-}"
+          apple_id="${APPLE_ID:-}"
+          apple_password="${APPLE_PASSWORD:-}"
+          apple_team_id="${APPLE_TEAM_ID:-}"
+          api_key="${APPLE_API_KEY:-}"
+          api_issuer="${APPLE_API_ISSUER:-}"
+          api_key_content="${APPLE_API_KEY_CONTENT:-}"
+
+          has_apple_id=false
+          if [ -n "$apple_id" ] || [ -n "$apple_password" ] || [ -n "$apple_team_id" ]; then
+            has_apple_id=true
+          fi
+          has_api_key=false
+          if [ -n "$api_key" ] || [ -n "$api_issuer" ] || [ -n "$api_key_content" ]; then
+            has_api_key=true
+          fi
+
+          if [ -z "$cert" ]; then
+            if [ -n "$cert_password" ] || [ -n "$signing_identity" ] || [ "$has_apple_id" = true ] || [ "$has_api_key" = true ]; then
+              echo "::error::Partial Apple signing configuration: set APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD together with notarization credentials, or unset all Apple secrets"
+              exit 1
+            fi
+            echo "Apple code signing secrets not configured; building unsigned macOS bundle"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$cert_password" ]; then
+            echo "::error::APPLE_CERTIFICATE is set but APPLE_CERTIFICATE_PASSWORD is missing"
+            exit 1
+          fi
+
+          write_env APPLE_CERTIFICATE "$cert"
+          write_env APPLE_CERTIFICATE_PASSWORD "$cert_password"
+          if [ -n "$signing_identity" ]; then
+            write_env APPLE_SIGNING_IDENTITY "$signing_identity"
+          fi
+
+          if [ "$has_apple_id" = true ]; then
+            if [ -z "$apple_id" ] || [ -z "$apple_password" ] || [ -z "$apple_team_id" ]; then
+              echo "::error::Apple ID notarization requires APPLE_ID, APPLE_PASSWORD, and APPLE_TEAM_ID together"
+              exit 1
+            fi
+            write_env APPLE_ID "$apple_id"
+            write_env APPLE_PASSWORD "$apple_password"
+            write_env APPLE_TEAM_ID "$apple_team_id"
+          elif [ "$has_api_key" = true ]; then
+            if [ -z "$api_key" ] || [ -z "$api_issuer" ] || [ -z "$api_key_content" ]; then
+              echo "::error::App Store Connect API notarization requires APPLE_API_KEY, APPLE_API_ISSUER, and APPLE_API_KEY_CONTENT together"
+              exit 1
+            fi
+            api_key_path="${RUNNER_TEMP}/whimbrel-apple-api-key.p8"
+            printf '%s' "$api_key_content" > "$api_key_path"
+            chmod 600 "$api_key_path"
+            write_env APPLE_API_KEY "$api_key"
+            write_env APPLE_API_ISSUER "$api_issuer"
+            write_env APPLE_API_KEY_PATH "$api_key_path"
+          else
+            echo "::error::Apple signing requires notarization credentials: set APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID or APPLE_API_KEY/APPLE_API_ISSUER/APPLE_API_KEY_CONTENT"
+            exit 1
+          fi
+
+          echo "macOS code signing and notarization configured"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Import Windows code signing certificate
+        if: runner.os == 'Windows'
+        id: windows_signing
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $configPath = "src-tauri/tauri.windows-signing.conf.json"
+          $certificate = $env:WINDOWS_CERTIFICATE
+          $password = $env:WINDOWS_CERTIFICATE_PASSWORD
+
+          if ([string]::IsNullOrWhiteSpace($certificate)) {
+            if (-not [string]::IsNullOrWhiteSpace($password)) {
+              throw "WINDOWS_CERTIFICATE_PASSWORD is set but WINDOWS_CERTIFICATE is missing"
+            }
+            Set-Content -Path $configPath -Value "{}" -Encoding ascii
+            Write-Host "Windows code signing secrets not configured; building unsigned Windows bundle"
+            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            exit 0
+          }
+
+          if ([string]::IsNullOrWhiteSpace($password)) {
+            throw "WINDOWS_CERTIFICATE is set but WINDOWS_CERTIFICATE_PASSWORD is missing"
+          }
+
+          $certPath = Join-Path $env:RUNNER_TEMP "whimbrel-codesign.pfx"
+          try {
+            [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($certificate))
+            $securePassword = ConvertTo-SecureString -String $password -Force -AsPlainText
+            $imported = Import-PfxCertificate -FilePath $certPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $certPath
+          }
+          if (-not $imported) {
+            throw "Failed to import Windows code-signing certificate"
+          }
+          $thumbprint = @($imported)[0].Thumbprint
+          if ([string]::IsNullOrWhiteSpace($thumbprint)) {
+            throw "Imported Windows code-signing certificate has no thumbprint"
+          }
+
+          $overlay = @{
+            bundle = @{
+              windows = @{
+                certificateThumbprint = $thumbprint
+              }
+            }
+          } | ConvertTo-Json -Depth 5
+          Set-Content -Path $configPath -Value $overlay -Encoding ascii
+          Write-Host "Imported Windows code-signing certificate $thumbprint"
+          "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
       - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -181,6 +334,54 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }}
+
+      - name: Verify macOS code signature and notarization
+        if: runner.os == 'macOS' && steps.macos_signing.outputs.signed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          apps=()
+          while IFS= read -r app; do apps+=("$app"); done < <(find target -type d -path '*/release/bundle/macos/Whimbrel.app' | sort)
+          ds=()
+          while IFS= read -r dmg; do ds+=("$dmg"); done < <(find target -type f -path '*/release/bundle/dmg/*.dmg' | sort)
+          if [ "${#apps[@]}" -eq 0 ] && [ "${#ds[@]}" -eq 0 ]; then
+            echo "::error::No macOS bundle found to verify"
+            exit 1
+          fi
+          for app in "${apps[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign_info="$(codesign -dv --verbose=4 "$app" 2>&1)"
+            grep -q 'Authority=Developer ID Application' <<< "$codesign_info"
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=4 "$app"
+          done
+          for dmg in "${ds[@]}"; do
+            xcrun stapler validate "$dmg"
+          done
+
+      - name: Verify Windows code signatures
+        if: runner.os == 'Windows' && steps.windows_signing.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path target -Recurse -File | Where-Object {
+            ($_.Extension -in '.exe', '.msi') -and ($_.FullName -match '\\release\\bundle\\')
+          })
+          if ($files.Count -eq 0) { throw "No Windows bundles found to verify" }
+          $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+          if (-not $signtool) {
+            $candidate = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\' } |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if (-not $candidate) { throw "signtool.exe not found" }
+            $signtoolPath = $candidate.FullName
+          } else {
+            $signtoolPath = $signtool.Source
+          }
+          foreach ($file in $files) {
+            & $signtoolPath verify /pa /all $file.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Signature verification failed for $($file.FullName)" }
+          }
 
   publish-release:
     name: Publish release
@@ -203,20 +404,31 @@ jobs:
             echo "::error::Release $GITHUB_REF_NAME not found"
             exit 1
           fi
-          if ! ASSET_ID="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" --jq '.[] | select(.name == "latest.json") | .id' | sed -n '1p')"; then
+          if ! gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" > release-check/assets.json; then
             echo "::error::Failed to query release assets"
             exit 1
           fi
+          ASSET_ID="$(jq -r '.[] | select(.name == "latest.json") | .id' release-check/assets.json | sed -n '1p')"
           if [ -z "$ASSET_ID" ]; then
             echo "::error::latest.json asset not found on release $GITHUB_REF_NAME"
             exit 1
           fi
           gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > release-check/latest.json
-          jq -e --arg version "${GITHUB_REF_NAME#v}" '
+          jq -e --arg version "${GITHUB_REF_NAME#v}" --slurpfile assets release-check/assets.json '
             . as $root |
+            ($assets[0] | map(.id | tostring)) as $asset_ids |
+            ($assets[0] | map(select(.state == "uploaded") | .id | tostring)) as $uploaded_ids |
             .version == $version and
+            ((.pub_date // "") | length) > 0 and
             (["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"] |
-              all(. as $platform | (($root.platforms[$platform].signature // "") | length) > 0))
+              all(. as $platform |
+                (($root.platforms[$platform].signature // "") | length) > 0 and
+                (($root.platforms[$platform].url // "") | startswith("https://")))) and
+            ([.platforms[] | .url] | all(. as $url |
+              ($url | split("/") | last) as $asset_id |
+              ($asset_id | test("^[0-9]+$")) and
+              (($uploaded_ids | index($asset_id)) != null) and
+              (($asset_ids | index($asset_id)) != null)))
           ' release-check/latest.json >/dev/null
 
       - name: Make release public

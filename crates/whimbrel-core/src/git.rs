@@ -1,6 +1,6 @@
 use crate::runner::CancelFlag;
 use crate::{redact::redact_url_credentials, Result, SvnError, TranscriptEntry};
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
@@ -203,7 +203,7 @@ fn emit_transcript(args: &[&str], cwd: Option<&Path>, out: &Output, duration_ms:
     ));
     sink(TranscriptEntry {
         id: Uuid::new_v4().to_string(),
-        timestamp: Utc::now().to_rfc3339(),
+        timestamp: Timestamp::now().to_string(),
         command: cmd_str,
         cwd: cwd.map(|p| p.display().to_string()),
         exit_code: out.status.code(),

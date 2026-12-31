@@ -1,7 +1,7 @@
 use crate::error::{Result, SvnError};
 use crate::models::{Credentials, TranscriptEntry};
 use crate::redact::redact_url_credentials;
-use chrono::Utc;
+use jiff::Timestamp;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::process::Stdio;
@@ -234,7 +234,7 @@ impl SvnRunner {
 
         self.push_transcript(TranscriptEntry {
             id: Uuid::new_v4().to_string(),
-            timestamp: Utc::now().to_rfc3339(),
+            timestamp: Timestamp::now().to_string(),
             command: format!("svn {}", redact_url_credentials(&display_args.join(" "))),
             cwd: cwd.map(|p| p.display().to_string()),
             exit_code,
@@ -295,7 +295,7 @@ impl SvnRunner {
         };
         self.push_transcript(TranscriptEntry {
             id: Uuid::new_v4().to_string(),
-            timestamp: Utc::now().to_rfc3339(),
+            timestamp: Timestamp::now().to_string(),
             command: redact_url_credentials(&format!("{} {}", binary.display(), wc_path.display())),
             cwd: None,
             exit_code,
@@ -420,7 +420,7 @@ impl SvnRunner {
 
         self.push_transcript(TranscriptEntry {
             id: Uuid::new_v4().to_string(),
-            timestamp: Utc::now().to_rfc3339(),
+            timestamp: Timestamp::now().to_string(),
             command: format!("svn {}", redact_url_credentials(&display_args.join(" "))),
             cwd: cwd.map(|p| p.display().to_string()),
             exit_code,
