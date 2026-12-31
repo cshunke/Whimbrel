@@ -30,6 +30,8 @@ import { createSettingsActions } from "./workspace/settingsActions";
 import { createConfigAuthActions } from "./workspace/configAuthActions";
 import { createQueryActions } from "./workspace/queryActions";
 import { createFileActions } from "./workspace/fileActions";
+import { createUpdateActions } from "./workspace/updateActions";
+import { createWorkspaceActions } from "./workspace/workspaceActions";
 import { appendCloneProgress } from "@/lib/gitCloneProgress";
 import whimbrelLightIcon from "@/assets/whimbrel-light.png";
 import whimbrelDarkIcon from "@/assets/whimbrel-dark.png";
@@ -144,7 +146,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const busyAction = ref<string | null>(null);
   let diffRequestSeq = 0;
   let statusRequestSeq = 0;
-  let repoRequestSeq = 0;
   let aiResultSeq = 0;
   let aiMergeSeq = 0;
   let healthRequestSeq = 0;
@@ -203,7 +204,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const statusChangelistFilter = ref<string | null>(null);
   const taskProgress = ref<TaskProgressEvent | null>(null);
   const activeTaskId = ref<string | null>(null);
-  let batchCancelRequested = false;
   const showShelvesModal = ref(false);
   const shelves = ref<Shelf[]>([]);
   const showHealthModal = ref(false);
@@ -340,27 +340,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     lines: string[];
   }>({ active: false, percent: null, lines: [] });
   const gitCloneCancelling = ref(false);
-  let activeCloneTaskId: string | null = null;
 
-  function applyCloneProgress(line: string) {
-    gitCloneProgress.value = appendCloneProgress(gitCloneProgress.value, line);
-  }
-
-  function resetCloneProgress() {
-    if (gitCloning.value) return;
-    gitCloneProgress.value = { active: false, percent: null, lines: [] };
-    gitCloneCancelling.value = false;
-  }
-
-  async function cancelGitClone() {
-    if (!activeCloneTaskId || gitCloneCancelling.value) return;
-    gitCloneCancelling.value = true;
-    try {
-      await api.cancelTask(activeCloneTaskId);
-    } catch {
-      gitCloneCancelling.value = false;
-    }
-  }
   const gitChangedPaths = ref<string[]>([]);
   const gitSelectFileRequest = ref<{ path: string; seq: number } | null>(null);
   let gitSelectFileSeq = 0;
@@ -380,6 +360,42 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const gitTabSeq = ref(0);
   const gitCommitDraftMessage = ref<string | null>(null);
   const gitCloning = ref(false);
+
+  const workspaceActions = createWorkspaceActions({
+    activeWcId,
+    activeRepoId,
+    config,
+    statusEntries,
+    currentDiff,
+    repoBrowseUrl,
+    repoEntries,
+    repoLoading,
+    showAddModal,
+    gitCloning,
+    gitCloneProgress,
+    gitCloneCancelling,
+    busyAction,
+    scopedRepoAuth,
+    selectWorkingCopy,
+    selectRepository,
+    clearCommitDraft,
+    newTaskId,
+    notify,
+    handleError,
+    refreshTranscript,
+  });
+  const {
+    applyCloneProgress,
+    resetCloneProgress,
+    cancelGitClone,
+    browseRepo,
+    addWorkingCopy,
+    removeWorkingCopy,
+    addRepository,
+    removeRepository,
+    checkoutRepo,
+    invalidateRepoRequest,
+  } = workspaceActions;
 
   const COMMIT_DRAFT_SAVE_DELAY_MS = 300;
   let commitDraftSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -793,7 +809,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     statusEntries.value = [];
     statusRequestSeq++;
     invalidateQueryRequests();
-    repoRequestSeq++;
+    invalidateRepoRequest();
     diffRequestSeq++;
     invalidateAiResult();
     healthRequestSeq++;
@@ -1012,295 +1028,43 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   }
 
-  function applyTaskEvent(ev: TaskProgressEvent) {
-    if (ev.done) {
-      taskProgress.value = ev;
-      if (activeTaskId.value === ev.taskId) activeTaskId.value = null;
-      setTimeout(() => {
-        if (taskProgress.value?.taskId === ev.taskId && taskProgress.value?.done) {
-          taskProgress.value = null;
-        }
-      }, ev.ok ? 1200 : 2200);
-    } else {
-      taskProgress.value = ev;
-      activeTaskId.value = ev.taskId;
-    }
-  }
-
-  async function cancelActiveTask() {
-    const id = activeTaskId.value;
-    if (!id) return;
-    if (id.startsWith("batch-")) {
-      batchCancelRequested = true;
-      notify("info", t("operationCancelled"));
-      return;
-    }
-    try {
-      await api.cancelTask(id);
-    } catch {
-      // ignore
-    }
-  }
-
-  async function runUpdate(revision: number | null): Promise<boolean> {
-    const wc = activeWc.value;
-    if (!wc) return false;
-    const taskId = newTaskId();
-    updateInProgress.value = true;
-    busyAction.value = t("taskUpdate");
-    try {
-      await api.svnUpdateTask(taskId, wc.path, wc.repoRoot, wc.username, revision);
-      notify(
-        "success",
-        t("completed", {
-          action: revision === null ? t("actionUpdate") : t("actionUpdateToRevision"),
-        })
-      );
-      await refreshStatus();
-      return true;
-    } catch (e) {
-      handleError(e, wc.repoRoot, () => runUpdate(revision));
-      return false;
-    } finally {
-      updateInProgress.value = false;
-      busyAction.value = null;
-      await refreshTranscript();
-    }
-  }
-
-  function updateWc(): Promise<boolean> {
-    return runUpdate(null);
-  }
-
-  function updateWcToRevision(revision: number | null): Promise<boolean> {
-    return runUpdate(revision);
-  }
-
-  function openUpdateRevisionDialog(wcId?: string) {
-    if (wcId && wcId !== activeWcId.value) void selectWorkingCopy(wcId);
-    showUpdateRevisionModal.value = true;
-  }
-
-  function closeUpdateRevisionDialog(): boolean {
-    if (updateInProgress.value) return false;
-    showUpdateRevisionModal.value = false;
-    return true;
-  }
-
-  async function updateAllWorkingCopies() {
-    const wcs = svnCopies.value;
-    if (wcs.length === 0 || busyAction.value) return;
-    const taskId = `batch-update-${Date.now()}`;
-    batchCancelRequested = false;
-    activeTaskId.value = taskId;
-    busyAction.value = t("updateAll");
-    taskProgress.value = {
-      taskId,
-      label: t("updateAll"),
-      line: "",
-      done: false,
-      ok: true,
-    };
-    let done = 0;
-    let failed = 0;
-    let cancelled = false;
-    for (const wc of wcs) {
-      if (batchCancelRequested) {
-        cancelled = true;
-        break;
-      }
-      taskProgress.value = {
-        taskId,
-        label: t("updateAll"),
-        line: `${wc.name} (${done + 1}/${wcs.length})`,
-        done: false,
-        ok: true,
-      };
-      try {
-        await api.svnUpdate(wc.path, wc.repoRoot, wc.username);
-      } catch (e) {
-        failed += 1;
-        handleError(e, wc.repoRoot);
-      }
-      done += 1;
-    }
-    taskProgress.value = {
-      taskId,
-      label: t("updateAll"),
-      line: "",
-      done: true,
-      ok: failed === 0 && !cancelled,
-      message: cancelled ? t("operationCancelled") : null,
-    };
-    if (activeTaskId.value === taskId) activeTaskId.value = null;
-    busyAction.value = null;
-    if (!cancelled) {
-      notify(failed > 0 ? "error" : "success", t("updateAllDone", { n: done - failed, failed }));
-    }
-    batchCancelRequested = false;
-    if (activeWc.value) await refreshStatus();
-    await refreshTranscript();
-    setTimeout(() => {
-      if (taskProgress.value?.taskId === taskId) taskProgress.value = null;
-    }, 1600);
-  }
-
-  async function cleanupAllWorkingCopies() {
-    const wcs = svnCopies.value;
-    if (wcs.length === 0 || busyAction.value) return;
-    busyAction.value = t("cleanupAll");
-    let failed = 0;
-    for (const wc of wcs) {
-      try {
-        await api.svnCleanup(wc.path);
-      } catch (e) {
-        failed += 1;
-        handleError(e, wc.repoRoot);
-      }
-    }
-    busyAction.value = null;
-    notify(failed > 0 ? "error" : "success", t("cleanupAllDone", { n: wcs.length - failed, failed }));
-    await refreshTranscript();
-  }
-
-  async function refreshAllSummaries() {
-    const wcs = [...config.value.workingCopies];
-    for (const wc of wcs) {
-      try {
-        if (wc.kind === "git") {
-          const st = await git.status(wc.path);
-          updateWorkspaceSummary(wc.id, {
-            changed: st.files.length,
-            conflicted: st.files.filter((f) => f.conflicted).length,
-            ahead: st.ahead,
-            behind: st.behind,
-            branch: st.branch,
-          });
-        } else {
-          const entries = await api.svnStatus(wc.path, false, wc.repoRoot, wc.username);
-          updateWorkspaceSummary(wc.id, {
-            changed: entries.filter((e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored").length,
-            conflicted: entries.filter((e) => isSvnConflicted(e)).length,
-            ahead: 0,
-            behind: 0,
-          });
-        }
-      } catch {
-        // Silent background probe; individual workspace errors surface when selected.
-      }
-    }
-  }
-
-  async function fetchAllGitWorkingCopies() {
-    const wcs = gitCopies.value;
-    if (wcs.length === 0 || busyAction.value) return;
-    const taskId = `batch-git-fetch-${Date.now()}`;
-    batchCancelRequested = false;
-    activeTaskId.value = taskId;
-    busyAction.value = t("fetchAllGit");
-    taskProgress.value = {
-      taskId,
-      label: t("fetchAllGit"),
-      line: "",
-      done: false,
-      ok: true,
-    };
-    let done = 0;
-    let failed = 0;
-    let cancelled = false;
-    for (const wc of wcs) {
-      if (batchCancelRequested) {
-        cancelled = true;
-        break;
-      }
-      taskProgress.value = {
-        taskId,
-        label: t("fetchAllGit"),
-        line: `${wc.name} (${done + 1}/${wcs.length})`,
-        done: false,
-        ok: true,
-      };
-      try {
-        await git.action(wc.path, { action: "fetch" });
-        const st = await git.status(wc.path);
-        updateWorkspaceSummary(wc.id, {
-          changed: st.files.length,
-          conflicted: st.files.filter((f) => f.conflicted).length,
-          ahead: st.ahead,
-          behind: st.behind,
-          branch: st.branch,
-        });
-      } catch (e) {
-        failed += 1;
-        handleError(e, wc.repoRoot, () => git.action(wc.path, { action: "fetch" }));
-      }
-      done += 1;
-    }
-    taskProgress.value = {
-      taskId,
-      label: t("fetchAllGit"),
-      line: "",
-      done: true,
-      ok: failed === 0 && !cancelled,
-      message: cancelled ? t("operationCancelled") : null,
-    };
-    if (activeTaskId.value === taskId) activeTaskId.value = null;
-    busyAction.value = null;
-    if (!cancelled) {
-      notify(failed > 0 ? "error" : "success", t("fetchAllGitDone", { n: done - failed, failed }));
-    }
-    batchCancelRequested = false;
-    if (isGit.value) gitRefreshKey.value++;
-    await refreshTranscript();
-    setTimeout(() => {
-      if (taskProgress.value?.taskId === taskId) taskProgress.value = null;
-    }, 1600);
-  }
-
-  async function checkAllWorkingCopies() {
-    const wcs = config.value.workingCopies;
-    if (wcs.length === 0 || busyAction.value) return;
-    busyAction.value = t("checkAllWorkspaces");
-    let total = 0;
-    let failed = 0;
-    for (const wc of wcs) {
-      try {
-        if (wc.kind === "git") {
-          const st = await git.status(wc.path);
-          total += st.files.length;
-          updateWorkspaceSummary(wc.id, {
-            changed: st.files.length,
-            conflicted: st.files.filter((f) => f.conflicted).length,
-            ahead: st.ahead,
-            behind: st.behind,
-            branch: st.branch,
-          });
-        } else {
-          const entries = await api.svnStatus(wc.path, false, wc.repoRoot, wc.username);
-          const changed = entries.filter(
-            (e) => e.itemStatus !== "normal" && e.itemStatus !== "ignored"
-          ).length;
-          const conflicted = entries.filter(
-            (e) => isSvnConflicted(e)
-          ).length;
-          total += changed;
-          updateWorkspaceSummary(wc.id, { changed, conflicted, ahead: 0, behind: 0 });
-        }
-      } catch (e) {
-        failed += 1;
-        handleError(e, wc.repoRoot);
-      }
-    }
-    busyAction.value = null;
-    notify(failed > 0 ? "error" : "info", t("checkAllWorkspacesDone", { total, failed }));
-    await refreshTranscript();
-  }
-
-  async function cleanupWc(): Promise<boolean> {
-    const wc = activeWc.value;
-    if (!wc) return false;
-    return await runWcAction(t("actionCleanup"), () => api.svnCleanup(wc.path));
-  }
+  const {
+    applyTaskEvent,
+    cancelActiveTask,
+    runUpdate,
+    updateWc,
+    updateWcToRevision,
+    openUpdateRevisionDialog,
+    closeUpdateRevisionDialog,
+    updateAllWorkingCopies,
+    cleanupAllWorkingCopies,
+    refreshAllSummaries,
+    fetchAllGitWorkingCopies,
+    checkAllWorkingCopies,
+    cleanupWc,
+  } = createUpdateActions({
+    activeWc,
+    activeWcId,
+    activeTab,
+    config,
+    svnCopies,
+    gitCopies,
+    isGit,
+    busyAction,
+    taskProgress,
+    activeTaskId,
+    showUpdateRevisionModal,
+    updateInProgress,
+    gitRefreshKey,
+    updateWorkspaceSummary,
+    selectWorkingCopy,
+    notify,
+    handleError,
+    refreshStatus,
+    refreshTranscript,
+    newTaskId,
+    runWcAction,
+  });
 
   function conflictedAmongCommitPaths(paths: string[]): string[] {
     const statusMap = new Map(statusEntries.value.map((entry) => [entry.path, entry]));
@@ -1551,135 +1315,6 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   function askConfirm(opts: ConfirmDialogState) {
     confirmDialog.value = opts;
-  }
-
-  async function browseRepo(url: string) {
-    const seq = ++repoRequestSeq;
-    repoBrowseUrl.value = url;
-    repoLoading.value = true;
-    // Only reuse stored credentials when the URL is inside a known repo scope.
-    const auth = scopedRepoAuth(url);
-    const repoKey = auth.repoKey ?? url;
-    const username = auth.username;
-    try {
-      const entries = await api.svnList(url, repoKey, username);
-      if (seq !== repoRequestSeq) return;
-      repoEntries.value = entries;
-    } catch (e) {
-      if (seq === repoRequestSeq) handleError(e, repoKey, () => browseRepo(url));
-    } finally {
-      if (seq === repoRequestSeq) repoLoading.value = false;
-      await refreshTranscript();
-    }
-  }
-
-  async function addWorkingCopy(path: string, username?: string, group?: string, cloneUrl?: string): Promise<boolean> {
-    const isClone = Boolean(cloneUrl);
-    gitCloning.value = isClone;
-    if (isClone) {
-      gitCloneProgress.value = { active: true, percent: null, lines: [] };
-      gitCloneCancelling.value = false;
-      activeCloneTaskId = `git-clone-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    }
-    try {
-      const [cfg, id] = await api.addWorkingCopy(
-        path,
-        username,
-        group,
-        cloneUrl,
-        isClone ? activeCloneTaskId : null
-      );
-      config.value = cfg;
-      await selectWorkingCopy(id);
-      showAddModal.value = false;
-      notify("success", t("wcAdded"));
-      return true;
-    } catch (e) {
-      handleError(e, undefined, (u) => addWorkingCopy(path, u ?? username, group, cloneUrl));
-      return false;
-    } finally {
-      if (isClone) {
-        activeCloneTaskId = null;
-        gitCloneProgress.value = { ...gitCloneProgress.value, active: false };
-        gitCloneCancelling.value = false;
-      }
-      gitCloning.value = false;
-    }
-  }
-
-  async function removeWorkingCopy(id: string) {
-    try {
-      config.value = await api.removeWorkingCopy(id);
-      clearCommitDraft(id);
-      if (activeWcId.value === id) {
-        activeWcId.value = config.value.workingCopies[0]?.id ?? null;
-        if (activeWcId.value) await selectWorkingCopy(activeWcId.value);
-        else {
-          statusEntries.value = [];
-          currentDiff.value = null;
-        }
-      }
-    } catch (e) {
-      handleError(e);
-    }
-  }
-
-  async function addRepository(name: string, url: string, username?: string, group?: string): Promise<boolean> {
-    try {
-      config.value = await api.addRepository(name, url, username || null, group || null);
-      const added = config.value.repositories.find((r) => r.url === url);
-      if (added) {
-        await selectRepository(added.id);
-      }
-      showAddModal.value = false;
-      notify("success", t("repoAdded"));
-      return true;
-    } catch (e) {
-      handleError(e, undefined, (u) => addRepository(name, url, u ?? username, group));
-      return false;
-    }
-  }
-
-  async function removeRepository(id: string) {
-    try {
-      config.value = await api.removeRepository(id);
-      if (activeRepoId.value === id) {
-        activeRepoId.value = null;
-        repoEntries.value = [];
-      }
-    } catch (e) {
-      handleError(e);
-    }
-  }
-
-  async function checkoutRepo(url: string, dest: string, username?: string, group?: string): Promise<boolean> {
-    if (busyAction.value) return false;
-    busyAction.value = t("taskCheckout");
-    const taskId = newTaskId();
-    const auth = scopedRepoAuth(url);
-    const repoKey = auth.repoKey ?? url;
-    const effectiveUsername = username || auth.username;
-    try {
-      config.value = await api.svnCheckoutTask(
-        taskId,
-        url,
-        dest,
-        repoKey,
-        effectiveUsername || null,
-        group || null
-      );
-      const added = config.value.workingCopies.find((w) => w.path === dest);
-      if (added) await selectWorkingCopy(added.id);
-      showAddModal.value = false;
-      notify("success", t("checkoutCompleted"));
-      return true;
-    } catch (e) {
-      handleError(e, repoKey, (u) => checkoutRepo(url, dest, u ?? effectiveUsername, group));
-      return false;
-    } finally {
-      busyAction.value = null;
-      await refreshTranscript();
-    }
   }
 
   const {
