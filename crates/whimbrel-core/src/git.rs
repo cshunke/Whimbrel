@@ -19,13 +19,14 @@ pub mod extras;
 pub mod hunk;
 mod management;
 mod query;
+mod rebase;
 pub mod oauth;
 pub use diff::{commit_files, commit_patch, diff, staged_patch, working_patch, DiffSource};
 pub use extras::{manage_remote, manage_tag, manage_worktree, remotes, worktrees, Remote, Worktree};
 pub use management::{
-    interactive_rebase, manage, rebase_plan, refs, stash_diff, ManageAction, RebaseCommit,
-    RebaseTodoItem, Refs, Stash,
+    manage, refs, stash_diff, ManageAction, RebaseCommit, RebaseTodoItem, Refs, Stash,
 };
+pub use rebase::{interactive_rebase, rebase_plan};
 pub use auth::run_askpass_if_requested;
 pub use clone::{clone_repo, clone_repo_streaming};
 pub use query::{blame, branches, history, history_for_ref, history_query, status};
