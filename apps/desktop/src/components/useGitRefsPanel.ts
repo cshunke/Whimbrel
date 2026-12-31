@@ -1,4 +1,4 @@
-import { computed, nextTick, onUnmounted, ref } from "vue";
+import { computed, nextTick, onUnmounted, ref, type ComputedRef, type Ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { GitManageRequest, GitRefs, GitRemote, GitStash, GitStatus, GitWorktree } from "@/lib/git";
 import { groupRemoteBranches } from "@/lib/gitRefs";
@@ -38,6 +38,15 @@ export type GitRefsPanelEmit = <K extends keyof GitRefsPanelEmits>(
   event: K,
   ...args: GitRefsPanelEmits[K]
 ) => void;
+
+type RefCtxItem =
+  | { kind: "head"; name: string }
+  | { kind: "remote"; full: string; short: string }
+  | { kind: "tag"; name: string }
+  | { kind: "stash"; stash: GitStash }
+  | { kind: "remoteConfig"; remote: GitRemote }
+  | { kind: "worktree"; worktree: GitWorktree };
+export type RefCtx = RefCtxItem & ContextMenuOpenSource;
 
 export function useGitRefsPanel(props: GitRefsPanelProps, emit: GitRefsPanelEmit) {
   const store = useWorkspaceStore();
@@ -194,15 +203,6 @@ export function useGitRefsPanel(props: GitRefsPanelProps, emit: GitRefsPanelEmit
       op.action !== "stashApply"
     );
   }
-
-  type RefCtxItem =
-    | { kind: "head"; name: string }
-    | { kind: "remote"; full: string; short: string }
-    | { kind: "tag"; name: string }
-    | { kind: "stash"; stash: GitStash }
-    | { kind: "remoteConfig"; remote: GitRemote }
-    | { kind: "worktree"; worktree: GitWorktree };
-  type RefCtx = RefCtxItem & ContextMenuOpenSource;
 
   // Inline forms for Tag, Remote, Worktree
   const creatingTag = ref(false);
@@ -391,4 +391,29 @@ export function useGitRefsPanel(props: GitRefsPanelProps, emit: GitRefsPanelEmit
     copyText,
     integrateBranch,
   };
+}
+
+export const GIT_REFS_PANEL_KEY = Symbol("git-refs-panel");
+
+export interface GitRefsPanelContext {
+  ctxMenu: Ref<RefCtx | null>;
+  collapsed: Ref<Record<string, boolean>>;
+  status: ComputedRef<GitStatus>;
+  disabled: ComputedRef<boolean>;
+  blocked: ComputedRef<boolean>;
+  canIntegrate: ComputedRef<boolean>;
+  currentPath: ComputedRef<string | undefined>;
+  stashActions: ComputedRef<readonly { action: string; name: string; description: string }[]>;
+  switchTo: (name: string, run: () => void) => void;
+  editBranch: (kind: "heads" | "remotes", target?: string) => void;
+  deleteBranch: (target: string) => void;
+  copyText: (text: string) => Promise<void>;
+  integrateBranch: (action: "merge" | "rebase", refFull: string, displayName: string) => void;
+  confirmDeleteTag: (name: string) => void;
+  startEditRemote: (r: GitRemote) => void;
+  confirmRemoveRemote: (name: string) => void;
+  confirmRemoveWorktree: (wt: GitWorktree) => void;
+  manageStash: (stash: GitStash, op: { action: string; name: string; description: string }) => void;
+  shortFolderName: (fullPath: string) => string;
+  runCtxAction: (fn: (ctx: RefCtx) => void) => void;
 }

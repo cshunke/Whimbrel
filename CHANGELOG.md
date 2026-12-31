@@ -13,7 +13,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Extracted commit-draft and lifecycle actions (`init`, appearance, notifications/error handling) from the workspace store, and moved `GitRefsPanel`, `GitWorkspaceView`, `GitHistoryView`, `WorkingCopyView`, and `DiffViewer` state/handlers into dedicated `use*` composables.
 - Split Git-only i18n catalogs into `i18n-git-en.ts` and `i18n-git-zh.ts` behind the unchanged `gitMessages` export.
 - Split the Rust Git engine `git.rs` into `git/{clone,query,action}.rs` submodules and interactive rebase logic into `git/rebase.rs` while preserving all public `git::*` paths and re-exports.
-- Moved `LogView` state/handlers into `useLogView.ts`.
+- Moved `LogView` state/handlers into `useLogView.ts` and extracted the Git refs context menu into `GitRefsContextMenu.vue`.
 
 ### Documentation
 

@@ -189,6 +189,11 @@ test("loads a Git workspace in the Changes view", async ({ page }) => {
   await expect(page.locator('[data-guide-view="git-changes"]')).toBeVisible();
   await expect(page.getByText("main.ts").first()).toBeVisible();
 
+  // Right-clicking a branch opens its context menu from the shared GitRefsPanel.
+  await page.getByRole("button", { name: "Show history for main" }).click({ button: "right" });
+  await expect(page.getByText("Copy branch name")).toBeVisible();
+  await page.keyboard.press("Escape");
+
   const unhandled = await page.evaluate(
     () => (window as unknown as { __tauriUnhandled?: string[] }).__tauriUnhandled ?? []
   );
