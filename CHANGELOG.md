@@ -12,6 +12,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - GitHub private vulnerability reporting and Dependabot security updates; weekly and PR/push supply-chain audit workflow (`cargo audit`, `bun audit`, SHA-pinned action enforcement).
 - `CONTRIBUTING.md`, `CHANGELOG.md`, and tracked architecture decision records in `docs/adr/`.
 - Platform-aware shortcut labels (`{mod}` / `{shift}` placeholders) so Windows shows `Ctrl` / `Ctrl+Shift` instead of macOS symbols.
+- Playwright browser E2E smoke suite (`apps/desktop/e2e/`) using a deterministic Tauri IPC mock, covering SVN workspace boot/diff, settings shortcut copy, command palette, welcome state, and Add Workspace dialog.
 - Dependabot configuration for Cargo, Bun, and GitHub Actions dependencies, ignoring major upgrades for Cargo/Bun so breaking upgrades are handled deliberately.
 
 ### Changed

@@ -9,7 +9,8 @@
     "build:tauri": "tauri build",
     "typecheck": "vue-tsc --noEmit --project apps/desktop/tsconfig.json",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@codemirror/state": "^6.5.2",
@@ -24,6 +25,7 @@
     "vue": "^3.5.13"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.1.5",
     "@tauri-apps/cli": "^2.5.0",
     "@types/node": "^22.15.0",

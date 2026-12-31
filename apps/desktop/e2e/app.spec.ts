@@ -1,0 +1,92 @@
+import { expect, test } from "@playwright/test";
+import {
+  baseSettings,
+  installTauriMock,
+  svnDiff,
+  svnEntries,
+  svnInfo,
+  svnWorkingCopy,
+} from "./mockTauri";
+
+test("loads an SVN workspace, shows its diff, settings shortcuts, and command palette", async ({
+  page,
+}) => {
+  await installTauriMock(page, {
+    config: {
+      workingCopies: [svnWorkingCopy],
+      repositories: [],
+      wcGroups: [],
+      repoGroups: [],
+      recentCommitMessages: [],
+      settings: baseSettings,
+    },
+    entries: svnEntries,
+    info: svnInfo,
+    diff: svnDiff,
+    platform: "Linux x86_64",
+  });
+
+  await page.goto("/");
+
+  // SVN workspace boots, loads status, selects the first changed file, and renders its diff.
+  await expect(page.getByText("demo-wc")).toBeVisible();
+  await expect(page.locator('[data-guide-view="svn-changes"]')).toBeVisible();
+  await expect(page.getByText("app.ts").first()).toBeVisible();
+  await expect(page.getByText("export const answer = 42;")).toBeVisible();
+
+  // Shortcut labels are platform-aware (Ctrl on Linux/Windows, not ⌘).
+  const settingsButton = page.getByTitle("Settings (Ctrl,)");
+  await expect(settingsButton).toBeVisible();
+  await settingsButton.click();
+  await expect(page.locator('[data-guide-dialog="settings"]')).toBeVisible();
+  await page.getByRole("button", { name: "Shortcuts" }).click();
+  await expect(page.locator('[data-guide-dialog="settings"]')).toContainText("Ctrl");
+  await expect(page.locator('[data-guide-dialog="settings"]')).not.toContainText("⌘");
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-guide-dialog="settings"]')).toBeHidden();
+
+  // Command palette opens with the keyboard shortcut and filters commands.
+  await page.keyboard.press("Control+k");
+  const paletteInput = page.getByPlaceholder("Type a command or name…");
+  await expect(paletteInput).toBeVisible();
+  await paletteInput.fill("settings");
+  await expect(page.getByRole("button", { name: "Settings Action", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(paletteInput).toBeHidden();
+
+  const unhandled = await page.evaluate(
+    () => (window as unknown as { __tauriUnhandled?: string[] }).__tauriUnhandled ?? []
+  );
+  expect(unhandled).toEqual([]);
+});
+
+test("shows the welcome state and opens the Add Workspace dialog", async ({ page }) => {
+  await installTauriMock(page, {
+    config: {
+      workingCopies: [],
+      repositories: [],
+      wcGroups: [],
+      repoGroups: [],
+      recentCommitMessages: [],
+      settings: baseSettings,
+    },
+    platform: "Win32",
+  });
+
+  await page.goto("/");
+
+  await expect(page.getByText("Whimbrel").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Add Workspace/ })).toBeVisible();
+  await expect(page.getByTitle("Settings (Ctrl,)")).toBeVisible();
+
+  await page.getByRole("button", { name: /Add Workspace/ }).click();
+  await expect(page.getByText("Add Workspace or Repository")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Local Folder" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Git Clone" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Git Clone" }).click();
+  await expect(page.getByText("Repository URL")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Add Workspace or Repository")).toBeHidden();
+});

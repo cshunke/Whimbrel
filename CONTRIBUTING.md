@@ -30,6 +30,7 @@ Run both gates before opening a pull request:
 ```bash
 make check   # vue-tsc + cargo clippy --workspace --all-targets -- -A clippy::too_many_arguments -D warnings
 make test    # cargo test --workspace + vitest run
+make test-e2e  # Playwright browser smoke tests against a mocked Tauri IPC (requires `bunx playwright install chromium`)
 ```
 
 The same checks run in CI on macOS, Windows, and Ubuntu 22.04. Also run dependency audits when you change dependencies:
@@ -84,7 +85,8 @@ Engine rules:
 
 - Rust integration tests live in `crates/whimbrel-core/tests/*.rs` and the `#[cfg(test)]` module in `ops.rs`. They drive the real `git` / `svn` / `svnadmin` binaries against repositories created in a `TempDir`; nothing is mocked. Reuse existing fixture helpers.
 - Keep tests hermetic: pin `core.autocrlf=false`, `core.eol=lf`, `commit.gpgSign=false`, and `core.hooksPath` in Git fixtures; pass `--non-interactive` to raw `svn` commands; close fake HTTP servers promptly and drain unread data before shutdown.
-- Vitest covers pure helpers (`src/lib/*.test.ts`), Pinia store contracts, and lightweight SSR view smoke tests (`renderToString`). There is no browser test runner.
+- Vitest covers pure helpers (`src/lib/*.test.ts`), Pinia store contracts, and lightweight SSR view smoke tests (`renderToString`).
+- Playwright browser E2E tests live in `apps/desktop/e2e/` and run against the Vite frontend with a deterministic Tauri IPC mock (`mockTauri.ts`); CI runs them on Ubuntu. Keep fixtures deterministic and assert no unhandled IPC commands.
 - Add a regression test for every bug fix and a pure-helper/unit test for every new behavior.
 - Parser smoke fuzzing (`crates/whimbrel-core/tests/parser_fuzz_smoke.rs`) runs in `cargo test`; coverage-guided `cargo-fuzz` targets live in `fuzz/fuzz_targets/` and are documented in `PERFORMANCE.md` along with Criterion benchmarks (`make bench`).
 

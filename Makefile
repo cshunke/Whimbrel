@@ -1,4 +1,4 @@
-.PHONY: dev dev-ui build check test test-rust test-ui bench
+.PHONY: dev dev-ui build check test test-rust test-ui test-e2e bench
 
 dev:
 	bun run dev:tauri
@@ -20,6 +20,9 @@ test-rust:
 
 test-ui:
 	bun run test
+
+test-e2e:
+	bun run test:e2e
 
 bench:
 	cargo bench -p whimbrel-core

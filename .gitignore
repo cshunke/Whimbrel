@@ -40,6 +40,10 @@ fuzz/artifacts/
 fuzz/corpus/
 fuzz/Cargo.lock
 
+# Playwright
+test-results/
+playwright-report/
+
 # Temporary files
 tmp/
 
