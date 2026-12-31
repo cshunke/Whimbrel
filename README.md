@@ -61,7 +61,7 @@ Grab the latest installer from [GitHub Releases](https://github.com/cshunke/Whim
 | Windows x64 | `Whimbrel-<version>_x64-setup.exe` or `.msi` |
 | Linux x64 | `.deb`, `.rpm`, or `.AppImage` |
 
-Whimbrel is free and open source under the MIT License. Release installers are code-signed and notarized when the Apple and Windows signing secrets are configured in the repository; if those secrets are absent, Gatekeeper and SmartScreen may warn on first launch. Linux in-app updates require the AppImage build.
+Whimbrel is free and open source under the MIT License. Release installers are code-signed and notarized when the Apple and Windows signing secrets are configured in the repository. Without the Apple certificate, macOS bundles are ad-hoc signed but not notarized; Gatekeeper and SmartScreen may still warn on first launch. Linux in-app updates require the AppImage build.
 
 ## Quick start
 
@@ -202,7 +202,7 @@ Desktop installer code signing is enabled by adding platform secrets:
 - **macOS signing + notarization:** `APPLE_CERTIFICATE` (base64 `.p12` Developer ID Application), `APPLE_CERTIFICATE_PASSWORD`, optional `APPLE_SIGNING_IDENTITY`, plus either `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` or App Store Connect API key credentials `APPLE_API_KEY` / `APPLE_API_ISSUER` / `APPLE_API_KEY_CONTENT`.
 - **Windows Authenticode signing:** `WINDOWS_CERTIFICATE` (base64 `.pfx`) and `WINDOWS_CERTIFICATE_PASSWORD`. The workflow imports the certificate and signs with SHA-256 plus a trusted timestamp.
 
-Partial signing configuration fails the release before building. When secrets are present, release verification checks the macOS code signature, notarization tickets, and Windows signatures on the built installers; otherwise bundles are built unsigned so forks and local runs still work.
+Partial signing configuration fails the release before building. When secrets are present, release verification checks the macOS code signature, notarization tickets, and Windows signatures on the built installers; otherwise bundles are built ad-hoc signed on macOS and unsigned on Windows so forks and local runs still work. The publish step also uploads a `SHA256SUMS` file generated from GitHub release asset digests.
 
 </details>
 

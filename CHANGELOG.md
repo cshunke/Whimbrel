@@ -7,6 +7,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Changed
 
 - Split the Tauri command handlers, `SvnOps` methods, i18n catalogs, workspace store actions, and `SettingsModal` tabs into focused modules while keeping public interfaces unchanged.
+- Release uploads now include `SHA256SUMS` generated from GitHub asset digests, and unsigned macOS builds are ad-hoc signed while keeping the signature verification gate.
 
 ## [0.2.4] - 2026-12-31
 

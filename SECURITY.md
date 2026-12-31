@@ -67,8 +67,8 @@ Model output is untrusted content:
 ### Releases and updates
 
 - In-app updates use the Tauri updater with a minisign public key compiled into the app. `requireSignedVersion` is enabled, and update artifacts are signed by `TAURI_SIGNING_PRIVATE_KEY` in GitHub Actions. The private key is held only in repository secrets and the maintainer's password manager.
-- The update endpoint is HTTPS on GitHub Releases. Before a release is made public, the release workflow verifies that `latest.json` contains the matching version, covers all supported platforms, has a signed updater signature for each platform, and points only to uploaded assets of the current release.
-- When the Apple and Windows signing secrets are configured, macOS bundles are signed with a Developer ID Application certificate and notarized/stapled, and Windows installers are Authenticode-signed with SHA-256 and a timestamp. Without those secrets, bundles are unsigned and Gatekeeper/SmartScreen warnings are expected; the release workflow fails on partial signing configuration so a release cannot look signed while missing a step.
+- The update endpoint is HTTPS on GitHub Releases. Before a release is made public, the release workflow verifies that `latest.json` contains the matching version, covers all supported platforms, has a signed updater signature for each platform, and points only to uploaded assets of the current release. It also uploads a `SHA256SUMS` file generated from the GitHub release asset digests so users can verify downloaded installers.
+- When the Apple and Windows signing secrets are configured, macOS bundles are signed with a Developer ID Application certificate and notarized/stapled, and Windows installers are Authenticode-signed with SHA-256 and a timestamp. Without the Apple certificate, macOS bundles are ad-hoc signed but not notarized; without the Windows certificate, installers are unsigned. Gatekeeper/SmartScreen warnings are expected in those cases; the release workflow fails on partial signing configuration so a release cannot look signed while missing a step.
 - Losing the updater private key or the platform signing certificate prevents trusted updates until the embedded public key or certificate is rotated in a new release. Keep backups.
 
 ### Supply chain
@@ -84,7 +84,7 @@ We prefer coordinated disclosure through GitHub Security Advisories. Once a fix 
 ## Hardening recommendations for users
 
 - Download installers only from the official [Releases](https://github.com/cshunke/Whimbrel/releases) page.
-- Prefer the signed macOS and Windows builds when available; verify the macOS app with `codesign --verify --deep --strict` / `spctl --assess` or the Windows installer with `signtool verify /pa`.
+- Prefer the signed macOS and Windows builds when available; verify the macOS app with `codesign --verify --deep --strict` / `spctl --assess`, the Windows installer with `signtool verify /pa`, and downloaded files against the release `SHA256SUMS`.
 - Keep your OS account and keychain secure; anyone with access to your unlocked OS account can use Whimbrel's stored credentials.
 - Use a dedicated API key for Whimbrel's AI endpoint and review your provider's data-retention policy. Do not point the assistant at an endpoint you do not trust.
 - Review diffs and confirmation prompts before applying destructive operations, especially when working in repositories you do not fully trust.

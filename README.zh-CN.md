@@ -61,7 +61,7 @@ Whimbrel 是一款免费开源的 SVN 客户端（SVN 管理工具 / SVN 图形�
 | Windows x64 | `Whimbrel-<version>_x64-setup.exe` 或 `.msi` |
 | Linux x64 | `.deb`、`.rpm` 或 `.AppImage` |
 
-Whimbrel 基于 MIT 许可证免费开源。仓库配置 Apple 与 Windows 签名密钥后，发布安装包会进行代码签名与公证；未配置时首次打开可能触发 macOS Gatekeeper 或 Windows SmartScreen 提示。Linux 上的应用内更新仅支持 AppImage。
+Whimbrel 基于 MIT 许可证免费开源。仓库配置 Apple 与 Windows 签名密钥后，发布安装包会进行代码签名与公证；未配置 Apple 证书时，macOS 安装包会做 ad-hoc 签名但不公证，首次打开仍可能触发 macOS Gatekeeper 或 Windows SmartScreen 提示。Linux 上的应用内更新仅支持 AppImage。
 
 ## 快速开始
 
@@ -202,7 +202,7 @@ whimbrel/
 - **macOS 签名 + 公证：** `APPLE_CERTIFICATE`（base64 `.p12` 格式 Developer ID Application 证书）、`APPLE_CERTIFICATE_PASSWORD`、可选 `APPLE_SIGNING_IDENTITY`，以及 `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` 或 App Store Connect API 密钥 `APPLE_API_KEY` / `APPLE_API_ISSUER` / `APPLE_API_KEY_CONTENT`。
 - **Windows Authenticode 签名：** `WINDOWS_CERTIFICATE`（base64 `.pfx`）与 `WINDOWS_CERTIFICATE_PASSWORD`。workflow 会导入证书，使用 SHA-256 和可信时间戳签名。
 
-签名配置不完整时发布会直接失败；配置完整时发布校验会检查 macOS 代码签名、公证票据和 Windows 安装包签名。未配置 secrets 时仍构建未签名包，方便 fork 和本地运行。
+签名配置不完整时发布会直接失败；配置完整时发布校验会检查 macOS 代码签名、公证票据和 Windows 安装包签名。未配置 secrets 时 macOS 构建 ad-hoc 签名包、Windows 构建未签名包，方便 fork 和本地运行。发布步骤还会基于 GitHub release asset digest 生成并上传 `SHA256SUMS`。
 
 </details>
 

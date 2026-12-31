@@ -159,9 +159,9 @@ jobs:
           # macos-latest is arm64; build the Intel target on an Intel runner so the
           # two macOS jobs do not both queue on the capacity-constrained arm64 pool.
           - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+            args: "--target aarch64-apple-darwin --config src-tauri/tauri.macos-signing.conf.json"
           - platform: macos-15-intel
-            args: "--target x86_64-apple-darwin"
+            args: "--target x86_64-apple-darwin --config src-tauri/tauri.macos-signing.conf.json"
           - platform: ubuntu-22.04
             args: ""
           - platform: windows-latest
@@ -232,16 +232,19 @@ jobs:
             has_api_key=true
           fi
 
+          macos_overlay="src-tauri/tauri.macos-signing.conf.json"
           if [ -z "$cert" ]; then
             if [ -n "$cert_password" ] || [ -n "$signing_identity" ] || [ "$has_apple_id" = true ] || [ "$has_api_key" = true ]; then
               echo "::error::Partial Apple signing configuration: set APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD together with notarization credentials, or unset all Apple secrets"
               exit 1
             fi
-            echo "Apple code signing secrets not configured; building unsigned macOS bundle"
+            printf '%s\n' '{"bundle":{"macOS":{"signingIdentity":"-"}}}' > "$macos_overlay"
+            echo "Apple code signing secrets not configured; building ad-hoc signed macOS bundle"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
+          printf '{}\n' > "$macos_overlay"
           if [ -z "$cert_password" ]; then
             echo "::error::APPLE_CERTIFICATE is set but APPLE_CERTIFICATE_PASSWORD is missing"
             exit 1
@@ -347,6 +350,21 @@ jobs:
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }}
 
+      - name: Verify macOS bundle code signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          apps=()
+          while IFS= read -r app; do apps+=("$app"); done < <(find target -type d -path '*/release/bundle/macos/Whimbrel.app' | sort)
+          if [ "${#apps[@]}" -eq 0 ]; then
+            echo "::error::No macOS bundle found to verify"
+            exit 1
+          fi
+          for app in "${apps[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
+
       - name: Verify macOS code signature and notarization
         if: runner.os == 'macOS' && steps.macos_signing.outputs.signed == 'true'
         shell: bash
@@ -442,6 +460,34 @@ jobs:
               (($uploaded_ids | index($asset_id)) != null) and
               (($asset_ids | index($asset_id)) != null)))
           ' release-check/latest.json >/dev/null
+
+      - name: Generate and upload SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          jq -e '
+            all(.[] |
+              select(.state == "uploaded" and
+                (.name | endswith(".sig") | not) and
+                .name != "SHA256SUMS");
+              (.digest // "") | startswith("sha256:"))
+          ' release-check/assets.json >/dev/null
+          jq -r '
+            .[]
+            | select(.state == "uploaded")
+            | select(.name | endswith(".sig") | not)
+            | select(.name != "SHA256SUMS")
+            | "\(.digest | sub("^sha256:"; ""))  \(.name)"
+          ' release-check/assets.json | LC_ALL=C sort -k2 > release-check/SHA256SUMS
+          if [ "$(wc -l < release-check/SHA256SUMS)" -lt 10 ]; then
+            echo "::error::SHA256SUMS does not cover all expected release assets"
+            cat release-check/SHA256SUMS
+            exit 1
+          fi
+          cat release-check/SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" release-check/SHA256SUMS --clobber
+          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qx SHA256SUMS
 
       - name: Make release public
         env:

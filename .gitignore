@@ -12,6 +12,7 @@ src-tauri/gen/schemas/
 *.pdb
 src-tauri/*.dylib
 src-tauri/tauri.windows-signing.conf.json
+src-tauri/tauri.macos-signing.conf.json
 
 # OS
 .DS_Store
